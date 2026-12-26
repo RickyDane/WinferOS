@@ -121,9 +121,12 @@ The image is a download of 217 MB. Calling a command for the first time takes, f
 
 Everyday commands run as fast as on 1.0. Against macOS on the same Mac, in the Hono code base: `git status`
 and `git grep` 5 to 6 times as fast, installing cached dependencies 3.4 times, build, tests and lint the
-same, a type check from scratch 0.8 times. Six tasks for Claude Code (Sonnet), each done three times, took
-720 s on macOS and 453 s on WinferOS 1.0; they haven't been repeated on 2.0. The guide and `winfer-check`
-were tuned on the two projects used for them, so expect less elsewhere.
+same, a type check from scratch 0.8 times.
+
+Six tasks for Claude Code (Sonnet) in the Hono and Zustand code bases, each done three times, all of them
+right: 724 s on macOS, 480 s on WinferOS 2.0. An earlier run with 1.0 took 720 s and 453 s, so 2.0 makes
+machines and worktrees quicker to get, not these tasks. The guide and `winfer-check` were tuned on the two
+projects, so expect less elsewhere.
 
 ## Network
 
