@@ -4,6 +4,11 @@ path-exclude=/boot/System.map-*
 # Descriptions of ARM boards, and of USB and PCI devices.
 path-exclude=/usr/lib/linux-image-*/*
 path-exclude=/usr/lib/udev/hwdb.d/*
+# What desktops use, and git's website. A server may have them for a reason.
+path-exclude=/usr/share/applications/*
+path-exclude=/usr/share/gitweb/*
+path-exclude=/usr/share/menu/*
+path-exclude=/usr/share/pixmaps/*
 
 # --- Starting ---
 # systemd pauses for a second once five things were mounted within one, and only then mounts /tmp, which

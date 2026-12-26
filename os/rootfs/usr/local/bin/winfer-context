@@ -83,9 +83,10 @@ function terms(prompt) {
 
 // --- The files ---
 
-const SKIP = /(^|\/)(node_modules|dist|build|out|target|vendor|third_party|\.yarn|\.pnp\..*|__snapshots__|coverage)\/|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|CHANGELOG.*|HISTORY.*|LICENSE.*)$|\.(min\.(js|css)|map|snap|svg|png|jpe?g|gif|webp|ico|icns|pdf|woff2?|ttf|otf|zip|gz|wasm|bin|mp[34]|mov|lock)$/i
+const FOREIGN = /(^|\/)(node_modules|vendor|third_party|\.yarn|\.pnp\..*)\/|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|CHANGELOG.*|HISTORY.*|LICENSE.*)$|\.(min\.(js|css)|map|snap|svg|png|jpe?g|gif|webp|ico|icns|pdf|woff2?|ttf|otf|zip|gz|wasm|bin|mp[34]|mov|lock)$/i
+const SKIP = new RegExp(`${FOREIGN.source}|(^|/)(dist|build|out|target|__snapshots__|coverage)/`, 'i')
 // These are for people to hand over, not for a program.
-const SECRET = /(^|\/)(\.env(\..*)?|\.npmrc|\.netrc|id_\w+|.*(secret|credential)[^/]*\.(json|ya?ml|toml|txt)|.*\.(pem|key|p12|pfx|keystore))$/i
+const SECRET = /(^|\/)([^/]*\.env(\.[^/]*)?|\.envrc|\.npmrc|\.netrc|\.pgpass|\.pypirc|\.htpasswd|\.(aws|ssh|kube|docker|gnupg)\/.*|id_\w+|credentials|auth\.json|[^/]*\.tf(vars|state)(\.[^/]*)?|[^/]*(secret|credential|password)[^/]*\.(json|ya?ml|toml|txt|ini|cfg|conf|properties)|[^/]*\.(pem|key|p12|pfx|jks|ppk|kdbx|keystore))$/i
 const isTest = (f) => /(^|\/)(tests?|__tests__|spec|e2e)\/|[._-](test|spec)\.\w+$|(^|\/)test_[^/]*\.py$|_test\.(go|py|rb)$/i.test(f)
 const isCode = (f) => /\.([cm]?[jt]sx?|vue|svelte|astro|py|rs|go|rb|php|java|kt|swift|c|cc|cpp|h|hpp|cs|ex|exs|scala|sh|sql|zig|lua|dart)$/i.test(f)
 const prior = (f) => (/(^|\/)(examples?|bench(marks?)?|fixtures?|samples?|migrations?|contrib|playground)\/|\.d\.ts$|[._-]test-d\.|(^|\/)test-d\//i.test(f) ? 0.4 : 1) * (isTest(f) ? 0.6 : isCode(f) ? 1 : /\.(mdx?|rst|txt|adoc)$/i.test(f) ? 0.35 : 0.5)
@@ -172,7 +173,8 @@ function testsOf(f, files) {
 
 // --- What to print ---
 
-const read = (root, f) => { try { const s = fs.readFileSync(path.join(root, f), 'utf8'); return s.includes('\0') ? null : s } catch { return null } }
+// Not what a link leads to, which may be outside.
+const read = (root, f) => { try { if (fs.lstatSync(path.join(root, f)).isSymbolicLink()) return null; const s = fs.readFileSync(path.join(root, f), 'utf8'); return s.includes('\0') ? null : s } catch { return null } }
 // A file whole, or the places in it that fit best.
 function blocks(root, f, found, room) {
   const text = read(root, f)
@@ -239,26 +241,42 @@ function facts(root, cwd) {
 // Every line with a name, if they're spread over several files: for whoever has to change them all.
 function places(root, name) {
   const r = spawnSync('rg', ['-n', '-w', '--no-heading', '--color=never', '--hidden', '--glob=!.git', '--max-columns=200', '--sort=path', '-F', name, '.'], { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 24, timeout: 3000 })
-  const lines = (r.stdout ?? '').split('\n').filter(Boolean).map((l) => l.slice(2)).filter((l) => !SKIP.test(l.split(':')[0]))
+  const lines = (r.stdout ?? '').split('\n').filter(Boolean).map((l) => l.slice(2)).filter((l) => !FOREIGN.test(l.split(':')[0]))
   const files = unique(lines.map((l) => l.split(':')[0]))
   if (files.length < 3 || lines.length > 150) return lines.length > 150 ? `## ${name}: ${lines.length} lines in ${files.length} files\n` : ''
   let out = `## Every line with the word ${name} (${lines.length} in ${files.length} files)\n`, at = ''
-  for (const l of lines) {
+  for (const [i, l] of lines.entries()) {
     const [, f, n, text] = l.match(/^(.*?):(\d+):(.*)$/) ?? []
     if (!f) continue
-    if (f !== at) { out += `${f}\n`; at = f }
-    out += `  ${n}: ${text.trim().slice(0, 160)}\n`
+    const line = `${f === at ? '' : `${f}\n`}  ${n}: ${SECRET.test(f) ? '(not shown)' : text.trim().slice(0, 160)}\n`
+    if (out.length + line.length > PART - 1000) return `${out}… and ${lines.length - i} more, NOT shown here, in ${unique(lines.slice(i).map((l) => l.split(':')[0])).join(', ').slice(0, 800)}\n`
+    out += line
+    at = f
   }
-  return out.slice(0, PART - 100)
+  return out
 }
 
-const FAILING = /\b(ci|tests?|checks?|build|types?|type ?check(ing)?|lint(er)?|pipeline)\b[^.\n]{0,60}\b(red|fail(s|ed|ing)?|broken|breaks?|errors?)\b|\b(failing|broken|red)\b[^.\n]{0,40}\b(ci|tests?|checks?|build|types?|lint)\b/i
+// Says that checks fail, not just that something about tests or errors is to be written.
+const CHECK = '(?:ci|pipeline|tests?|test suite|checks?|builds?|compilation|type ?-?check(?:s|ing|er)?|types|lint(?:s|er|ing)?|clippy|eslint|prettier|tsc|pytest|vitest|jest|mypy|ruff|test_\\w+|[\\w./-]+[._](?:test|spec)\\.\\w+|tests?/[\\w./-]+)'
+const CASE = '(?<!\\b(?:when|whenever|if|that|which)\\b[^.!?\\n]{0,20})' // "when a check is failing, show ..."
+const words = (without, most) => `(?:\\s+(?!(?:${without})\\b)[^\\s.!?]*[^\\s!?]){0,${most}}?`
+const FAILING = new RegExp([
+  `${CASE}\\b${CHECK}\\b${words('that|which|when|whenever|if|so', 7)}\\s+(?:is|are|was|were|keeps?|still|now|currently|went|goes|started|starts|remains?)(?:\\s+\\w+)?\\s+(?:red|failing|failed|broken|fail)\\b`,
+  `${CASE}\\b${CHECK}\\b${words('that|which|when|whenever|if|so|for|to|with|and|a|an|the|on error', 5)}\\s+(?:red|fails?|failing|failed|broken|breaks?)\\b`,
+  `\\b(?:red|failing|failed|broken|flaky)\\s+(?:[\\w-]+\\s+){0,2}?${CHECK}\\b`,
+  `\\b(?:types?|typescript|typing|lint(?:er|ing)?|build|compil(?:er|e|ation)|eslint|clippy|mypy|ruff)\\s+(?:errors?|failures?)\\b`,
+  `\\bfix\\s+(?:the\\s+)?${CHECK}\\b`,
+  `\\b(?:doesn't|does not|don't|do not|won't|not|no longer|can't|cannot)\\s+(?:compile|compiling|build|building|type ?-?check)\\b`,
+].join('|'), 'i')
 function failures(cwd, prompt) {
   const has = (n) => fs.existsSync(path.join(cwd, n))
-  // Only where that doesn't have to install or compile everything first.
-  if (!FAILING.test(prompt) || !((has('package.json') && has('node_modules')) || (has('Cargo.toml') && has('target')) || has('go.mod') || has('pyproject.toml') || has('setup.py'))) return ''
+  // Not one that would install itself first, or a compiler that has everything still to do.
+  const real = (name) => { const at = (process.env.PATH ?? '').split(':').map((d) => path.join(d, name)).find((f) => fs.existsSync(f)); return Boolean(at) && !at.startsWith('/usr/games/') }
+  const ready = (has('package.json') && has('node_modules')) || (has('Cargo.toml') && has('target') && real('cargo')) || (has('go.mod') && real('go') && fs.existsSync(path.join(os.homedir(), '.cache/go-build'))) || has('pyproject.toml') || has('setup.py')
+  if (!FAILING.test(prompt) || !ready) return ''
   const r = spawnSync('winfer-check', ['--all'], { cwd, encoding: 'utf8', timeout: 15_000, maxBuffer: 2 ** 24 })
-  return r.status === 1 ? `## winfer-check --all, just now\n${r.stdout}`.slice(0, PART - 100) : r.status === 0 ? '## winfer-check --all, just now: everything passes\n' : ''
+  if (r.status === null || !r.stdout) return ''
+  return r.status === 0 && !/^not checked/m.test(r.stdout) ? '## winfer-check --all, just now: everything passes\n' : `## winfer-check --all, just now\n${r.stdout}`.slice(0, PART - 100)
 }
 
 function gather(prompt, cwd, session) {
@@ -276,17 +294,26 @@ function gather(prompt, cwd, session) {
   for (const m of failed.matchAll(/(?:^|[\s(])((?:[\w@.-]+\/)*[\w@.-]+\.[a-z]{1,4})(?=[:(\s])/gm)) about.paths.push(path.relative(root, path.resolve(cwd, m[1])))
   const ranked = rank(root, files, about), given = new Set(session.given ?? [])
   const best = ranked[0]?.score ?? 0, sure = ranked.some((e) => e.strong) || (ranked[0]?.hits ?? 0) > 1 || best > 4
-  const out = []
-  if (first) out.push(facts(root, cwd))
-  if (failed) out.push(failed)
+  // What goes where, as pack() does it; the last part keeps room for the names of further files.
+  const out = [], space = Array.from({ length: PARTS }, (_, i) => PART - (i ? OPEN : INTRO).length - (i === PARTS - 1 ? 800 : 0))
+  const put = (...texts) => {
+    const left = [...space]
+    for (const t of texts) { const i = left.findIndex((s) => t.length + 1 < s); if (i < 0) return false; left[i] -= t.length + 1 }
+    space.splice(0, PARTS, ...left)
+    out.push(...texts)
+    return true
+  }
+  if (first) put(facts(root, cwd))
+  if (failed) put(failed)
   // Names only: a word in backticks can be anywhere. Unless it's to be changed everywhere.
-  for (const n of about.names.filter((n) => /[a-z][A-Z]|_/.test(n) || /\b(rename|replace|remove|delete|everywhere|all (uses|usages|places|callers))\b/i.test(prompt)).slice(0, 3)) out.push(places(root, n))
-  let room = PART * PARTS - out.join('').length - 1200
+  for (const n of about.names.filter((n) => /[a-z][A-Z]|_/.test(n) || /\b(rename|replace|remove|delete|everywhere|all (uses|usages|places|callers))\b/i.test(prompt)).slice(0, 3)) { const p = places(root, n); if (p) put(p) }
   const chosen = []
-  const take = (f, most = Infinity) => {
+  const take = (f, most) => {
+    const room = Math.max(...space) - 100
     if (chosen.includes(f) || given.has(f) || room < 600) return
-    const b = blocks(root, f, about.found ?? [], Math.min(room, most))
-    if (b.length) { chosen.push(f); out.push(...b); room -= b.join('').length }
+    const whole = blocks(root, f, about.found ?? [], most)
+    if (!whole.length) return
+    if (put(...whole) || put(...blocks(root, f, about.found ?? [], Math.min(most, room)))) chosen.push(f)
   }
   if (sure && (first || ranked[0]?.score >= 1000 || ranked[0]?.strong)) {
     const top = ranked.filter((e) => e.score >= best * (best >= 1000 ? 0.9 : 0.25)).slice(0, 8)
@@ -298,17 +325,18 @@ function gather(prompt, cwd, session) {
     }
   }
   const more = ranked.filter((e) => !chosen.includes(e.f)).slice(0, first ? 12 : 5).map((e) => e.f)
-  if (more.length && (first || chosen.length)) out.push(`Also found: ${more.join(', ')}\n`)
+  if (more.length && (first || chosen.length)) out.push(`Also found: ${more.join(', ').slice(0, 700)}\n`)
   session.given = [...given, ...chosen]
   return out.filter(Boolean)
 }
 
 // Fills the parts in order; a block that doesn't fit goes to the next one with room.
+const OPEN = '<winfer-context>\n'
+const INTRO = `${OPEN}This machine looked up what the prompt is about. The files are as they are on the disk now: don't read them again, start with the work. What was chosen is a guess: search if something is missing.\n\n`
 function pack(list) {
-  const intro = '<winfer-context>\nThis machine looked up what the prompt is about. The files are as they are on the disk now: don\'t read them again, start with the work. What was chosen is a guess: search if something is missing.\n\n'
-  const parts = Array.from({ length: PARTS }, (_, i) => (i ? '<winfer-context>\n' : intro))
+  const parts = Array.from({ length: PARTS }, (_, i) => (i ? OPEN : INTRO))
   for (const b of list) { const i = parts.findIndex((p) => p.length + b.length < PART); if (i >= 0) parts[i] += `${b}\n` }
-  return parts.map((p, i) => (p === (i ? '<winfer-context>\n' : intro) ? '' : `${p}</winfer-context>`))
+  return parts.map((p, i) => (p === (i ? OPEN : INTRO) ? '' : `${p}</winfer-context>`))
 }
 
 function hook(part) {

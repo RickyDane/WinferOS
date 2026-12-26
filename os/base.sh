@@ -56,14 +56,17 @@ apt_get install -y $packages
 # Rust from before 2.1 came without its faster linker.
 [ ! -x /usr/bin/rustup ] || apt_get install -y mold
 apt-get clean
-ln -sf /usr/bin/fdfind /usr/local/bin/fd
-ln -sf /usr/bin/python3 /usr/local/bin/python
+# A server may have its own there.
+for link in fd=fdfind python=python3; do
+  at="/usr/local/bin/${link%%=*}"
+  [ -e "$at" ] || [ -L "$at" ] || ln -s "/usr/bin/${link#*=}" "$at"
+done
 # 2.0's image left out Python's compiled files, and an agent can't write them.
 for d in /usr/lib/python3.[0-9]*; do [ "$(find "$d" -name '*.pyc' | wc -l)" -gt 500 ] || python3 -m compileall -q "$d" >/dev/null || true; done
 # pnpm and yarn in the version each project asks for.
 corepack enable
 
-# The native type checker: winfer-check asks it first, and the project's own only if it finds errors.
+# The native type checker: winfer-check uses it where it finds the same as the project's own.
 lib=/usr/local/lib/winfer-os
 TYPESCRIPT=7.1.2
 case "$(dpkg --print-architecture)" in

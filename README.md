@@ -1,11 +1,11 @@
 # WinferOS
 
 The operating system for machines on which only coding agents work. It's Debian 13 cut down to 205
-packages and 528 MB, run by [`winferd`](https://github.com/RickyDane/winfer) and used from winfer on your
+packages and 488 MB, run by [`winferd`](https://github.com/RickyDane/winfer) and used from winfer on your
 desktop: in a VM on your Mac, or on a server. No desktop, no login prompt, nothing that waits for a person.
 
 What an agent needs beyond the basics installs itself the moment it's called: `gcc`, `cargo`, `go`,
-`java`, `psql`, `ffmpeg`, a headless browser, 63 sets of tools in all.
+`java`, `uv`, `psql`, `ffmpeg`, a headless browser, 77 sets of tools in all.
 
 ## Install
 
@@ -71,9 +71,13 @@ on that server.
 ## What's different from a normal system
 
 **Little is there, everything is at hand.** On the disk: git, Node 24 with npm, pnpm and yarn, Python,
-`rg`, `fd`, `jq`, `curl` and the like. 102 further commands are links to a small program that installs
-the Debian package and then runs what was asked, so the agent gets its answer instead of "command not
-found" and a detour. For libraries there's `winfer-install libssl-dev`. Services in packages don't start.
+`rg`, `fd`, `jq`, `curl` and the like. 119 further commands are links to a small program that installs
+the package and then runs what was asked, so the agent gets its answer instead of "command not found" and a
+detour. They come from Debian, but for `uv` (PyPI), `bun` and `deno` (npm). For libraries there's
+`winfer-install libssl-dev`. Services in packages don't start.
+
+**Nothing for people.** No login prompt on the console, no manuals, translations, shell completion, boot menu
+or boot messages, no audit log. Who wants to look inside uses `ssh`.
 
 **The machine is the agents'.** They run as a user of their own, whose `sudo` asks for no password. With
 `--no-passwordless-sudo` the one thing it may do is install packages by name from Debian's and NodeSource's
@@ -90,10 +94,21 @@ notices about funding and updates.
 up; winferd and the other agents go on. Memory is compressed before that, so a type check of a middle-sized
 project gets through on 1 GB.
 
+**A prompt comes with its context.** Before the model gets a prompt, `winfer-context` looks up what an agent
+would look up first: the files the prompt is about, where its names are used, the project's scripts and git's
+state. If the prompt says that checks fail, it runs them and adds what failed. That's a hook for prompts in
+`/etc/claude-code/managed-settings.d/50-winfer-os.json` and `/etc/codex/requirements.toml`; it stays on the
+machine, adds up to 30,000 characters to a prompt and nothing if it finds nothing.
+
 **One call instead of five.** `winfer-check` formats and lints the changed files, type checks and runs the
-tests that go with the change, all at once and with the project's own tools, and prints only what failed. A
-guide in `/etc/claude-code/CLAUDE.md` and `~/.codex/AGENTS.md` tells agents what's here; the project's
-instructions and yours come first.
+tests that go with the change, all at once and with the project's own tools, and prints only what failed. It
+knows JavaScript, TypeScript, Rust, Go and Python. A guide in `/etc/claude-code/CLAUDE.md` and
+`~/.codex/AGENTS.md` tells agents what's here; the project's instructions and yours come first.
+
+**The slow tools are swapped for fast ones, if they give the same answer.** `winfer-check` checks types with
+TypeScript 7, the native one. The first time in a repository it runs the project's own TypeScript beside it, and
+goes on with the native one only if both found the same. Rust projects are linked by mold: building
+winferd again after an edit takes 0.7 s instead of 3.9 s. A project that sets its own linker keeps it.
 
 **Set for Apple's chips.** The arm64 image has a kernel with 16 KB memory pages, as macOS has. Type checks
 take about 15% less time than with 4 KB.
@@ -157,12 +172,12 @@ There's no Docker in it.
 | `install.sh` | The installer. Everything it needs from here comes from the same release |
 | `os/base.sh` | Turns a Debian 13 into WinferOS, a running one or the image's |
 | `os/rootfs/` | The files it puts there. `usr/local/lib/winfer-os/on-demand.list` says which command comes from which package; `setup` in the same folder makes a machine somebody's |
-| `image/` | Builds the VM's disk image: `image/build.sh <output folder>` as root on Debian 13, on WinferOS too |
+| `image/` | Builds the VM's disk image: `image/build.sh <output folder>` as root on Debian 13, on WinferOS too. It needs the packages that `.github/workflows/check.yml` installs |
 | `test/scripts.sh` | shellcheck, and what the installer refuses. Linux |
 | `test/winfer-check.sh` | Whether `winfer-check` finds what a project's own commands find |
 | `test/image.sh <image>` | Starts an image in QEMU, sets it up and runs the next one |
 | `test/machine.sh` | Checks a machine from the inside |
-| `test/on-demand.sh` | Really installs all 63 lines of the list, about 4 GB |
+| `test/on-demand.sh` | Really installs all 77 lines of the list, about 4 GB |
 
 A checkout's `install.sh` takes the files next to it; add `--image` for an image you built. For winfer to use
 it, start winfer with `WINFER_OS_INSTALLER=<path to install.sh>`.

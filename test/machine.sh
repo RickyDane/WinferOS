@@ -51,18 +51,22 @@ ok "node is 24, not Debian's" has "$(agent 'node --version')" v24.
 ok "pnpm comes in the version a project asks for" is "$(agent 'cd "$(mktemp -d)" && echo "{\"packageManager\":\"pnpm@10.33.0\"}" > package.json && pnpm --version' 2>/dev/null)" 10.33.0
 
 ok "there's a python" has "$(agent 'python --version')" "Python 3"
+ok "Perl explains its messages" perl -e 'use diagnostics;'
 ok "the native type checker runs" has "$(agent "$LIB/typescript/lib/tsc --version")" "Version 7"
 
 echo "--- context with the prompt"
 ok "Claude Code's settings are valid" jq -e '.hooks.UserPromptSubmit[0].hooks | length == 3' /etc/claude-code/managed-settings.d/50-winfer-os.json
 ok "so are Codex's" python3 -c 'import tomllib; tomllib.load(open("/etc/codex/requirements.toml", "rb"))["hooks"]["UserPromptSubmit"]'
 dir="$(runuser -u "$USER_NAME" -- mktemp -d)"
-agent "cd $dir && git init -q . && echo 'export const sayHello = () => 1' > greet.js && echo 'TOKEN=sayHello' > .env && echo unrelated > other.js && git add -A && git -c user.name=t -c user.email=t@t commit -qm 1"
+agent "cd $dir && git init -q . && echo 'export const sayHello = () => 1' > greet.js && echo 'TOKEN=sayHello' | tee .env app.env >/dev/null && echo 'sayHello()' > use.js && echo unrelated > other.js && ln -s /etc/winfer-os.conf sayHello.md && git add -A && git -c user.name=t -c user.email=t@t commit -qm 1"
 ask() { agent "echo '{\"prompt\":\"Make sayHello return 2 instead\",\"cwd\":\"$dir\",\"session_id\":\"$RANDOM\"}' | winfer-context --hook $1" | jq -r .hookSpecificOutput.additionalContext; }
 out="$(ask "")"
 ok "the file a prompt is about comes with it" has "$out" "export const sayHello"
 ok "but no secrets" fails has "$out" "TOKEN="
+ok "nor what a link leads to" fails has "$out" "USER_NAME="
 ok "the first of three parts has it, too" has "$(ask 1/3)" "export const sayHello"
+agent "cd $dir && mkdir -p src/build && for i in \$(seq 14); do for n in \$(seq 10); do echo 'sayHello(\"a line of some length, so that they do not all fit\")'; done > src/build/\$i.js; done"
+ok "a list of places that's too long says so" has "$(ask "")" "NOT shown here"
 rm -rf -- "$dir"
 
 echo "--- commands on first use"
@@ -109,6 +113,11 @@ started="$(runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="$RUNTIME" systemctl -
 ok "setting it up again works" "$LIB/setup"
 ok "and keeps what was chosen" is "$(cat /etc/winfer-os.conf; winfer-os | jq -r .name)" "$before"
 ok "and doesn't end winferd's terminals" is "$(runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="$RUNTIME" systemctl --user show winferd -P MainPID)" "$started"
+# 2.0 wrote it like this.
+sed -i 's/^SUDO=.*/NOPASSWD=0/' /etc/winfer-os.conf
+ok "an older machine is set up again" "$LIB/setup"
+ok "and keeps its agents from becoming root" fails agent 'sudo -n true'
+[ "$SUDO" = 0 ] || ok "until somebody allows it" bash -c "$LIB/setup --passwordless-sudo && runuser -u $USER_NAME -- sudo -n true"
 
 [ "$failed" = 0 ] && echo "ALL OK"
 exit "$failed"

@@ -3,16 +3,17 @@
 //
 //   winfer-check [--fix] [--all] [--exact] [--since <ref>] [--json]
 //
-// Run it in the project you changed. It takes what differs from HEAD (or from <ref>) and, at the same
-// time, type checks, runs the tests related to the change, lints and checks the formatting, with the
-// project's own tools. It prints one line per check, and the output of what failed.
+// Run it in the project you changed, or above. It takes what differs from HEAD (or from <ref>) and, at
+// the same time, type checks, runs the tests related to the change, lints and checks the formatting, with
+// the project's own tools. It prints one line per check, and the output of what failed.
 //   --fix    format and fix lint problems in the changed files first
 //   --all    the whole test suite and all files instead of the changed ones; with --fix, it fixes all of
 //            them where the project has a script that checks them all, else the changed ones
 //   --exact  type check with the project's own TypeScript instead of the native one, which takes a
 //            tenth of the time and answers once both have found the same here
 //   --prepare  only make that comparison, if it's still to be made
-// Exit code: 0 all passed, 1 something failed, 2 wrong use or nothing to check.
+// Exit code: 0 all passed, 1 something failed, 2 wrong use, nothing to check, or types or tests that
+// couldn't be checked here ("not checked" says why).
 'use strict'
 const { spawn, spawnSync } = require('node:child_process')
 const crypto = require('node:crypto')
@@ -20,16 +21,35 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const opt = { fix: false, all: false, exact: false, json: false, prepare: false, since: 'HEAD' }
+const opt = { fix: false, all: false, exact: false, json: false, prepare: false, 'only-js': false, since: 'HEAD' }
 const args = process.argv.slice(2)
 while (args.length) {
   const a = args.shift()
-  if (/^--(fix|all|exact|json|prepare)$/.test(a)) opt[a.slice(2)] = true
+  if (/^--(fix|all|exact|json|prepare|only-js)$/.test(a)) opt[a.slice(2)] = true
   else if (a === '--since' && args.length) opt.since = args.shift()
   else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 16).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0) }
   else quit(`unknown option: ${a}`)
 }
 function quit(text) { console.error(`winfer-check: ${text}`); process.exit(2) }
+
+// Ends what it started, too: an agent's time limit may reach only this process.
+for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]]) {
+  process.on(signal, () => {
+    const children = new Map()
+    try {
+      for (const p of fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
+        let stat = ''
+        try { stat = fs.readFileSync(`/proc/${p}/stat`, 'utf8') } catch { continue }
+        const parent = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
+        children.set(parent, [...(children.get(parent) ?? []), Number(p)])
+      }
+    } catch {}
+    const all = [...(children.get(process.pid) ?? [])]
+    for (const p of all) all.push(...(children.get(p) ?? []))
+    for (const p of all) try { process.kill(p, 'SIGTERM') } catch {}
+    process.exit(code)
+  })
+}
 
 const languages = require(path.join(__dirname, '../lib/winfer-os/check-languages.js'))
 // The nearest project here or above. `root` is that of a package.json, null in a project without one.
@@ -49,31 +69,46 @@ const deps = { ...pkg.dependencies, ...pkg.devDependencies }
 const git = (...a) => spawnSync('git', a, { cwd: base, encoding: 'utf8', maxBuffer: 2 ** 28 })
 const list = (r) => r.stdout.split('\0').filter(Boolean)
 let changed = [], others = [] // others: those for check-languages.js, with the deleted ones
+// JavaScript projects of their own in folders below this one: they're checked there. With their changed files.
+const nested = new Map()
 if (!opt.prepare && (!opt.all || opt.fix)) {
-  const diff = git('diff', '--name-only', '--relative', '-z', '--diff-filter=d', opt.since, '--')
+  const diff = git('diff', '--name-only', '--relative', '--no-renames', '-z', '--diff-filter=d', opt.since, '--')
   if (diff.status !== 0 && !opt.all) quit(diff.stderr.trim().split('\n')[0] || 'git diff failed; use --all')
   // Deleted files have no tests to find, but can break others.
-  const deleted = list(git('diff', '--name-only', '--relative', '-z', '--diff-filter=D', opt.since, '--'))
+  let deleted = list(git('diff', '--name-only', '--relative', '--no-renames', '-z', '--diff-filter=D', opt.since, '--'))
   changed = [...new Set([...list(diff), ...list(git('ls-files', '--others', '--exclude-standard', '-z'))])]
   if (!changed.length && !deleted.length && !opt.all) quit(`nothing differs from ${opt.since} in ${base}; use --since <ref> or --all`)
   others = [...changed, ...deleted].filter(languages.isOurs).map((f) => path.join(base, f))
+  const elsewhere = new Set()
+  for (const f of [...changed, ...deleted]) {
+    const dir = languages.isOurs(f) ? null : languages.jsProjectOf(path.join(base, f), base)
+    if (!dir || dir === root) continue
+    elsewhere.add(f)
+    nested.set(dir, [...(nested.get(dir) ?? []), f])
+  }
+  changed = changed.filter((f) => !elsewhere.has(f))
+  deleted = deleted.filter((f) => !elsewhere.has(f) && !languages.isOurs(f))
   // What every test may depend on: then all tests run.
   if (deleted.length || changed.some((f) => /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|tsconfig[^/]*\.json|(vite|vitest|jest|babel)\.config\.\w+)$/.test(f))) opt.allTests = true
 }
+if (opt.all) for (const dir of languages.jsProjectsBelow(base)) if (dir !== root && !nested.has(dir)) nested.set(dir, [])
 const code = changed.filter((f) => /\.([cm]?[jt]sx?|vue|svelte)$/.test(f))
 
 // The project's own tools, from node_modules here or in a workspace root above.
-function bins() {
+function bins(from = root) {
   const out = []
-  for (let d = root; ; d = path.dirname(d)) {
+  for (let d = from; ; d = path.dirname(d)) {
     out.push(path.join(d, 'node_modules/.bin'))
     if (path.dirname(d) === d) return out
   }
 }
+const isInstalled = (dir, needs) => !Object.keys(needs).length || bins(dir).some((d) => fs.existsSync(path.dirname(d)) || fs.existsSync(path.join(d, '../../.pnp.cjs')))
+const installed = !root || isInstalled(root, deps)
 const bin = (name) => bins().map((d) => path.join(d, name)).find((f) => fs.existsSync(f)) ?? null
 const uses = (tool) => Object.values(scripts).some((s) => new RegExp(`(^|[\\s;&|])${tool}(\\s|$)`).test(s))
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16)
-const why = {} // a check that can't run: the reason
+// What the project has and can't run here: { name, why, dir, minor }.
+const missing = []
 // TypeScript 7, the compiler in Go. Its folder has the standard library's types beside it.
 const NATIVE = process.env.WINFER_TSC || '/usr/local/lib/winfer-os/typescript/lib/tsc'
 const hasNative = fs.existsSync(NATIVE)
@@ -104,9 +139,9 @@ function typeCheck() {
     const own = split ? null : Object.values(scripts).flatMap((s) => tscCalls(s) ?? []).find((o) => builds(o.flags) && bin(o.tsc))
     if (own) parts.push(typeStep(own.tsc, own.flags))
     else if (split) parts.push(...split.map((flags) => typeStep(c.tsc, flags)))
-    else why.types = "its projects need each other's output: run the project's own build or type check"
+    else return missing.push({ name: 'types', why: "its projects need each other's output: run the project's own build or type check", dir: root }) && null
   }
-  return !parts.length || why.types ? null : parts.length === 1 ? parts[0] : { parts }
+  return !parts.length ? null : parts.length === 1 ? parts[0] : { parts }
 }
 
 const projectOf = (flags) => flags.findIndex((f) => f === '-p' || f === '--project')
@@ -162,7 +197,8 @@ function typeStep(tsc, flags) {
   const env = small ? { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --max-old-space-size=2048`.trim() } : {}
   const step = { env, cmd: bin(tsc), args: own ? flags : [...flags, '--incremental', '--tsBuildInfoFile', local], after: () => copy(local, shared) }
   const version = tsc === 'tsc' && hasNative && !opt.exact && versionOf(bin(tsc))
-  if (!version || parseInt(version) >= 7) return step
+  // Only for TypeScript 6, whose language and defaults it has: it takes some things that older ones reject.
+  if (parseInt(version) !== 6) return step
   const compared = path.join(cache, `${hash(JSON.stringify([id, version, versionOf(NATIVE), config(tsc, flags)?.compilerOptions]))}.json`)
   // A cache of its own: each version of TypeScript throws away another's.
   const native = { cmd: NATIVE, args: [...flags, '--incremental', '--tsBuildInfoFile', path.join(root, 'node_modules/.cache/winfer-check', `${id}.native.tsbuildinfo`)] }
@@ -193,7 +229,7 @@ function tests() {
     return code.length ? { cmd: bin('jest'), args: ['--coverage=false', '--passWithNoTests', '--findRelatedTests', ...code] } : null
   }
   // No way to tell which tests a change concerns: run them all.
-  if (scripts.test && !/no test specified/.test(scripts.test) && (opt.all || code.length || opt.allTests)) return { cmd: 'npm', args: ['test', '--silent'], all: true }
+  if (installed && scripts.test && !/no test specified/.test(scripts.test) && (opt.all || code.length || opt.allTests)) return { cmd: 'npm', args: ['test', '--silent'], all: true }
   return null
 }
 
@@ -203,7 +239,7 @@ function script(name, tool, fix) {
   const own = Object.keys(scripts).find((n) => name.test(n) && new RegExp(`^${tool}(\\s|$)`).test(scripts[n]) && !/--(fix|write|watch)\b/.test(scripts[n]))
   if (!own) return null
   if (!fix || /[&|;<>$`]/.test(scripts[own])) return { cmd: 'npm', args: ['run', '--silent', own], shown: scripts[own] }
-  const line = `${scripts[own].replace(/\s(--check|-c|--list-different|-l)(?=\s|$)/g, '')}${/^(prettier|biome)/.test(scripts[own]) ? ' --write' : /^vp fmt/.test(scripts[own]) ? '' : ' --fix'}`
+  const line = `${scripts[own].replace(/^prettier/.test(scripts[own]) ? /\s(--check|-c|--list-different|-l)(?=\s|$)/g : /\s--check(?=\s|$)/g, '')}${/^(prettier|biome)/.test(scripts[own]) ? ' --write' : /^vp fmt/.test(scripts[own]) ? '' : ' --fix'}`
   return { cmd: 'sh', args: ['-c', line], shown: line, env: { PATH: `${bins().join(':')}:${process.env.PATH}` }, look: { cmd: 'npm', args: ['run', '--silent', own], shown: scripts[own] } }
 }
 
@@ -242,7 +278,7 @@ function exec(step) {
     const end = (code, signal) => {
       step.after?.()
       if (signal === 'SIGKILL') out += '\nKilled, most likely because the machine ran out of memory.'
-      ok({ ok: code === 0, out })
+      ok({ ok: code === 0 || step.passes?.includes(code) === true, out })
     }
     p.on('error', (e) => { out += e.message; end(1) })
     p.on('close', end)
@@ -323,6 +359,25 @@ function together(own, more) {
   return parts.length > 1 ? { parts } : parts[0] ?? null
 }
 
+// The JavaScript project in a folder below, by a winfer-check of its own.
+async function inFolder(dir, files) {
+  const where = path.relative(process.cwd(), dir) || '.'
+  const { dependencies, devDependencies } = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
+  if (!isInstalled(dir, { ...dependencies, ...devDependencies })) {
+    missing.push({ name: 'JavaScript', why: "its packages aren't installed", dir, minor: !files.length })
+    return []
+  }
+  const flags = ['fix', 'all', 'exact'].filter((o) => opt[o]).map((o) => `--${o}`)
+  const r = await exec({ cmd: process.execPath, args: [__filename, '--only-js', '--json', '--since', opt.since, ...flags], cwd: dir })
+  let answer
+  try { answer = JSON.parse(r.out) } catch {
+    if (files.length) missing.push({ name: 'JavaScript', why: r.out.trim().replace(/^winfer-check: /, '').slice(0, 300), dir, minor: !files.some((f) => /\.([cm]?[jt]sx?|vue|svelte)$/.test(f)) })
+    return []
+  }
+  missing.push(...answer.missing)
+  return answer.checks.map((c) => ({ ...c, command: `${c.command} (in ${where})`, where }))
+}
+
 async function main() {
   if (opt.prepare) {
     if (!root) return
@@ -331,8 +386,9 @@ async function main() {
     return
   }
   const contents = () => (opt.all ? hash(git('diff', opt.since).stdout) : '') + changed.map((f) => { try { return hash(fs.readFileSync(path.join(base, f))) } catch { return '' } }).join()
-  const more = languages.plan({ top: repository ?? base, here, changed: others, all: opt.all, fix: opt.fix })
-  Object.assign(why, more.why)
+  const more = opt['only-js'] ? { types: [], tests: [], lint: [], format: [], missing: [], examples: [] } : languages.plan({ top: repository ?? base, base, here, changed: others, all: opt.all, fix: opt.fix })
+  missing.push(...more.missing)
+  if (!installed && (opt.all || code.length)) missing.push({ name: 'JavaScript', why: "its packages aren't installed", dir: root })
   const check = [['types', together(root && typeCheck(), more.types)], ['tests', together(root && tests(), more.tests)]].filter(([, s]) => s)
   const fixLint = together(root && lint(opt.fix), more.lint), fixFormat = together(root && format(opt.fix), more.format)
   const tidyUp = [['lint', fixLint], ['format', fixFormat]].filter(([, s]) => s)
@@ -349,31 +405,36 @@ async function main() {
     if (fixFormat) done.push(await run('format', fixFormat))
     return done
   }
+  const folders = opt['only-js'] ? [] : [...nested], below = []
+  const nextFolder = async () => { for (let f; (f = folders.shift());) below.push(...(await inFolder(...f))) }
   let [checked, tidied] = await Promise.all([
     Promise.all(check.map(([n, s]) => run(n, s))),
     opt.fix ? fixes() : Promise.all(tidyUp.map(([n, s]) => run(n, s))),
+    nextFolder(),
+    nextFolder(),
   ])
   // A linter's fix can change what the code does, and a check may have read a file half written.
   if (opt.fix && contents() !== before) {
     checked = await Promise.all(checked.map((r, i) => (linted !== before || !r.ok ? run(...check[i]) : r)))
   }
-  const results = [...checked, ...tidied]
-  if (!results.length) quit(why.types ? `types can't be checked here: ${why.types}` : "found no type check, tests, linter or formatter to run here; run the project's own checks")
-  const ran = new Set(results.map((r) => r.name))
-  const skipped = ['types', 'tests', 'lint', 'format'].filter((n) => !ran.has(n))
-  const passed = results.every((r) => r.ok)
-  if (opt.json) console.log(JSON.stringify({ ok: passed, checks: results.map((r) => ({ ...r, output: r.ok ? undefined : r.output })), skipped }, null, 1))
+  const results = [...checked, ...tidied, ...below]
+  const place = (dir) => { const at = dir && path.relative(process.cwd(), dir); return at ? ` in ${at}` : '' }
+  if (!results.length && !missing.length) quit("found no type check, tests, linter or formatter to run here; run the project's own checks")
+  const names = new Set([...results, ...missing].map((r) => r.name))
+  const skipped = ['types', 'tests', 'lint', 'format'].filter((n) => !names.has(n))
+  const passed = results.every((r) => r.ok), complete = missing.every((m) => m.minor)
+  if (opt.json) console.log(JSON.stringify({ ok: passed && complete, checks: results.map((r) => ({ ...r, output: r.ok ? undefined : r.output })), missing, skipped }, null, 1))
   else {
     for (const r of results) {
       console.log(`${r.ok ? 'ok    ' : 'FAILED'} ${r.name} ${r.seconds}s${r.name === 'tests' ? ` (${r.all ? 'all' : 'related to the change'}${r.count ? `: ${r.count}` : ''})` : ''}: ${r.command.length > 110 ? `${r.command.slice(0, 110)}…` : r.command}`)
     }
-    for (const n of skipped.filter((n) => why[n])) console.log(`not run: ${n} (${why[n]})`)
-    const others = skipped.filter((n) => !why[n])
-    if (others.length) console.log(`not run: ${others.join(', ')} (nothing found for it, or the change has no such files)`)
-    if (passed) console.log("These are the project's own tools: running them again gives the same result.")
+    for (const [text, group] of Map.groupBy(missing, (m) => `${m.name}|${m.why}`)) console.log(`not checked: ${text.split('|')[0]}${group.length > 3 ? ` in ${group.length} folders, such as${place(group[0].dir).slice(3)}` : group.map((m) => place(m.dir)).filter(Boolean).join(' and')} (${group[0].why})`)
+    if (more.examples.length) console.log(`not checked: ${more.examples.length > 3 ? `${more.examples.length} examples with projects of their own` : more.examples.map((d) => path.relative(process.cwd(), d)).join(', ')} (run it there)`)
+    if (skipped.length) console.log(`not run: ${skipped.join(', ')} (nothing found for it, or the change has no such files)`)
+    if (passed && !missing.length) console.log("These are the project's own tools: running them again gives the same result.")
     if (nativeFor) console.log(`Types: by the native TypeScript, which found the same as the project's ${nativeFor} here (--exact runs that one).`)
-    for (const r of results.filter((r) => !r.ok)) console.log(`\n--- ${r.name}\n${r.output}`)
+    for (const r of results.filter((r) => !r.ok)) console.log(`\n--- ${r.name}${r.where ? ` in ${r.where}` : ''}\n${r.output}`)
   }
-  process.exitCode = passed ? 0 : 1
+  process.exitCode = !passed ? 1 : complete ? 0 : 2
 }
 main()

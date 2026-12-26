@@ -35,5 +35,6 @@ out="$(su - "$user" -c '
   readelf -p .comment target/debug/x &&
   echo "fn main() { extern \"C\" { fn nowhere(); } unsafe { nowhere() } }" > src/main.rs; cargo build 2>&1' 2>&1)"
 grep -q 'Hello, world' <<< "$out" && grep -qE 'mold|LLD' <<< "$out" && grep -q 'undefined .*nowhere' <<< "$out" || { echo "FAILED  Rust's linker: $out"; failed=1; }
+out="$(zsh -fc 'autoload -Uz is-at-least && is-at-least 5' 2>&1)" || { echo "FAILED  zsh's functions: $out"; failed=1; }
 [ "$failed" = 0 ] && echo "ALL OK: $(grep -cE '^[^#]+: ' "$lib/on-demand.list") lines"
 exit "$failed"

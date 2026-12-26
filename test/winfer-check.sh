@@ -1,13 +1,14 @@
 #!/bin/bash
 # Checks that winfer-check finds what the project's own commands find, in small projects of the usual layouts.
-# Needs Node, npm, git, Rust, Go and Python; downloads TypeScript, twice, pytest and ruff.
+# Needs Node, npm, git, Rust, Go and Python; downloads TypeScript, three times, pytest, ruff and mypy.
 set -euo pipefail
 check="$(cd "$(dirname "$0")/.." && pwd)/os/rootfs/usr/local/bin/winfer-check"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 export XDG_CACHE_HOME="$work/cache" npm_config_fund=false npm_config_audit=false
-mkdir "$work/tools" "$work/native"
+mkdir "$work/tools" "$work/tools6" "$work/native"
 (cd "$work/tools" && npm init -y >/dev/null && npm install --silent typescript@5.9)
+(cd "$work/tools6" && npm init -y >/dev/null && npm install --silent typescript@6.0)
 (cd "$work/native" && npm init -y >/dev/null && npm install --silent typescript@7.1.2)
 export WINFER_TSC=/none # the project's own TypeScript alone, up to the part about the native one
 
@@ -82,7 +83,14 @@ lacks() { ! grep -qF -- "$1" <<< "$out" || { echo "FAILED  $2: $out"; exit 1; };
 
 WINFER_TSC="$(find "$work/native/node_modules/@typescript" -path '*linux*/lib/tsc' | head -n 1)"
 [ -x "$WINFER_TSC" ] || { echo "FAILED  no native TypeScript came with npm"; exit 1; }
+project older '{"typecheck":"tsc --noEmit"}'
+echo '{"compilerOptions":{"strict":true},"include":["src"]}' > tsconfig.json
+echo 'export const a: number = 1' > src/a.ts
+"$check" --all >/dev/null
+expect 0 "ok     types" "a project on TypeScript 5 passes"
+lacks "native TypeScript" "by its own compiler, as the native one takes more"
 project compared '{"typecheck":"tsc --noEmit"}'
+ln -sfn "$work/tools6/node_modules" node_modules
 echo '{"compilerOptions":{"strict":true},"include":["src"]}' > tsconfig.json
 echo 'export const a: number = 1' > src/a.ts
 expect 0 "ok     types" "the first check compares both compilers"
@@ -94,6 +102,24 @@ expect 1 TS2322 "and finds it again"
 expect 1 TS2322 "as does the project's own with --exact" "--all --exact"
 export WINFER_TSC=/none
 
+# --- The project's own scripts ---
+
+project scripts '{"lint":"eslint -c ci.js src","format":"prettier -c src"}'
+rm node_modules && mkdir -p node_modules/.bin
+for t in eslint prettier; do printf '#!/bin/sh\necho "$0 $*" >> "%s/calls"\n' "$PWD" > node_modules/.bin/$t; done
+chmod +x node_modules/.bin/*
+expect 0 "ok     lint" "--fix with the project's scripts" "--all --fix"
+grep -q 'eslint -c ci.js src --fix$' calls && grep -q 'prettier -c src$' calls || { echo "FAILED  called: $(cat calls)"; exit 1; }
+echo "ok      keeps eslint's configuration"
+
+project slow '{"test":"sleep 321"}'
+"$check" --all > /dev/null 2>&1 & pid=$!
+for _ in $(seq 100); do pgrep -f 'sleep 321' > /dev/null && break; sleep 0.1; done
+kill "$pid"; wait "$pid" || true
+for _ in $(seq 30); do pgrep -f 'sleep 321' > /dev/null || break; sleep 0.1; done
+if pgrep -f 'sleep 321' > /dev/null; then pkill -f 'sleep 321'; echo "FAILED  the tests go on after winfer-check was ended"; exit 1; fi
+echo "ok      ending it ends the tests"
+
 # --- Rust ---
 
 mkdir -p "$work/rust"/{a,b,c}/src && cd "$work/rust" && git init -q .
@@ -102,12 +128,12 @@ for p in a b c; do printf '[package]\nname = "%s"\nversion = "0.1.0"\nedition = 
 printf '\n[dependencies]\na = { path = "../a" }\n' >> b/Cargo.toml
 echo target > .gitignore
 printf 'pub fn one() -> u32 {\n    1\n}\n\n#[test]\nfn is_one() {\n    assert_eq!(one(), 1);\n}\n' > a/src/lib.rs
-printf 'pub fn two() -> u32 {\n    a::one() + 1\n}\n' > b/src/lib.rs
+printf 'pub fn two() -> u32 {\n    a::one() + 1\n}\n\n#[test]\nfn is_two() {\n    assert_eq!(two(), 2);\n}\n' > b/src/lib.rs
 printf 'pub fn three()->u32 { 3 }\n' > c/src/lib.rs
 cargo generate-lockfile --quiet
 commit
 echo '// changed' >> a/src/lib.rs
-expect 0 "1 passed" "Rust: the changed package's tests run" ""
+expect 0 "2 passed" "Rust: the tests of the changed package and of what uses it run" ""
 lacks "-p c" "and nothing of packages that don't use it"
 lacks "cargo fmt" "and no formatter that the project doesn't use"
 sed -i 's/one() -> u32/one() -> u64/' a/src/lib.rs
@@ -119,6 +145,29 @@ expect 0 "ok     format" "and --fix sees to them" --fix
 [ "$(tail -n 1 a/src/lib.rs)" = 'pub fn x() {}' ] || { echo "FAILED  a/src/lib.rs isn't formatted"; exit 1; }
 sed -i 's/^    1$/    2/' a/src/lib.rs
 expect 1 "left: 2" "a failing test is shown" ""
+sed -i 's/one(), 1)/one(), 2)/' a/src/lib.rs
+expect 1 "left: 3" "also one of a package that uses the change" ""
+
+mkdir -p "$work/rust2"/{src,.github/workflows} && cd "$work/rust2" && git init -q .
+printf '[package]\nname = "d"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nmore = []\n' > Cargo.toml
+echo target > .gitignore
+printf 'pub fn one() -> u32 {\n    1\n}\n' > src/lib.rs
+cargo generate-lockfile --quiet
+printf 'jobs:\n  a:\n    steps:\n      - name: Run cargo clippy\n        run: cargo clippy --all-targets -- -D warnings\n      - run: cargo test --all-features\n' > .github/workflows/ci.yml
+printf '# cargo clippy is run in CI\nfix:\n    cargo clippy --fix --allow-dirty --allow-staged\n' > justfile
+commit
+printf 'pub fn one() -> u32 {\n    return 1;\n}\n' > src/lib.rs
+expect 1 needless_return "the linter is called as in CI, not as its title or a comment says" ""
+grep -q 'return 1;' src/lib.rs || { echo "FAILED  a check without --fix changed the code"; exit 1; }
+printf 'pub fn one() -> u32 {\n    1\n}\n\n#[cfg(feature = "more")]\n#[test]\nfn more() {\n    assert_eq!(one(), 5);\n}\n' > src/lib.rs
+expect 1 "right: 5" "tests run with the features that CI has" ""
+printf 'env:\n  RUSTFLAGS: "-Dwarnings"\njobs:\n  a:\n    steps:\n      - run: cargo test\n' > .github/workflows/ci.yml
+rm justfile
+printf 'pub fn one() -> u32 {\n    1\n}\n\nfn unused() {}\n' > src/lib.rs
+expect 1 "warnings are denied" "warnings fail where they do in CI" ""
+printf 'jobs:\n  a:\n    steps:\n      - run: cargo +nightly-2020-01-01 fmt --check\n' > .github/workflows/ci.yml
+expect 0 "not checked: format" "a formatter that isn't here is named" ""
+lacks "running them again" "and the result isn't called the project's"
 
 # --- Go ---
 
@@ -133,6 +182,23 @@ expect 1 "not formatted (gofmt): one/one.go" "Go: formatting is checked" ""
 expect 0 "ok     tests" "and fixed" --fix
 sed -i 's/return 1/return 3/' one/one.go
 expect 1 "not two" "a test of a package that uses the changed one fails" ""
+
+mkdir -p "$work/go2"/{lib/vendor/v,app} && cd "$work/go2" && git init -q .
+printf 'go 1.21\n\nuse (\n\t./app\n\t./lib\n)\n' > go.work
+printf 'module example.org/lib\n\ngo 1.21\n' > lib/go.mod
+printf 'module example.org/app\n\ngo 1.21\n\nrequire example.org/lib v0.0.0\n' > app/go.mod
+printf 'package lib\n\nfunc One() int { return 1 }\n' > lib/lib.go
+printf 'package app\n\nimport (\n\t"testing"\n\n\t"example.org/lib"\n)\n\nfunc TestOne(t *testing.T) {\n\tif lib.One() != 1 {\n\t\tt.Fatal("not one")\n\t}\n}\n' > app/app_test.go
+commit
+sed -i 's/return 1/return 3/' lib/lib.go
+expect 1 "not one" "also one of another module in go.work" ""
+sed -i 's/return 3/return 1 + 0/' lib/lib.go
+printf 'package v\nfunc  V() {}\n' > lib/vendor/v/v.go
+if ! command -v golangci-lint > /dev/null; then
+  touch .golangci.yml
+  expect 0 "not checked: lint in lib (golangci-lint is set up here" "a linter that isn't installed is named" --fix
+fi
+grep -q 'func  V' lib/vendor/v/v.go || { echo "FAILED  --fix changed somebody else's code in vendor"; exit 1; }
 
 # --- Python ---
 
@@ -154,6 +220,37 @@ printf 'import os\n\nONE = 1\n' > src/pkg/one.py
 expect 1 F401 "the linter the project uses runs" ""
 expect 0 "1 passed" "and fixes" --fix
 expect 0 "2 passed" "all tests run with --all"
+printf '\nimport os\n' >> src/pkg/three.py
+printf 'extend-exclude = ["src/pkg/three.py"]\n' >> pyproject.toml
+expect 0 "ok     lint" "a file that the linter's settings leave out" --fix
+grep -q 'import os' src/pkg/three.py || { echo "FAILED  --fix changed a file that the settings leave out"; exit 1; }
+echo "ok      stays as it is"
+
+mkdir -p "$work/python2"/{pkg,shop,tests} && cd "$work/python2" && git init -q .
+ln -s ../python/.venv .venv && .venv/bin/pip install --quiet --disable-pip-version-check mypy
+printf '[project]\nname = "pkg"\nversion = "1"\n[tool.pytest.ini_options]\npython_files = ["tests.py", "test_*.py"]\n[tool.mypy]\n' > pyproject.toml
+printf 'test:\n\tpython -m pytest\ntypes:\n\tmypy pkg\n' > Makefile
+printf '.venv\n__pycache__\n.mypy_cache\n' > .gitignore
+touch pkg/__init__.py shop/__init__.py
+printf 'def f(x: str) -> str:\n    return x\n' > pkg/one.py
+printf 'from pkg.one import f\n\nG: str = f("a")\n' > pkg/two.py
+printf 'PRICE = 1\n' > shop/models.py
+printf 'from shop.models import PRICE\n\n\ndef test_price():\n    assert PRICE == 1\n' > shop/tests.py
+printf 'def help_me():\n    return 1\n' > tests/test_utils.py
+printf 'from pkg.two import G\n\n\ndef test_g():\n    assert G == "a"\n' > tests/test_two.py
+commit
+echo 'PRICE = 2' > shop/models.py
+expect 1 "assert 2 == 1" "tests in files that the settings name" ""
+git checkout -q .
+printf 'def f(x: int) -> str:\n    return str(x)\n' > pkg/one.py
+expect 1 arg-type "types are checked where the changed file is used" ""
+git checkout -q .
+printf 'def help_me():\n    return 2\n' > tests/test_utils.py
+expect 0 "ok     tests" "a changed file without tests in it doesn't fail" ""
+git checkout -q . && git mv pkg/one.py pkg/uno.py
+expect 1 "No module named 'pkg.one'" "what used a renamed file fails" ""
+git reset -q --hard && rm .venv && touch pkg/one.py && echo '# changed' >> pkg/one.py
+if ! command -v pytest > /dev/null; then expect 2 "not checked: tests (the project uses pytest" "without pytest it doesn't say that all is well" ""; fi
 
 # --- Side by side ---
 
@@ -163,3 +260,24 @@ cp -R "$work/go/go.mod" "$work/go/one" server/
 commit
 echo 'func Broken() int { return "" }' >> server/one/one.go
 expect 1 "in server" "a change below a package.json in another language is checked" ""
+commit
+expect 1 "in server" "and with --all, though nothing changed"
+git reset -q --hard HEAD~ && mkdir -p native/src && printf '[package]\nname = "n"\n[package]\n' > native/Cargo.toml && echo > native/src/lib.rs && echo 1 > a.js
+expect 1 "duplicate key" "a Cargo.toml that cargo rejects is a failure, though the page's tests pass" ""
+
+mkdir -p "$work/two"/{page/src,server/one} && cd "$work/two" && git init -q .
+printf 'module example.org/x\n\ngo 1.21\n' > server/go.mod
+printf 'package one\n\nfunc One() int { return 1 }\n' > server/one/one.go
+printf 'node_modules\n' > .gitignore
+printf '{"scripts":{"typecheck":"tsc --noEmit"},"devDependencies":{"typescript":"5"}}\n' > page/package.json
+echo '{}' > page/package-lock.json
+echo '{"compilerOptions":{"strict":true},"include":["src"]}' > page/tsconfig.json
+echo 'export const a: number = 1' > page/src/a.ts
+commit
+echo 'export const a: number = "wrong"' > page/src/a.ts
+printf '\n// changed\n' >> server/one/one.go
+expect 2 "not checked: JavaScript in page (its packages aren't installed)" "a page beside a server that can't be checked is named" ""
+ln -s "$work/tools/node_modules" page/node_modules
+expect 1 TS2322 "and checked if it can be" ""
+(cd server && expect 1 TS2322 "from the server's folder, too" "")
+expect 1 TS2322 "and with --all"

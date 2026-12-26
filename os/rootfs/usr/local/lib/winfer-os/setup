@@ -16,10 +16,12 @@ set -eu
 LIB=/usr/local/lib/winfer-os
 INSTALL_URL="https://winfer.danehub.com/install.sh"
 CONF=/etc/winfer-os.conf
-USER_NAME=agent AGENTS="claude,codex" BROWSER=1 LAN=0 SUDO=1
+USER_NAME=agent AGENTS="claude,codex" BROWSER=1 LAN=0 SUDO="" NOPASSWD=""
 # What was chosen before.
 # shellcheck disable=SC1090
 [ ! -r "$CONF" ] || . "$CONF"
+# Up to 2.0 the choice about sudo had another name, and was off unless somebody asked for it.
+SUDO="${SUDO:-${NOPASSWD:-1}}"
 SSH_KEY="" NAME="" VERSION=""
 
 say() { printf '%s\n' "$*" >&2; }
@@ -104,6 +106,7 @@ if [ "$SUDO" = 1 ]; then
   step "$USER_NAME can become root without a password (--no-passwordless-sudo turns that off)"
   may="(ALL:ALL) NOPASSWD: ALL"
 else
+  step "$USER_NAME can install packages and nothing else as root (--passwordless-sudo lets agents become root)"
   may="(root) NOPASSWD: $LIB/install-packages"
 fi
 printf '%s ALL=%s\n' "$USER_NAME" "$may" > "$sudoers.new"
