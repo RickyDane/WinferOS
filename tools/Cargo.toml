@@ -1,0 +1,20 @@
+[package]
+name = "agent-tools"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+strict = []
+
+[dependencies]
+libc = "0.2"
+memchr = "2"
+regex-automata = { version = "0.4", default-features = false, features = ["std", "syntax", "perf", "unicode-case", "unicode-word-boundary", "meta", "nfa-pikevm", "nfa-backtrack", "hybrid", "dfa-onepass"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
