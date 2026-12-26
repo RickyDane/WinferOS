@@ -36,8 +36,9 @@ jq -cn --arg version "$version" --arg name "${name:-$(hostname)}" --arg debian "
   --argjson diskFreeGB "$(df --output=avail -k / | awk 'END { printf "%d", $1 / 1048576 }')" \
   --arg winferd "$winferd" --arg paired "$paired" --arg agents "$agents" \
   --argjson restartNeeded "$([ -e /run/winfer-os-reboot ] && echo true || echo false)" \
+  --argjson updateFailed "$(systemctl -q is-failed winfer-os-update.service && echo true || echo false)" \
   '{os: "WinferOS", $version, $name, $debian, $kernel, $user, $cpus, $memoryMB, $memoryFreeMB, $diskFreeGB, $winferd,
     paired: ($paired | split("\n") | map(select(. != ""))),
     agents: ($agents | split("\n") | map(select(. != "") | split(":") | {(.[0]): .[1]}) | add // {}),
-    $restartNeeded}'
+    $restartNeeded, $updateFailed}'
 [ "$winferd" = running ] || [ "$winferd" = unknown ]

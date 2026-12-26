@@ -63,7 +63,13 @@ corepack enable
 # /usr/games is the last folder in every PATH of Debian's (login, ssh, sudo's aside), so the real
 # command wins as soon as it's there, and nobody's PATH needs changing.
 lib=/usr/local/lib/winfer-os
-mkdir -p /usr/games
+mkdir -p /usr/games "$lib/rust"
+# Rust's go to a folder of their own, from where on-demand runs them: links to the rustup beside them. A
+# server may have them already.
+ln -sfn /usr/bin/rustup "$lib/rust/rustup"
+for name in cargo rustc rustdoc rustfmt cargo-clippy cargo-fmt; do
+  [ -e "/usr/bin/$name" ] || dpkg-divert --quiet --local --no-rename --divert "$lib/rust/$name" --add "/usr/bin/$name"
+done
 find /usr/games -lname "$lib/on-demand" -delete
 sed -n 's/^[^#:]*: *//p' "$lib/on-demand.list" | tr ' ' '\n' | while read -r name; do
   [ -z "$name" ] || [ -e "/usr/games/$name" ] || ln -s "$lib/on-demand" "/usr/games/$name"
@@ -124,8 +130,8 @@ if [ "$IMAGE" = 0 ]; then
   sshd -t
   # sshd takes the first value it reads; ours has to be it.
   sshd -T | grep -qx 'passwordauthentication no' || die "sshd still allows passwords: does /etc/ssh/sshd_config include sshd_config.d first?"
-  # The firewall lets SSH in where sshd listens.
-  ports="$(sshd -T | awk '$1 == "port" { printf "%s%s", sep, $2; sep = ", " }')"
+  # The firewall lets SSH in where sshd listens (ListenAddress can name ports, too), and where it came in now.
+  ports="$({ sshd -T | sed -n 's/^listenaddress .*://p'; echo "${SSH_CONNECTION:-}" | cut -s -d' ' -f4; } | sort -nu | paste -sd, -)"
   sed -i "s/^define ssh_ports = .*/define ssh_ports = { $ports }/" /etc/nftables.d/50-winfer-os.nft
   systemctl reload-or-restart ssh
   nft -c -f /etc/nftables.conf

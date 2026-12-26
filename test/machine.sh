@@ -55,6 +55,8 @@ ok "a missing command installs itself and answers" is "$(agent 'echo 6*7 | bc' 2
 ok "then it's Debian's own" is "$(agent 'command -v bc')" /usr/bin/bc
 ok "an unknown command stays unknown" bash -c "! runuser -u $USER_NAME -- bash -lc nosuchcommand 2>/dev/null"
 ok "it's no way to become root" fails agent 'sudo -n true'
+agent 'winfer-install rsync redis-server' >/dev/null 2>&1
+ok "a service in a package stays off, also at the next boot" is "$(systemctl is-enabled redis-server.service 2>&1; systemctl is-active redis-server.service)" $'disabled\ninactive'
 for name in "" - -o --help 'a b' ../x ./x.deb /tmp/x.deb bash=1 bash/sid 'ba*' 'ba.h' BASH; do
   ok "winfer-install refuses '$name'" fails agent "winfer-install '$name'"
 done
@@ -63,21 +65,34 @@ ok "it takes no settings from the environment" fails agent 'sudo -n APT_CONFIG=/
 
 echo "--- warm worktrees"
 dir="$(runuser -u "$USER_NAME" -- mktemp -d -p "$AGENT_HOME")"
+# web has a lock file of its own, which differs in the new worktree.
 agent "cd $dir && git init -q app && cd app && git config user.email t@t && git config user.name t &&
-  mkdir -p packages/a crate && echo '{}' | tee package.json package-lock.json packages/a/package.json >/dev/null && echo 1 > crate/Cargo.lock &&
-  printf 'node_modules\ntarget\n' > .gitignore && git add -A && git commit -qm 1 &&
-  mkdir -p node_modules/x packages/a/node_modules/y crate/target/debug && echo x > node_modules/x/f && echo y > packages/a/node_modules/y/f &&
-  echo '{}' > node_modules/.package-lock.json && echo t > crate/target/debug/f && : > crate/target/CACHEDIR.TAG &&
-  git worktree add -q ../same && git worktree add -q ../other && echo 2 > ../other/package-lock.json"
+  mkdir -p packages/a crate web && echo '{}' | tee package.json package-lock.json packages/a/package.json web/package-lock.json >/dev/null && echo 1 > crate/Cargo.lock &&
+  printf 'node_modules/\ntarget\n' > .gitignore && git add -A && git commit -qm 1 &&
+  mkdir -p node_modules/x packages/a/node_modules/y web/node_modules/z crate/target/debug && echo x > node_modules/x/f && echo y > packages/a/node_modules/y/f &&
+  echo '{}' | tee node_modules/.package-lock.json web/node_modules/.package-lock.json >/dev/null && echo t > crate/target/debug/f && : > crate/target/CACHEDIR.TAG &&
+  git worktree add -q ../same && git worktree add -q ../other && git worktree add -q ../late && echo 2 | tee ../other/package-lock.json ../same/web/package-lock.json >/dev/null"
 if [ "$(findmnt -no FSTYPE /)" = xfs ]; then
   agent "cd $dir/same && $LIB/warm-worktree" >/dev/null
   ok "they get a sibling's packages" is "$(cat "$dir"/same/node_modules/x/f "$dir"/same/packages/a/node_modules/y/f 2>&1)" $'x\ny'
   ok "and its Rust build" is "$(cat "$dir/same/crate/target/debug/f" 2>&1)" t
-  ok "and stay clean" is "$(agent "git -C $dir/same status --porcelain")" ""
+  ok "and stay clean" is "$(agent "git -C $dir/same status --porcelain")" " M web/package-lock.json"
+  ok "but nothing of a folder whose own lock file differs" fails test -e "$dir/same/web/node_modules"
 fi
+# As after a pull that changed the lock file, with nothing installed since.
+touch -d '+1 minute' "$dir/app/package-lock.json" "$dir/same/package-lock.json"
+agent "cd $dir/late && $LIB/warm-worktree" >/dev/null
+ok "and nothing older than the lock file" fails test -e "$dir/late/node_modules"
 agent "cd $dir/other && $LIB/warm-worktree" >/dev/null
 ok "but not with another lock file" fails test -e "$dir/other/node_modules"
 rm -rf -- "$dir"
+
+echo "--- settings"
+before="$(cat /etc/winfer-os.conf; winfer-os | jq -r .name)"
+started="$(runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="$RUNTIME" systemctl --user show winferd -P MainPID)"
+ok "setting it up again works" "$LIB/setup"
+ok "and keeps what was chosen" is "$(cat /etc/winfer-os.conf; winfer-os | jq -r .name)" "$before"
+ok "and doesn't end winferd's terminals" is "$(runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="$RUNTIME" systemctl --user show winferd -P MainPID)" "$started"
 
 [ "$failed" = 0 ] && echo "ALL OK"
 exit "$failed"

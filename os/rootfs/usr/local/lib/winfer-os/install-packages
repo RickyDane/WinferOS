@@ -42,6 +42,12 @@ for name in "$@"; do
 done
 
 say "installing $*"
+# What the packages' own scripts would start at the next boot stays off, too.
+units() { systemctl list-unit-files --state=enabled --no-legend --plain | cut -d' ' -f1; }
+before="$(units)"
+# shellcheck disable=SC2046
+keep_off() { set -- $(units | grep -vxF -- "$before"); [ $# = 0 ] || systemctl disable -q "$@" 2>/dev/null || true; }
+[ -z "$before" ] || trap keep_off EXIT
 # An installation that was cut off (power, memory) would stop every later one.
 [ -z "$(ls -A /var/lib/dpkg/updates 2>/dev/null)" ] || dpkg --configure -a >/dev/null 2>&1 || true
 # apt also reports an error when some other package has been broken for long: these being there counts.

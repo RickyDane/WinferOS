@@ -24,3 +24,34 @@ exits 0 "--dry-run only says what it would do" --here --dry-run --json
 jq -e '.dryRun' <<< "$out" >/dev/null
 exits 2 "errors come as JSON, too" --json --nope
 jq -e '.ok == false and (.error | contains("--nope"))' <<< "$out" >/dev/null
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+ssh-keygen -q -t ed25519 -N "" -f "$work/key"
+exits 2 "a private key is refused right here" --here --yes --ssh-key "$work/key"
+exits 2 "unknown agents are refused before anything changes" --here --yes --agents gemini
+exits 2 "so is root as the agents' user" --here --yes --user root
+exits 0 "--dry-run also holds for pairing" --here --pair-only link --dry-run --json
+jq -e '.dryRun' <<< "$out" >/dev/null
+
+# With stand-ins for the programs that would do something.
+mkdir "$work/bin"
+stub() { printf '#!/bin/sh\n%s\n' "$2" > "$work/bin/$1"; chmod +x "$work/bin/$1"; }
+PATH="$work/bin:$PATH"
+stub ssh 'echo "Host key verification failed." >&2; exit 255'
+exits 1 "an unknown server is named as such" --host root@example.org --yes --json
+jq -e '.error | contains("host key")' <<< "$out" >/dev/null
+stub ssh 'echo "root@example.org: Permission denied (publickey,password)." >&2; exit 255'
+exits 1 "so is one without a key of ours" --host root@example.org --yes --json
+jq -e '.error | contains("ssh-copy-id")' <<< "$out" >/dev/null
+
+# Piped, in a folder that has files like ours.
+stub curl 'exit 22'
+stub sudo 'touch "$0.used"; exit 1'
+mkdir -p "$work/elsewhere/os"
+echo 'exit 1' > "$work/elsewhere/os/base.sh"
+installer="$PWD/install.sh"
+out="$(cd "$work/elsewhere" && sh -s -- --here --yes --json --ssh-key "$work/key.pub" 2>/dev/null < "$installer")" && { echo "FAILED  it installed something"; exit 1; }
+jq -e '.ok == false and (.error | contains("download"))' <<< "$out" >/dev/null || { echo "FAILED  a failed download isn't reported: $out"; exit 1; }
+[ ! -e "$work/bin/sudo.used" ] || { echo "FAILED  it became root before it had its files"; exit 1; }
+echo "ok      a piped installer only uses the release's files, and says so when it can't get them"

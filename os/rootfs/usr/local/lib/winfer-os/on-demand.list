@@ -17,7 +17,7 @@ gdb: gdb
 strace: strace
 valgrind: valgrind
 # Languages
-rustup gcc libc6-dev: cargo rustc rustup rustfmt cargo-clippy cargo-fmt
+rustup gcc libc6-dev: cargo rustc rustup rustdoc rustfmt cargo-clippy cargo-fmt
 golang-go: go gofmt
 default-jdk-headless: java javac jar
 maven default-jdk-headless: mvn

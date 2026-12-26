@@ -46,14 +46,14 @@ or `codex`, or send your sign-ins from winfer (Settings → Accounts).
 | --- | --- |
 | `--vm`, `--host <[user@]host>`, `--here` | Where. Default: a VM on a Mac, this machine on Debian 13 |
 | `--name <name>` | The machine's name in winfer. Default: for a VM `winfer-os` (or `winfer-os-2` …, if a VM of that name isn't this installer's), else the host name |
-| `--pair <link>` | Pair at the end, with a link from winfer (Settings → WinferConnect) |
+| `--pair <link>` | Pair at the end, with a link from winfer (Settings → WinferConnect). `-` reads it from stdin, so that no other account on this machine sees it |
 | `--cpus`, `--memory <GB>`, `--disk <GB>` | A new VM's size. Default: all cores, a quarter of the Mac's memory (2 to 8 GB), up to 40 GB of disk. It takes from the Mac what it uses |
-| `--agents <list>` | `claude`, `codex`, `claude,codex` (default) or `none` |
-| `--no-browser` | No browser for agents, not even on first use |
-| `--lan` | Let winfers on the private network find the machine and connect to it |
-| `--passwordless-sudo` | The user, and so every agent, can become root without a password |
+| `--agents <list>` | `claude`, `codex`, `claude,codex` (default) or `none`. Removes none that are there |
+| `--no-browser` | No browser for agents, not even on first use. Back: `--browser` |
+| `--lan` | Let winfers on the private network find the machine and connect to it. Back: `--no-lan` |
+| `--passwordless-sudo` | The user, and so every agent, can become root without a password. Back: `--no-passwordless-sudo` |
 | `--user <name>` | Who winferd and the agents run as; created if missing. Default: `agent` |
-| `--ssh-key <key or file>` | A public key that may log in as that user. Default: Lima's for a VM, yours for `--host` |
+| `--ssh-key <key or file>` | A public key that may log in as that user. Default: Lima's for a VM, else the keys you log in to that machine with |
 | `--image <file or URL>` | Start the VM from this disk image |
 | `--winferd-version <tag>` | A certain winfer release, for the first install |
 | `--dry-run` | Only say what it would do |
@@ -61,23 +61,24 @@ or `codex`, or send your sign-ins from winfer (Settings → Accounts).
 | `--pair-only <link>` | Only pair a machine that's set up already |
 | `--remove` | Delete a VM this installer made, with everything in it |
 
-Options left out go back to their defaults when it runs again, so pass those you want to keep. Changing
-`--name` or `--lan` restarts winferd, which ends its terminals.
+Options left out stay as they are when it runs again. Changing `--name` or `--lan` restarts winferd, which
+ends its terminals.
 
-`--host` needs a login by key, as root or as a user whose sudo asks for no password. It turns off password
-logins on that server.
+`--host` needs a login by key, as root or as a user whose sudo asks for no password, on a server you have
+logged in to before: the installer doesn't accept an unknown host key for you. It turns off password logins
+on that server.
 
 ## What's different from a normal system
 
 **Little is there, everything is at hand.** On the disk: git, Node 24 with npm, pnpm and yarn, Python,
-`rg`, `fd`, `jq`, `curl` and the like. 101 further commands are links to a small program that installs
+`rg`, `fd`, `jq`, `curl` and the like. 102 further commands are links to a small program that installs
 the Debian package and then runs what was asked, so the agent gets its answer instead of "command not
 found" and a detour. For libraries there's `winfer-install libssl-dev`. Neither makes an agent root: the
 one thing its user may do through sudo is install packages by name from Debian's and NodeSource's signed
 lists, never remove any, and services in them don't start.
 
 **New worktrees start warm.** winfer gives each agent a git worktree of its own. A hook copies `node_modules`
-and `target` into it from the worktree with the same lock file that was built last. The copies share their
+and `target` into it from the worktree with the same lock file that was installed last. The copies share their
 disk space (XFS reflinks), so 13,000 files take a quarter of a second and no room.
 
 **Nothing asks.** No pager, no editor, no prompts from git, npm, pip, corepack or apt, no
@@ -96,7 +97,7 @@ instructions and yours come first.
 take about 15% less time than with 4 KB.
 
 It keeps itself up to date: Debian's fixes come once a day, a new kernel is used from the next restart on
-(`winfer-os` says `restartNeeded`). winferd and the agents update themselves.
+(`winfer-os` says `restartNeeded`, and `updateFailed` if one didn't work). winferd and the agents update themselves.
 
 ## Measured
 
@@ -153,6 +154,7 @@ There's no Docker in it.
 | `os/rootfs/` | The files it puts there. `usr/local/lib/winfer-os/on-demand.list` says which command comes from which package; `setup` in the same folder makes a machine somebody's |
 | `image/` | Builds the VM's disk image: `image/build.sh <output folder>` as root on Debian 13, on WinferOS too |
 | `test/scripts.sh` | shellcheck, and what the installer refuses. Linux |
+| `test/winfer-check.sh` | Whether `winfer-check` finds what a project's own commands find |
 | `test/image.sh <image>` | Starts an image in QEMU, sets it up and runs the next one |
 | `test/machine.sh` | Checks a machine from the inside |
 | `test/on-demand.sh` | Really installs all 63 lines of the list, about 4 GB |

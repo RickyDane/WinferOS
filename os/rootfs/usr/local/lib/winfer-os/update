@@ -5,6 +5,11 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt_get() { apt-get -qq -y -o DPkg::Lock::Timeout=900 "$@"; }
 apt_get update
+apt_get upgrade --with-new-pkgs --download-only
+# From here on the machine waits with shutting down: packages left half installed would stop every later
+# update. If the power went, this puts them right.
+trap '' TERM
+dpkg --configure -a || true
 apt_get upgrade --with-new-pkgs
 apt_get autoremove --purge
 apt-get clean

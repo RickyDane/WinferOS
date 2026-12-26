@@ -17,6 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: test/scripts.sh
+      - run: test/winfer-check.sh
 
   image:
     strategy:

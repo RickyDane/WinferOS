@@ -17,9 +17,28 @@ marker() {
   esac
 }
 
-# Copies folder $2 (relative) from worktree $1, unless it's here, isn't ignored by git, or its parent isn't here.
+# Whether what's installed beside lock file $1, with marker $2, came from it: a pull changes the lock file
+# and installs nothing. Some seconds, as some installers write their marker first. Cargo looks for itself.
+fresh() {
+  case "$1" in *Cargo.lock) return 0 ;; esac
+  [ "$(stat -c %Y "$1")" -le $(($(stat -c %Y "$2") + 5)) ]
+}
+
+# Whether a node_modules (relative) belongs to the lock file in $dir, and not to one in a folder below.
+owned() {
+  p="$1"
+  while :; do
+    case "$p" in */*) p="${p%/*}" ;; *) p=. ;; esac
+    [ "$p/" != "${dir:-./}" ] || return 0
+    [ "$p" != . ] || return 1
+    for l in package-lock.json pnpm-lock.yaml yarn.lock bun.lock bun.lockb; do [ ! -e "$p/$l" ] || return 1; done
+  done
+}
+
+# Copies folder $2 (relative) from worktree $1, unless it's here, isn't ignored by git, or its parent isn't
+# here. With a slash, as git can't know that something missing is a folder, and many ignore "target/".
 take() {
-  [ ! -e "$2" ] && [ -d "$(dirname "$2")" ] && git check-ignore -q "$2" || return 0
+  [ ! -e "$2" ] && [ -d "$(dirname "$2")" ] && git check-ignore -q "$2/" || return 0
   rm -rf "$2.warming"
   mkdir "$2.warming"
   # Eight at a time, as a package folder can hold tens of thousands of files.
@@ -40,7 +59,7 @@ git ls-files -- package-lock.json '*/package-lock.json' pnpm-lock.yaml '*/pnpm-l
   while IFS= read -r other; do
     [ "$other" != "$here" ] && cmp -s "$other/$lock" "$lock" || continue
     done_file="$other/$dir$(marker "$file" "$other/$dir")"
-    [ -e "$done_file" ] || continue
+    [ -e "$done_file" ] && fresh "$other/$lock" "$done_file" || continue
     # shellcheck disable=SC3013 # dash has it
     [ -n "$newest" ] && [ ! "$done_file" -nt "$newest_file" ] || { newest="$other" newest_file="$done_file"; }
   done <<EOF
@@ -52,9 +71,12 @@ EOF
   else
     # A workspace's packages have their own.
     (cd "$newest" && find "./$dir" -name .git -prune -o -name node_modules -type d -prune -print) | {
-      while IFS= read -r modules; do take "$newest" "${modules#./}" & done
+      while IFS= read -r modules; do ! owned "${modules#./}" || take "$newest" "${modules#./}" & done
       wait
     }
   fi
   wait
+  # Installed as of now, for the next worktree that looks here.
+  copied="$dir$(marker "$file" "$newest/$dir")"
+  [ ! -e "$copied" ] || touch "$copied"
 done

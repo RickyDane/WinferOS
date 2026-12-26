@@ -5,6 +5,9 @@ ConditionACPower=true
 [Service]
 Type=oneshot
 ExecStart=/usr/local/lib/winfer-os/update
+# Stopping asks only the script, which finishes what it can't leave half done.
+KillMode=mixed
+TimeoutStopSec=900
 # Agents come first.
 Nice=19
 CPUWeight=idle

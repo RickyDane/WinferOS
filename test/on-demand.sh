@@ -12,8 +12,14 @@ while IFS= read -r line; do
   if ! out="$("$lib/install-packages" $packages 2>&1 < /dev/null)"; then echo "FAILED  $packages: ${out:0:300}"; failed=1; continue; fi
   for name in ${line#*:}; do
     if [ ! -L "/usr/games/$name" ]; then echo "FAILED  $name has no stand-in"; failed=1; fi
-    if [ ! -x "/usr/bin/$name" ]; then echo "FAILED  $name isn't in $packages"; failed=1; fi
+    if [ ! -x "/usr/bin/$name" ] && [ ! -x "$lib/rust/$name" ]; then echo "FAILED  $name isn't in $packages"; failed=1; fi
   done
 done < <(grep -E '^[^#]+: ' "$lib/on-demand.list")
+# Rust's toolchain comes with a user's first call; one made meanwhile waits for it.
+user="$(. /etc/winfer-os.conf && echo "$USER_NAME")"
+for name in cargo rustc; do su - "$user" -c "$name --version" > "/tmp/$name.out" 2>&1 & done
+wait
+for name in cargo rustc; do grep -q "^$name 1" "/tmp/$name.out" || { echo "FAILED  $name: $(cat "/tmp/$name.out")"; failed=1; }; done
+rm -f /tmp/cargo.out /tmp/rustc.out
 [ "$failed" = 0 ] && echo "ALL OK: $(grep -cE '^[^#]+: ' "$lib/on-demand.list") lines"
 exit "$failed"

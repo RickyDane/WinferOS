@@ -2,20 +2,25 @@
 # Makes a WinferOS machine somebody's: the user agents run as, their SSH key, winferd and the agents.
 # install.sh runs it, as root; running it again applies changed options.
 #
-# Options (what you leave out goes back to its default on the next run):
+# Options (what you leave out stays as it is, and has its default the first time):
 #   --user <name>          who winferd and the agents run as; created if missing (default: agent)
 #   --ssh-key <key|file>   a public key that may log in as that user (needed if they have none yet)
 #   --name <name>          this machine's name in winfer (default: the host name)
-#   --agents <list>        claude, codex (default: claude,codex), or none
-#   --no-browser           no browser for agents, not even on first use
-#   --lan                  let winfers on the private network find this machine and connect to it
-#   --passwordless-sudo    let the user (and so every agent) become root without a password
+#   --agents <list>        claude, codex (default: claude,codex), or none; removes none that are there
+#   --no-browser           no browser for agents, not even on first use; --browser: again
+#   --lan                  let winfers on the private network find this machine and connect to it; --no-lan
+#   --passwordless-sudo    let the user (and so every agent) become root without a password; --no-…
 #   --winferd-version <tag> a winfer release, e.g. v0.1.113 (default: the latest; only for the first install)
 set -eu
 
 LIB=/usr/local/lib/winfer-os
 INSTALL_URL="https://winfer.danehub.com/install.sh"
-USER_NAME=agent SSH_KEY="" NAME="" AGENTS="claude,codex" BROWSER=1 LAN=0 NOPASSWD=0 VERSION=""
+CONF=/etc/winfer-os.conf
+USER_NAME=agent AGENTS="claude,codex" BROWSER=1 LAN=0 NOPASSWD=0
+# What was chosen before.
+# shellcheck disable=SC1090
+[ ! -r "$CONF" ] || . "$CONF"
+SSH_KEY="" NAME="" VERSION=""
 
 say() { printf '%s\n' "$*" >&2; }
 step() { say "==> $*"; }
@@ -31,9 +36,12 @@ while [ $# -gt 0 ]; do
     --name) NAME="$2"; shift 2 ;;
     --agents) AGENTS="$2"; shift 2 ;;
     --winferd-version) VERSION="$2"; shift 2 ;;
+    --browser) BROWSER=1; shift ;;
     --no-browser) BROWSER=0; shift ;;
     --lan) LAN=1; shift ;;
+    --no-lan) LAN=0; shift ;;
     --passwordless-sudo) NOPASSWD=1; shift ;;
+    --no-passwordless-sudo) NOPASSWD=0; shift ;;
     *) die "unknown option: $1" ;;
   esac
 done
@@ -41,8 +49,11 @@ done
 # --- Checks, before anything changes ---
 
 [ "$(id -u)" = 0 ] || die "run this as root"
-printf '%s' "$USER_NAME" | grep -Eqx '[a-z_][a-z0-9_-]*' || die "not a user name: $USER_NAME"
-[ "$USER_NAME" != root ] || die "agents don't run as root: pass another --user"
+case "$USER_NAME" in
+  root) die "agents don't run as root: pass another --user" ;;
+  "" | [!a-z_]* | *[!a-z0-9_-]*) die "not a user name: $USER_NAME" ;;
+esac
+case "$NAME" in -* | *[!A-Za-z0-9-]*) die "--name takes letters, digits and dashes" ;; esac
 [ "$AGENTS" != none ] || AGENTS=""
 AGENTS="$(printf '%s' "$AGENTS" | tr ',' ' ')"
 for agent in $AGENTS; do
@@ -66,7 +77,7 @@ step "User $USER_NAME"
 getent passwd "$USER_NAME" >/dev/null || useradd --create-home --shell /bin/bash "$USER_NAME"
 HOME_DIR="$(home_of "$USER_NAME")"
 USER_ID="$(id -u "$USER_NAME")"
-printf 'USER_NAME=%s\n' "$USER_NAME" > /etc/winfer-os.conf
+printf '%s\n' "USER_NAME=$USER_NAME" "AGENTS=$(printf '%s' "${AGENTS:-none}" | tr ' ' ',')" "BROWSER=$BROWSER" "LAN=$LAN" "NOPASSWD=$NOPASSWD" > "$CONF"
 
 # Runs a command as the user, in their home, with a login's environment.
 as_user() {
@@ -151,7 +162,7 @@ before="$(settings)"
 # shellcheck disable=SC2016
 as_user sh -c '
   mkdir -p .config/winferd .config/systemd/user/winferd.service.d
-  if [ -n "$1" ]; then printf "%s\n" "$1" > .config/winferd/name; else rm -f .config/winferd/name; fi
+  [ -z "$1" ] || printf "%s\n" "$1" > .config/winferd/name
   conf=.config/systemd/user/winferd.service.d/lan.conf
   if [ "$2" = 1 ]; then printf "[Service]\nExecStart=\nExecStart=%s run --lan\n" "$3" > "$conf"; else rm -f "$conf"; fi
 ' sh "$NAME" "$LAN" "$WINFERD"
@@ -166,7 +177,8 @@ until as_user "$WINFERD" status 2>/dev/null | grep -q '· running'; do
   sleep 0.2
 done
 
-if [ -z "${SUDO_USER:-}" ] && [ "$NOPASSWD" = 0 ] && ! has_key /root; then
-  say "Warning: root has no SSH key and there are no passwords, so nobody can administer this machine over SSH."
-  say "         Before you log out, add a key to /root/.ssh/authorized_keys."
+admin="${SUDO_USER:-root}"
+if [ "$NOPASSWD" = 0 ] && ! has_key /root && ! has_key "$(home_of "$admin")"; then
+  say "Warning: $admin has no SSH key and there are no password logins, so nobody can administer this machine over SSH."
+  say "         Before you log out, add a key to $(home_of "$admin")/.ssh/authorized_keys."
 fi
