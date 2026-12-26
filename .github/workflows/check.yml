@@ -1,0 +1,51 @@
+# Every push: the scripts, the images for both architectures, and whether they start and do their job.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: test/scripts.sh
+
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: ubuntu-24.04-arm, qemu: qemu-system-arm qemu-efi-aarch64 }
+          - { arch: amd64, runner: ubuntu-24.04, qemu: qemu-system-x86 ovmf }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        # In Debian 13, whose tools the image is made with.
+        run: |
+          mkdir out
+          docker run --rm --privileged -v "$PWD:/src:ro" -v "$PWD/out:/out" debian:13 sh -c '
+            set -e
+            apt-get -qq update
+            apt-get -qq install -y --no-install-recommends mmdebstrap dosfstools xfsprogs fdisk qemu-utils ca-certificates python3 udev >/dev/null
+            sh /src/image/build.sh /out'
+      - name: Start it and check
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y ${{ matrix.qemu }} xorriso >/dev/null
+          sudo test/image.sh out/winfer-os-${{ matrix.arch }}.qcow2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.arch }}
+          path: out
+          compression-level: 0
+          retention-days: 3

@@ -1,0 +1,16 @@
+[Unit]
+Description=This machine's user, keys and network, from the disk Lima attaches
+DefaultDependencies=no
+Requires=local-fs.target
+After=local-fs.target systemd-udev-trigger.service systemd-tmpfiles-setup.service
+Before=systemd-networkd.service network-pre.target ssh.service sshd.service sysinit.target shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/winfer-os/seed
+
+[Install]
+WantedBy=sysinit.target

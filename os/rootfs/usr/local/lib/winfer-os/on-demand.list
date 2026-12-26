@@ -1,0 +1,72 @@
+# Commands that install themselves on first use, as "Debian packages: commands". test/on-demand.sh
+# installs each line and looks for its commands.
+# Compilers and build tools
+gcc g++ libc6-dev make: gcc g++ cc c++ make
+cmake ninja-build gcc g++ libc6-dev make: cmake ctest ninja
+meson gcc g++ libc6-dev: meson
+clang libc6-dev: clang clang++
+clang-format: clang-format
+clang-tidy: clang-tidy
+autoconf automake libtool: autoconf autoreconf automake libtoolize
+pkgconf: pkg-config
+bison: bison yacc
+flex: flex
+gettext: msgfmt xgettext envsubst
+protobuf-compiler: protoc
+gdb: gdb
+strace: strace
+valgrind: valgrind
+# Languages
+rustup gcc libc6-dev: cargo rustc rustup rustfmt cargo-clippy cargo-fmt
+golang-go: go gofmt
+default-jdk-headless: java javac jar
+maven default-jdk-headless: mvn
+gradle default-jdk-headless: gradle
+ruby ruby-dev gcc g++ libc6-dev make: ruby gem
+bundler ruby-dev gcc g++ libc6-dev make: bundle
+php-cli php-curl php-mbstring php-xml php-zip php-sqlite3: php
+composer php-curl php-mbstring php-xml php-zip: composer
+python3-pip: pip pip3
+python3-dev gcc g++ libc6-dev make: python3-config
+pipx: pipx
+elixir erlang-dev: elixir mix iex
+lua5.4: lua
+# Databases
+sqlite3: sqlite3
+postgresql-client: psql pg_dump pg_restore pg_isready
+postgresql: pg_ctlcluster pg_createcluster
+mariadb-client: mariadb mysql mysqldump
+redis-tools: redis-cli
+redis-server: redis-server
+# Repositories and shell
+gh: gh
+git-lfs: git-lfs
+shellcheck: shellcheck
+shfmt: shfmt
+just: just
+parallel: parallel
+rsync: rsync
+tmux: tmux
+tree: tree
+file: file
+bc: bc
+time: time
+wget: wget
+7zip: 7z
+bzip2: bzip2
+# Network and system
+bind9-dnsutils: dig nslookup
+netcat-openbsd: nc
+socat: socat
+lsof: lsof
+bubblewrap: bwrap
+# Documents and media
+poppler-utils: pdftotext pdftoppm pdfinfo
+pandoc: pandoc
+imagemagick: convert magick identify mogrify
+ffmpeg: ffmpeg ffprobe
+graphviz: dot
+libxml2-utils: xmllint
+tesseract-ocr: tesseract
+# winfer's browser. Without DejaVu, Debian shows sans-serif as monospace; Liberation is Arial & co.
+chromium-headless-shell fonts-dejavu-core fonts-liberation fonts-noto-color-emoji: chromium-headless-shell

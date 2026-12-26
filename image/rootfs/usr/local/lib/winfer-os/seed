@@ -1,0 +1,45 @@
+#!/bin/sh
+# Does at every start what cloud-init's 40 packages would: takes the admin user, its SSH keys, the host
+# name and the network from the "cidata" disk that Lima attaches, and tells Lima that it's done.
+# https://lima-vm.io/docs/dev/internals/ describes the disk.
+set -eu
+
+[ -e /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key
+
+disk=/dev/disk/by-label/cidata
+udevadm wait --timeout=5 "$disk" || exit 0
+export LIMA_CIDATA_MNT=/mnt/lima-cidata
+install -d -m 0700 "$LIMA_CIDATA_MNT"
+mount -t iso9660 -o ro,mode=0700,dmode=0700,overriderockperm,exec,uid=0 "$disk" "$LIMA_CIDATA_MNT"
+cd "$LIMA_CIDATA_MNT"
+value() { sed -n "s/^LIMA_CIDATA_$1=//p" lima.env; }
+
+# The network that the Mac reaches the VM through, and Lima's own slower one: whose route wins is up to
+# the metrics in there.
+mkdir -p /run/systemd/network
+awk -v q="'" '
+  /^  [^ ].*:$/ { name = $1; sub(":", "", name) }
+  $1 == "macaddress:" { mac = $2; gsub(q, "", mac) }
+  $1 == "route-metric:" {
+    print "[Match]\nMACAddress=" mac "\n[Network]\nDHCP=yes\n[DHCPv4]\nClientIdentifier=mac\nRouteMetric=" $2 "\n[IPv6AcceptRA]\nRouteMetric=" $2 > ("/run/systemd/network/10-" name ".network")
+  }' network-config
+
+name="$(value NAME)"
+[ "$(cat /etc/hostname 2>/dev/null)" = "$name" ] || echo "$name" > /etc/hostname
+hostname "$name"
+grep -q "[[:space:]]$name\$" /etc/hosts || printf '127.0.1.1\t%s\n' "$name" >> /etc/hosts
+
+# The admin: Lima logs in as this user, and it may become root. Agents have their own.
+user="$(value USER)"
+home="$(value HOME)"
+if ! getent passwd "$user" >/dev/null; then
+  useradd --create-home --home-dir "$home" --uid "$(value UID)" --shell /bin/bash "$user"
+fi
+printf '%s ALL=(ALL) NOPASSWD:ALL\n' "$user" > /etc/sudoers.d/lima-admin
+chmod 0440 /etc/sudoers.d/lima-admin
+install -d -m 0700 -o "$user" -g "$user" "$home/.ssh"
+sed -n 's/^ *- "\{0,1\}\(\(ssh\|ecdsa\|sk\)-[^"]*\).*/\1/p' user-data > "$home/.ssh/authorized_keys"
+chown "$user:$user" "$home/.ssh/authorized_keys"
+chmod 0600 "$home/.ssh/authorized_keys"
+
+exec ./boot.sh

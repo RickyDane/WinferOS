@@ -1,0 +1,4 @@
+#!/bin/sh
+# winfer-install <package>...: installs Debian packages, no root needed. What a package runs as a
+# service stays off; start it yourself.
+exec sudo -n /usr/local/lib/winfer-os/install-packages "$@"

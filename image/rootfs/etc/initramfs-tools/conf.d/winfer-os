@@ -1,0 +1,5 @@
+# WinferOS: only what it takes to mount the root disk of a VM, see ../modules.
+MODULES=list
+COMPRESS=zstd
+BUSYBOX=n
+RESUME=none

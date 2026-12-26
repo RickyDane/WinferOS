@@ -1,0 +1,43 @@
+#!/bin/sh
+# winfer-os: what this machine is and whether it's ready, as one line of JSON.
+# Exit code: 0 ready, 1 winferd isn't running or the machine isn't set up.
+set -u
+# shellcheck disable=SC1091
+version="$(. /etc/os-release && echo "${IMAGE_VERSION:-}")"
+USER_NAME=""
+# shellcheck disable=SC1091
+[ ! -r /etc/winfer-os.conf ] || . /etc/winfer-os.conf
+home="$(getent passwd "${USER_NAME:-nobody}" | cut -d: -f6)"
+as_user() {
+  if [ "$(id -un)" = "$USER_NAME" ]; then env HOME="$home" "$@"
+  elif [ "$(id -u)" = 0 ]; then (cd / && runuser -u "$USER_NAME" -- env HOME="$home" "$@")
+  else return 1; fi
+}
+
+name="" winferd=unknown paired="" agents=""
+if [ -z "$USER_NAME" ]; then winferd=missing
+elif out="$(as_user "$home/.local/bin/winferd" status 2>/dev/null)" || [ -n "$out" ]; then
+  case "$out" in *"· not running"*) winferd=stopped ;; *"· running"*) winferd=running ;; esac
+  paired="$(printf '%s\n' "$out" | sed -n 's/^  \(.*\) (.*) · .*/\1/p')"
+  name="$(as_user cat "$home/.config/winferd/name" 2>/dev/null)"
+  # Whether a sign-in is stored, not whether it still works.
+  for agent in claude:.claude/.credentials.json codex:.codex/auth.json; do
+    as_user test -x "$home/.local/bin/${agent%%:*}" || continue
+    if as_user test -s "$home/${agent#*:}"; then state="signed in"; else state="not signed in"; fi
+    agents="$agents${agent%%:*}:$state
+"
+  done
+fi
+
+jq -cn --arg version "$version" --arg name "${name:-$(hostname)}" --arg debian "$(cat /etc/debian_version)" \
+  --arg kernel "$(uname -r)" --arg user "$USER_NAME" --argjson cpus "$(nproc)" \
+  --argjson memoryMB "$(awk '/^MemTotal/ { printf "%d", $2 / 1024 }' /proc/meminfo)" \
+  --argjson memoryFreeMB "$(awk '/^MemAvailable/ { printf "%d", $2 / 1024 }' /proc/meminfo)" \
+  --argjson diskFreeGB "$(df --output=avail -k / | awk 'END { printf "%d", $1 / 1048576 }')" \
+  --arg winferd "$winferd" --arg paired "$paired" --arg agents "$agents" \
+  --argjson restartNeeded "$([ -e /run/winfer-os-reboot ] && echo true || echo false)" \
+  '{os: "WinferOS", $version, $name, $debian, $kernel, $user, $cpus, $memoryMB, $memoryFreeMB, $diskFreeGB, $winferd,
+    paired: ($paired | split("\n") | map(select(. != ""))),
+    agents: ($agents | split("\n") | map(select(. != "") | split(":") | {(.[0]): .[1]}) | add // {}),
+    $restartNeeded}'
+[ "$winferd" = running ] || [ "$winferd" = unknown ]

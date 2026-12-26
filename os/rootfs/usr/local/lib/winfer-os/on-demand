@@ -1,0 +1,21 @@
+#!/bin/sh
+# Stands in for a command that isn't installed yet: installs it, then becomes it. base.sh links this
+# into /usr/games under the name of every command in on-demand.list.
+name="${0##*/}"
+lib=/usr/local/lib/winfer-os
+real="/usr/bin/$name"
+if [ ! -x "$real" ]; then
+  packages="$(awk -F': *' -v name="$name" '!/^#/ { n = split($2, c, " "); for (i = 1; i <= n; i++) if (c[i] == name) { print $1; exit } }' "$lib/on-demand.list")"
+  [ -n "$packages" ] || { echo "$name: command not found" >&2; exit 127; }
+  # shellcheck disable=SC2086
+  winfer-install $packages >&2 || exit 127
+  [ -x "$real" ] || { echo "$name: not found after installing $packages" >&2; exit 127; }
+  # Rust's own tool manager does nothing until it has a toolchain. A project's rust-toolchain.toml goes
+  # before this one.
+  case "$packages" in *rustup*)
+    echo "winfer-install: getting Rust's stable toolchain" >&2
+    out="$({ rustup toolchain install stable --profile minimal -c clippy -c rustfmt && rustup default stable; } 2>&1)" ||
+      { printf '%s\n' "$out" | tail -n 5 >&2; exit 127; } ;;
+  esac
+fi
+exec "$real" "$@"

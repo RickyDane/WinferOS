@@ -1,0 +1,13 @@
+#!/bin/sh
+# Installs Debian's and Node's updates (winfer-os-update.timer). Debian 13 only gets fixes, no new
+# versions. winferd and the agents update themselves.
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+apt_get() { apt-get -qq -y -o DPkg::Lock::Timeout=900 "$@"; }
+apt_get update
+apt_get upgrade --with-new-pkgs
+apt_get autoremove --purge
+apt-get clean
+# A newer kernel starts with the next restart; `winfer-os` says so.
+newest="$(find /boot -name 'vmlinuz-*' -printf '%f\n' | sort -V | tail -n 1)"
+[ -z "$newest" ] || [ "${newest#vmlinuz-}" = "$(uname -r)" ] || touch /run/winfer-os-reboot

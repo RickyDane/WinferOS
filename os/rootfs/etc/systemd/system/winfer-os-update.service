@@ -1,0 +1,11 @@
+[Unit]
+Description=Debian's and Node's updates
+ConditionACPower=true
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/winfer-os/update
+# Agents come first.
+Nice=19
+CPUWeight=idle
+IOWeight=1

@@ -1,0 +1,37 @@
+# A tag vX.Y publishes what install.sh downloads. The tag has to go with OS_VERSION in os/base.sh.
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: image-*
+          path: assets
+          merge-multiple: true
+      - run: |
+          grep -qx "OS_VERSION=\"${TAG#v}\"" os/base.sh || { echo "::error::$TAG isn't OS_VERSION in os/base.sh"; exit 1; }
+          cd assets
+          sha256sum -c ./*.qcow2.sha256
+          tar -C .. --owner=0 --group=0 -czf winfer-os.tar.gz os
+          sha256sum winfer-os.tar.gz > winfer-os.tar.gz.sha256
+          # This release's installer takes the other files from this release, not from a newer one.
+          sed "s/^RELEASE=.*/RELEASE=\"\${WINFER_OS_VERSION:-$TAG}\"/" ../install.sh > install.sh
+          grep -qxF "RELEASE=\"\${WINFER_OS_VERSION:-$TAG}\"" install.sh
+          gh release create "$TAG" --title "WinferOS ${TAG#v}" --generate-notes ./*

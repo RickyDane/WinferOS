@@ -1,0 +1,83 @@
+#!/bin/bash
+# Checks a WinferOS machine from the inside, as root. It installs a few small packages and cleans up its
+# own files, so better not on a machine that's in use:
+#
+#   limactl shell --workdir / <name> sudo bash -s < test/machine.sh
+set -u
+failed=0
+ok() { # <what> <command...>
+  local what="$1" out
+  shift
+  if out="$("$@" 2>&1)"; then echo "ok      $what"; else echo "FAILED  $what: ${out:0:400}"; failed=1; fi
+}
+is() { [ "$1" = "$2" ] || { echo "'$1' instead of '$2'"; return 1; }; }
+has() { grep -qF -- "$2" <<< "$1" || { echo "no '$2' in: $1"; return 1; }; }
+fails() { ! "$@"; }
+
+. /etc/winfer-os.conf
+AGENT_HOME="$(getent passwd "$USER_NAME" | cut -d: -f6)"
+RUNTIME="/run/user/$(id -u "$USER_NAME")"
+# As an agent's terminal has it: a login shell of the user.
+agent() { su - "$USER_NAME" -c "$1"; }
+LIB=/usr/local/lib/winfer-os
+
+echo "--- system"
+ok "winfer-os reports the machine as ready" bash -c 'winfer-os | jq -e ".os == \"WinferOS\" and .winferd == \"running\""'
+ok "nothing failed to start" is "$(systemctl --failed --no-legend)" ""
+ok "swap is compressed memory" has "$(swapon --show=NAME --noheadings)" /dev/zram0
+ok "SSH takes no passwords" has "$(sshd -T)" "passwordauthentication no"
+ok "the firewall drops what isn't asked for" has "$(nft list chain inet winfer_os input)" "policy drop"
+# Asked again and again, as an update of systemd itself cuts off whoever waits for it.
+systemctl start --no-block winfer-os-update.service
+for _ in $(seq 300); do
+  sleep 1
+  case "$(systemctl show winfer-os-update.service -P ActiveState 2>/dev/null)" in inactive | failed) break ;; esac
+done
+ok "updates run without errors" is "$(systemctl show winfer-os-update.service -P Result)" success
+if [ -e /etc/systemd/system/winfer-seed.service ]; then
+  [ "$(uname -m)" != aarch64 ] || ok "16 KB memory pages" is "$(getconf PAGESIZE)" 16384
+  ok "XFS" is "$(findmnt -no FSTYPE /)" xfs
+  ok "the root file system fills the disk" bash -c '[ $(($(lsblk -bnro SIZE "$(findmnt -no SOURCE /)") / 1048576)) -ge $(($(lsblk -bnro SIZE "/dev/$(lsblk -nro PKNAME "$(findmnt -no SOURCE /)")" | head -n 1) / 1048576 - 600)) ]'
+  ok "the running kernel has a boot entry" bash -c 'ls /boot/efi/loader/entries/*"$(uname -r)"*.conf'
+fi
+
+echo "--- agents' surroundings"
+ok "a login shell has the settings" has "$(agent env)" PAGER=cat
+ok "winferd's processes have them" bash -c "tr '\0' '\n' < /proc/$(runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="$RUNTIME" systemctl --user show winferd -P MainPID)/environ | grep -qx PAGER=cat"
+ok "a killed command doesn't stop winferd" is "$(runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="$RUNTIME" systemctl --user show winferd -P OOMPolicy)" continue
+ok "the guide is there" has "$(cat /etc/claude-code/CLAUDE.md)" "runs WinferOS"
+ok "node is 24, not Debian's" has "$(agent 'node --version')" v24.
+ok "pnpm comes in the version a project asks for" is "$(agent 'cd "$(mktemp -d)" && echo "{\"packageManager\":\"pnpm@10.33.0\"}" > package.json && pnpm --version' 2>/dev/null)" 10.33.0
+
+echo "--- commands on first use"
+DEBIAN_FRONTEND=noninteractive apt-get -qq purge -y bc >/dev/null 2>&1
+ok "a missing command installs itself and answers" is "$(agent 'echo 6*7 | bc' 2>/dev/null)" 42
+ok "then it's Debian's own" is "$(agent 'command -v bc')" /usr/bin/bc
+ok "an unknown command stays unknown" bash -c "! runuser -u $USER_NAME -- bash -lc nosuchcommand 2>/dev/null"
+ok "it's no way to become root" fails agent 'sudo -n true'
+for name in "" - -o --help 'a b' ../x ./x.deb /tmp/x.deb bash=1 bash/sid 'ba*' 'ba.h' BASH; do
+  ok "winfer-install refuses '$name'" fails agent "winfer-install '$name'"
+done
+ok "it removes nothing" bash -c "! runuser -u $USER_NAME -- winfer-install bash- jq- 2>/dev/null; command -v bash && command -v jq"
+ok "it takes no settings from the environment" fails agent 'sudo -n APT_CONFIG=/tmp/x /usr/local/lib/winfer-os/install-packages bc'
+
+echo "--- warm worktrees"
+dir="$(runuser -u "$USER_NAME" -- mktemp -d -p "$AGENT_HOME")"
+agent "cd $dir && git init -q app && cd app && git config user.email t@t && git config user.name t &&
+  mkdir -p packages/a crate && echo '{}' | tee package.json package-lock.json packages/a/package.json >/dev/null && echo 1 > crate/Cargo.lock &&
+  printf 'node_modules\ntarget\n' > .gitignore && git add -A && git commit -qm 1 &&
+  mkdir -p node_modules/x packages/a/node_modules/y crate/target/debug && echo x > node_modules/x/f && echo y > packages/a/node_modules/y/f &&
+  echo '{}' > node_modules/.package-lock.json && echo t > crate/target/debug/f && : > crate/target/CACHEDIR.TAG &&
+  git worktree add -q ../same && git worktree add -q ../other && echo 2 > ../other/package-lock.json"
+if [ "$(findmnt -no FSTYPE /)" = xfs ]; then
+  agent "cd $dir/same && $LIB/warm-worktree" >/dev/null
+  ok "they get a sibling's packages" is "$(cat "$dir"/same/node_modules/x/f "$dir"/same/packages/a/node_modules/y/f 2>&1)" $'x\ny'
+  ok "and its Rust build" is "$(cat "$dir/same/crate/target/debug/f" 2>&1)" t
+  ok "and stay clean" is "$(agent "git -C $dir/same status --porcelain")" ""
+fi
+agent "cd $dir/other && $LIB/warm-worktree" >/dev/null
+ok "but not with another lock file" fails test -e "$dir/other/node_modules"
+rm -rf -- "$dir"
+
+[ "$failed" = 0 ] && echo "ALL OK"
+exit "$failed"

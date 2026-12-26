@@ -1,0 +1,60 @@
+#!/bin/sh
+# Gives a new worktree what a sibling already installed and built: node_modules and Rust's target, as
+# copies that share their data on disk until one side writes (XFS, btrfs). Only where the lock file is the same.
+# winferd runs this in every new worktree (WINFER_WORKTREE_HOOK); by hand, run it inside one.
+set -eu
+here="$(git rev-parse --show-toplevel)"
+cd "$here"
+
+# What a lock file's installer writes last, so without it the sibling's install isn't finished.
+marker() {
+  case "$1" in
+    package-lock.json) echo node_modules/.package-lock.json ;;
+    pnpm-lock.yaml) echo node_modules/.modules.yaml ;;
+    yarn.lock) if [ -e "$2/node_modules/.yarn-state.yml" ]; then echo node_modules/.yarn-state.yml; else echo node_modules/.yarn-integrity; fi ;;
+    bun.lock | bun.lockb) echo node_modules ;;
+    Cargo.lock) echo target/CACHEDIR.TAG ;;
+  esac
+}
+
+# Copies folder $2 (relative) from worktree $1, unless it's here, isn't ignored by git, or its parent isn't here.
+take() {
+  [ ! -e "$2" ] && [ -d "$(dirname "$2")" ] && git check-ignore -q "$2" || return 0
+  rm -rf "$2.warming"
+  mkdir "$2.warming"
+  # Eight at a time, as a package folder can hold tens of thousands of files.
+  if find "$1/$2" -mindepth 1 -maxdepth 1 -print0 | xargs -0 -r -P 8 -n 16 cp -a --reflink=always -t "$2.warming" 2>/dev/null; then
+    mv "$2.warming" "$2" && echo "$2 from $1"
+  else
+    rm -rf "$2.warming"
+  fi
+}
+
+siblings="$(git worktree list --porcelain | sed -n 's/^worktree //p')"
+git ls-files -- package-lock.json '*/package-lock.json' pnpm-lock.yaml '*/pnpm-lock.yaml' yarn.lock '*/yarn.lock' \
+  bun.lock '*/bun.lock' bun.lockb '*/bun.lockb' Cargo.lock '*/Cargo.lock' | while IFS= read -r lock; do
+  file="${lock##*/}"
+  dir="${lock%"$file"}" # with its slash, or empty
+  # The sibling that installed last, of those with the same lock file.
+  newest=""
+  while IFS= read -r other; do
+    [ "$other" != "$here" ] && cmp -s "$other/$lock" "$lock" || continue
+    done_file="$other/$dir$(marker "$file" "$other/$dir")"
+    [ -e "$done_file" ] || continue
+    # shellcheck disable=SC3013 # dash has it
+    [ -n "$newest" ] && [ ! "$done_file" -nt "$newest_file" ] || { newest="$other" newest_file="$done_file"; }
+  done <<EOF
+$siblings
+EOF
+  [ -n "$newest" ] || continue
+  if [ "$file" = Cargo.lock ]; then
+    take "$newest" "${dir}target" &
+  else
+    # A workspace's packages have their own.
+    (cd "$newest" && find "./$dir" -name .git -prune -o -name node_modules -type d -prune -print) | {
+      while IFS= read -r modules; do take "$newest" "${modules#./}" & done
+      wait
+    }
+  fi
+  wait
+done

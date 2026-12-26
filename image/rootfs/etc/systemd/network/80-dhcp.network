@@ -1,0 +1,10 @@
+# Where winfer-seed got no settings for an interface.
+[Match]
+Type=ether
+Kind=!*
+
+[Network]
+DHCP=yes
+
+[DHCPv4]
+ClientIdentifier=mac

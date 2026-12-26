@@ -1,0 +1,56 @@
+#!/bin/sh
+# Installs packages by name, as root, for a user who isn't: the one thing sudo lets agents run
+# (/etc/sudoers.d/winfer-os). So it takes names only, no options, files or versions, and only what is
+# in the package lists, which apt checks against Debian's and NodeSource's keys. It never removes any.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+# Keeps packages from starting their services, see /usr/sbin/policy-rc.d.
+export WINFER_INSTALL=1
+unset APT_CONFIG
+umask 022
+cd /
+
+say() { printf 'winfer-install: %s\n' "$*" >&2; }
+[ $# -gt 0 ] || { say "which package?"; exit 2; }
+for name in "$@"; do
+  case "$name" in
+    "" | ? | [!a-z0-9]* | *[!a-z0-9.+-]*) say "not a package name: $name"; exit 2 ;;
+  esac
+done
+
+installed() {
+  for name in "$@"; do
+    [ "$(dpkg-query -W -f '${db:Status-Status}' -- "$name" 2>/dev/null)" = installed ] || return 1
+  done
+}
+installed "$@" && exit 0
+started="$(date +%s)"
+# One at a time; whoever waited may find it done.
+exec 9> /run/winfer-install.lock
+flock 9
+installed "$@" && exit 0
+
+apt_get() { apt-get -qq -o DPkg::Lock::Timeout=300 -o Dpkg::Use-Pty=0 "$@" 2>&1; }
+# By its exact name: apt itself also takes patterns, and "name-" as an order to remove.
+known() { [ "$(apt-cache show --no-all-versions -- "$1" 2>/dev/null | sed -n 's/^Package: //p' | head -n 1)" = "$1" ]; }
+updated=0
+update() { updated=1; apt_get update >/dev/null || { say "couldn't get the package lists"; exit 1; }; }
+[ -n "$(find /var/lib/apt/lists -maxdepth 1 -name '*_Packages*' -mtime -2 2>/dev/null | head -n 1)" ] || update
+for name in "$@"; do
+  known "$name" || { [ "$updated" = 1 ] || update; known "$name"; } || { say "Debian has no package $name"; exit 1; }
+done
+
+say "installing $*"
+# An installation that was cut off (power, memory) would stop every later one.
+[ -z "$(ls -A /var/lib/dpkg/updates 2>/dev/null)" ] || dpkg --configure -a >/dev/null 2>&1 || true
+# apt also reports an error when some other package has been broken for long: these being there counts.
+install() { apt_get install -y --no-remove -- "$@" || installed "$@"; }
+# Lists of yesterday may name a version that's gone by now.
+if ! out="$(install "$@")"; then
+  [ "$updated" = 0 ] || { printf '%s\n' "$out" | tail -n 20 >&2; exit 1; }
+  update
+  out="$(install "$@")" || { printf '%s\n' "$out" | tail -n 20 >&2; exit 1; }
+fi
+apt-get clean
+say "done in $(($(date +%s) - started)) s"

@@ -1,0 +1,172 @@
+#!/bin/sh
+# Makes a WinferOS machine somebody's: the user agents run as, their SSH key, winferd and the agents.
+# install.sh runs it, as root; running it again applies changed options.
+#
+# Options (what you leave out goes back to its default on the next run):
+#   --user <name>          who winferd and the agents run as; created if missing (default: agent)
+#   --ssh-key <key|file>   a public key that may log in as that user (needed if they have none yet)
+#   --name <name>          this machine's name in winfer (default: the host name)
+#   --agents <list>        claude, codex (default: claude,codex), or none
+#   --no-browser           no browser for agents, not even on first use
+#   --lan                  let winfers on the private network find this machine and connect to it
+#   --passwordless-sudo    let the user (and so every agent) become root without a password
+#   --winferd-version <tag> a winfer release, e.g. v0.1.113 (default: the latest; only for the first install)
+set -eu
+
+LIB=/usr/local/lib/winfer-os
+INSTALL_URL="https://winfer.danehub.com/install.sh"
+USER_NAME=agent SSH_KEY="" NAME="" AGENTS="claude,codex" BROWSER=1 LAN=0 NOPASSWD=0 VERSION=""
+
+say() { printf '%s\n' "$*" >&2; }
+step() { say "==> $*"; }
+die() { say "error: $*"; exit 1; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --user | --ssh-key | --name | --agents | --winferd-version) [ $# -ge 2 ] || die "$1 needs a value" ;;
+  esac
+  case "$1" in
+    --user) USER_NAME="$2"; shift 2 ;;
+    --ssh-key) SSH_KEY="$2"; shift 2 ;;
+    --name) NAME="$2"; shift 2 ;;
+    --agents) AGENTS="$2"; shift 2 ;;
+    --winferd-version) VERSION="$2"; shift 2 ;;
+    --no-browser) BROWSER=0; shift ;;
+    --lan) LAN=1; shift ;;
+    --passwordless-sudo) NOPASSWD=1; shift ;;
+    *) die "unknown option: $1" ;;
+  esac
+done
+
+# --- Checks, before anything changes ---
+
+[ "$(id -u)" = 0 ] || die "run this as root"
+printf '%s' "$USER_NAME" | grep -Eqx '[a-z_][a-z0-9_-]*' || die "not a user name: $USER_NAME"
+[ "$USER_NAME" != root ] || die "agents don't run as root: pass another --user"
+[ "$AGENTS" != none ] || AGENTS=""
+AGENTS="$(printf '%s' "$AGENTS" | tr ',' ' ')"
+for agent in $AGENTS; do
+  case "$agent" in claude | codex) ;; *) die "unknown agent: $agent (claude, codex or none)" ;; esac
+done
+if [ -n "$SSH_KEY" ] && [ -f "$SSH_KEY" ]; then SSH_KEY="$(cat "$SSH_KEY")"; fi
+case "$SSH_KEY" in *"PRIVATE KEY"*) die "--ssh-key wants the public key (the .pub file)" ;; esac
+
+home_of() { getent passwd "$1" | cut -d: -f6; }
+has_key() { [ -s "$1/.ssh/authorized_keys" ] && grep -Eq '^[^#]*(ssh-|ecdsa-|sk-)[^ ]* +AAAA' "$1/.ssh/authorized_keys"; }
+if [ -n "$SSH_KEY" ]; then
+  printf '%s\n' "$SSH_KEY" | grep -Eq '^(ssh-|ecdsa-|sk-)[^ ]* +AAAA' || die "--ssh-key is neither a public key nor a file with one"
+else
+  old_home="$(home_of "$USER_NAME")"
+  { [ -n "$old_home" ] && has_key "$old_home"; } || die "$USER_NAME has no SSH key yet, and there is no password login: pass --ssh-key"
+fi
+
+# --- The user ---
+
+step "User $USER_NAME"
+getent passwd "$USER_NAME" >/dev/null || useradd --create-home --shell /bin/bash "$USER_NAME"
+HOME_DIR="$(home_of "$USER_NAME")"
+USER_ID="$(id -u "$USER_NAME")"
+printf 'USER_NAME=%s\n' "$USER_NAME" > /etc/winfer-os.conf
+
+# Runs a command as the user, in their home, with a login's environment.
+as_user() {
+  (cd "$HOME_DIR" && exec runuser -u "$USER_NAME" -- env -i \
+    HOME="$HOME_DIR" USER="$USER_NAME" LOGNAME="$USER_NAME" SHELL=/bin/bash LANG=C.UTF-8 \
+    PATH="$HOME_DIR/.local/bin:/usr/local/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="/run/user/$USER_ID" "$@")
+}
+
+if [ -n "$SSH_KEY" ]; then
+  # As the user: root following links in a folder they own could be led elsewhere.
+  # shellcheck disable=SC2016
+  as_user sh -c '
+    umask 077
+    mkdir -p .ssh
+    touch .ssh/authorized_keys
+    printf "%s\n" "$1" | while IFS= read -r key; do
+      [ -z "$key" ] || grep -qxF -- "$key" .ssh/authorized_keys || printf "%s\n" "$key" >> .ssh/authorized_keys
+    done' sh "$SSH_KEY"
+fi
+
+sudoers=/etc/sudoers.d/winfer-os
+if [ "$NOPASSWD" = 1 ]; then may=ALL; else may="$LIB/install-packages"; fi
+printf '%s ALL=(root) NOPASSWD: %s\n' "$USER_NAME" "$may" > "$sudoers.new"
+chmod 0440 "$sudoers.new"
+visudo -cqf "$sudoers.new" || { rm -f "$sudoers.new"; die "sudo refused the rule for $USER_NAME"; }
+mv -f "$sudoers.new" "$sudoers"
+
+browser=/usr/games/chromium-headless-shell
+if [ "$BROWSER" = 1 ]; then ln -sf "$LIB/on-demand" "$browser"; else rm -f "$browser"; fi
+
+lan=/etc/nftables.d/51-winfer-os-lan.nft
+if [ "$LAN" = 1 ]; then
+  # winferd listens on a port the kernel picks, so the whole range it picks from.
+  range="$(awk '{ print $1 "-" $2 }' /proc/sys/net/ipv4/ip_local_port_range)"
+  printf '# WinferOS --lan: winferd.\nadd rule inet winfer_os input ip saddr @private4 tcp dport %s accept\n' "$range" > "$lan"
+else
+  rm -f "$lan"
+fi
+for f in /etc/nftables.d/5?-winfer-os*.nft; do nft -f "$f"; done
+
+# --- winferd and the agents ---
+
+# Keeps the user's services running with nobody logged in, from boot on.
+loginctl enable-linger "$USER_NAME"
+systemctl start "user@$USER_ID.service"
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+chmod 0755 "$tmp"
+WINFERD="$HOME_DIR/.local/bin/winferd"
+get() { # <command> <installer's URL> <shell> [arguments]: installs it, unless it's there (they update themselves)
+  [ ! -x "$HOME_DIR/.local/bin/$1" ] || return 0
+  curl -fsSL --retry 3 "$2" -o "$tmp/$1.sh" || { echo "couldn't download $2"; return 1; }
+  chmod 0644 "$tmp/$1.sh"
+  sh="$3" script="$tmp/$1.sh"
+  shift 3
+  as_user CODEX_NON_INTERACTIVE=1 "$sh" "$script" "$@"
+}
+step "winferd${AGENTS:+ and the agents: $AGENTS}"
+# Side by side, as each mostly waits for its download.
+get winferd "$INSTALL_URL" sh --no-service ${VERSION:+--version "$VERSION"} > "$tmp/winferd.log" 2>&1 & pids="winferd:$!"
+for agent in $AGENTS; do
+  case "$agent" in
+    claude) get claude https://claude.ai/install.sh bash > "$tmp/claude.log" 2>&1 & ;;
+    codex) get codex https://chatgpt.com/codex/install.sh sh > "$tmp/codex.log" 2>&1 & ;;
+  esac
+  pids="$pids $agent:$!"
+done
+failed=""
+for p in $pids; do wait "${p#*:}" || { failed="$failed ${p%%:*}"; tail -n 20 "$tmp/${p%%:*}.log" >&2; }; done
+[ -z "$failed" ] || die "couldn't install:$failed"
+
+case " $AGENTS " in *" codex "*)
+  # Claude Code reads /etc/claude-code; Codex only its user's folder. What somebody else put there stays.
+  # shellcheck disable=SC2016
+  as_user sh -c 'mkdir -p .codex; if [ ! -e .codex/AGENTS.md ] || grep -qF "Written by WinferOS" .codex/AGENTS.md; then cat > .codex/AGENTS.md; fi' < "$LIB/AGENTS.md" ;;
+esac
+
+# Settings winferd reads at startup; restart only if they changed, as that ends its terminals.
+settings() { as_user sh -c 'cat .config/winferd/name .config/systemd/user/winferd.service.d/lan.conf 2>/dev/null' || true; }
+before="$(settings)"
+# shellcheck disable=SC2016
+as_user sh -c '
+  mkdir -p .config/winferd .config/systemd/user/winferd.service.d
+  if [ -n "$1" ]; then printf "%s\n" "$1" > .config/winferd/name; else rm -f .config/winferd/name; fi
+  conf=.config/systemd/user/winferd.service.d/lan.conf
+  if [ "$2" = 1 ]; then printf "[Service]\nExecStart=\nExecStart=%s run --lan\n" "$3" > "$conf"; else rm -f "$conf"; fi
+' sh "$NAME" "$LAN" "$WINFERD"
+was_running=0
+as_user systemctl --user -q is-active winferd && was_running=1
+as_user "$WINFERD" service install >/dev/null
+if [ "$was_running" = 1 ] && [ "$before" != "$(settings)" ]; then as_user systemctl --user restart winferd; fi
+tries=0
+until as_user "$WINFERD" status 2>/dev/null | grep -q '· running'; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 50 ] || die "winferd isn't running: journalctl _UID=$USER_ID"
+  sleep 0.2
+done
+
+if [ -z "${SUDO_USER:-}" ] && [ "$NOPASSWD" = 0 ] && ! has_key /root; then
+  say "Warning: root has no SSH key and there are no passwords, so nobody can administer this machine over SSH."
+  say "         Before you log out, add a key to /root/.ssh/authorized_keys."
+fi
