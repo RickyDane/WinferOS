@@ -53,8 +53,13 @@ apt_get update
 if dpkg-query -W npm >/dev/null 2>&1; then apt_get purge -y npm; fi
 # shellcheck disable=SC2086
 apt_get install -y $packages
+# Rust from before 2.1 came without its faster linker.
+[ ! -x /usr/bin/rustup ] || apt_get install -y mold
 apt-get clean
 ln -sf /usr/bin/fdfind /usr/local/bin/fd
+ln -sf /usr/bin/python3 /usr/local/bin/python
+# 2.0's image left out Python's compiled files, and an agent can't write them.
+for d in /usr/lib/python3.[0-9]*; do [ "$(find "$d" -name '*.pyc' | wc -l)" -gt 500 ] || python3 -m compileall -q "$d" >/dev/null || true; done
 # pnpm and yarn in the version each project asks for.
 corepack enable
 

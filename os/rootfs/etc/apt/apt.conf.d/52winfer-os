@@ -1,6 +1,8 @@
-// WinferOS: only what's asked for, in one language, with the package lists left compressed on disk.
+// WinferOS: only what's asked for, in one language, with the package lists left compressed on disk and one
+// index of them instead of two of 44 MB, which saves no time.
 APT::Install-Recommends "false";
 APT::Install-Suggests "false";
 Acquire::Languages "none";
 Acquire::GzipIndexes "true";
+Dir::Cache::pkgcache "";
 Dpkg::Options { "--force-confdef"; "--force-confold"; };

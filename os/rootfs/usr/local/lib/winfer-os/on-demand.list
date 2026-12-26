@@ -1,5 +1,5 @@
-# Commands that install themselves on first use, as "Debian packages: commands". test/on-demand.sh
-# installs each line and looks for its commands.
+# Commands that install themselves on first use, as "Debian packages: commands", or "package@npm" and
+# "package@pypi" for what Debian doesn't have. test/on-demand.sh installs each line and looks for its commands.
 # Compilers and build tools
 gcc g++ libc6-dev make: gcc g++ cc c++ make
 cmake ninja-build gcc g++ libc6-dev make: cmake ctest ninja
@@ -17,7 +17,7 @@ gdb: gdb
 strace: strace
 valgrind: valgrind
 # Languages
-rustup gcc libc6-dev: cargo rustc rustup rustdoc rustfmt cargo-clippy cargo-fmt
+rustup gcc libc6-dev mold: cargo rustc rustup rustdoc rustfmt cargo-clippy cargo-fmt
 golang-go: go gofmt
 default-jdk-headless: java javac jar
 maven default-jdk-headless: mvn
@@ -29,6 +29,9 @@ composer php-curl php-mbstring php-xml php-zip: composer
 python3-pip: pip pip3
 python3-dev gcc g++ libc6-dev make: python3-config
 pipx: pipx
+uv@pypi: uv uvx
+bun@npm: bun bunx
+deno@npm: deno
 elixir erlang-dev: elixir mix iex
 lua5.4: lua
 # Databases
@@ -41,6 +44,7 @@ redis-server: redis-server
 # Repositories and shell
 gh: gh
 git-lfs: git-lfs
+pre-commit: pre-commit
 shellcheck: shellcheck
 shfmt: shfmt
 just: just
@@ -50,6 +54,13 @@ tmux: tmux
 tree: tree
 file: file
 bc: bc
+less: less
+zsh: zsh
+expect: expect
+yq: yq
+uuid-runtime: uuidgen
+dos2unix: dos2unix unix2dos
+hyperfine: hyperfine
 time: time
 wget: wget
 7zip: 7z
@@ -57,6 +68,8 @@ bzip2: bzip2
 # Network and system
 bind9-dnsutils: dig nslookup
 netcat-openbsd: nc
+iputils-ping: ping
+net-tools: netstat
 socat: socat
 lsof: lsof
 bubblewrap: bwrap
@@ -66,6 +79,7 @@ pandoc: pandoc
 imagemagick: convert magick identify mogrify
 ffmpeg: ffmpeg ffprobe
 graphviz: dot
+librsvg2-bin: rsvg-convert
 libxml2-utils: xmllint
 tesseract-ocr: tesseract
 # winfer's browser. Without DejaVu, Debian shows sans-serif as monospace; Liberation is Arial & co.

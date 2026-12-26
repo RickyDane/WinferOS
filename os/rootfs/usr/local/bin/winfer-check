@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// winfer-check: everything an agent runs after editing a JavaScript/TypeScript package, in one call.
+// winfer-check: everything an agent runs after editing JavaScript, TypeScript, Rust, Go or Python, in one call.
 //
 //   winfer-check [--fix] [--all] [--exact] [--since <ref>] [--json]
 //
-// Run it in the package you changed. It takes what differs from HEAD (or from <ref>) and, at the same
+// Run it in the project you changed. It takes what differs from HEAD (or from <ref>) and, at the same
 // time, type checks, runs the tests related to the change, lints and checks the formatting, with the
 // project's own tools. It prints one line per check, and the output of what failed.
 //   --fix    format and fix lint problems in the changed files first
@@ -31,25 +31,32 @@ while (args.length) {
 }
 function quit(text) { console.error(`winfer-check: ${text}`); process.exit(2) }
 
-let root = process.cwd()
-while (!fs.existsSync(path.join(root, 'package.json'))) {
-  if (path.dirname(root) === root) quit("no package.json here or above; run the project's own checks")
-  root = path.dirname(root)
+const languages = require(path.join(__dirname, '../lib/winfer-os/check-languages.js'))
+// The nearest project here or above. `root` is that of a package.json, null in a project without one.
+let here = process.cwd(), root = null
+for (; ; here = path.dirname(here)) {
+  if (fs.existsSync(path.join(here, 'package.json'))) { root = here; break }
+  if (languages.languagesIn(here).length) break
+  if (path.dirname(here) === here) { here = null; break }
 }
-const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+const repository = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stdout?.trim() || null
+const base = root ?? repository ?? here
+if (!base) quit("no project here or above; run the project's own checks")
+const pkg = root ? JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) : {}
 const scripts = pkg.scripts ?? {}
 const deps = { ...pkg.dependencies, ...pkg.devDependencies }
 
-const git = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 28 })
+const git = (...a) => spawnSync('git', a, { cwd: base, encoding: 'utf8', maxBuffer: 2 ** 28 })
 const list = (r) => r.stdout.split('\0').filter(Boolean)
-let changed = []
+let changed = [], others = [] // others: those for check-languages.js, with the deleted ones
 if (!opt.prepare && (!opt.all || opt.fix)) {
   const diff = git('diff', '--name-only', '--relative', '-z', '--diff-filter=d', opt.since, '--')
   if (diff.status !== 0 && !opt.all) quit(diff.stderr.trim().split('\n')[0] || 'git diff failed; use --all')
   // Deleted files have no tests to find, but can break others.
   const deleted = list(git('diff', '--name-only', '--relative', '-z', '--diff-filter=D', opt.since, '--'))
   changed = [...new Set([...list(diff), ...list(git('ls-files', '--others', '--exclude-standard', '-z'))])]
-  if (!changed.length && !deleted.length && !opt.all) quit(`nothing differs from ${opt.since} in ${root}; use --since <ref> or --all`)
+  if (!changed.length && !deleted.length && !opt.all) quit(`nothing differs from ${opt.since} in ${base}; use --since <ref> or --all`)
+  others = [...changed, ...deleted].filter(languages.isOurs).map((f) => path.join(base, f))
   // What every test may depend on: then all tests run.
   if (deleted.length || changed.some((f) => /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|tsconfig[^/]*\.json|(vite|vitest|jest|babel)\.config\.\w+)$/.test(f))) opt.allTests = true
 }
@@ -223,13 +230,13 @@ function format(fix) {
   return null
 }
 
-const show = (s) => s.shown ?? [path.basename(s.cmd), ...s.args.filter((a, i) => a !== '--tsBuildInfoFile' && s.args[i - 1] !== '--tsBuildInfoFile')].join(' ').replaceAll(`${root}/`, '')
+const show = (s) => (s.shown ?? [path.basename(s.cmd), ...s.args.filter((a, i) => a !== '--tsBuildInfoFile' && s.args[i - 1] !== '--tsBuildInfoFile')].join(' ').replaceAll(`${base}/`, '')) + (s.cwd && s.cwd !== process.cwd() ? ` (in ${path.relative(process.cwd(), s.cwd)})` : '')
 // The tools' own code, compiled once: a tenth to a fifth of a small check. In node_modules, so that a warm
 // worktree has it, too. Not for everything on the machine: it makes measured test coverage less exact.
-const cached = process.env.NODE_COMPILE_CACHE || !fs.existsSync(path.join(root, 'node_modules')) ? {} : { NODE_COMPILE_CACHE: path.join(root, 'node_modules/.cache/winfer-check/node'), NODE_COMPILE_CACHE_PORTABLE: '1' }
+const cached = process.env.NODE_COMPILE_CACHE || !root || !fs.existsSync(path.join(root, 'node_modules')) ? {} : { NODE_COMPILE_CACHE: path.join(root, 'node_modules/.cache/winfer-check/node'), NODE_COMPILE_CACHE_PORTABLE: '1' }
 function exec(step) {
   return new Promise((ok) => {
-    const p = spawn(step.cmd, step.args, { cwd: root, env: { ...process.env, CI: process.env.CI || 'true', ...cached, ...step.env }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const p = spawn(step.cmd, step.args, { cwd: step.cwd ?? root, env: { ...process.env, CI: process.env.CI || 'true', ...cached, ...step.env }, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = ''
     for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out = (out + d).slice(-400_000) })
     const end = (code, signal) => {
@@ -289,35 +296,45 @@ async function run(name, step) {
     // Each takes a core and some hundred megabytes.
     const next = async () => { for (let s; (s = todo.shift());) done.push(await run(name, s)) }
     await Promise.all(Array.from({ length: Math.max(1, Math.min(4, Math.floor(os.totalmem() / 2 ** 31))) }, next))
-    return { name, ok: done.every((r) => r.ok), seconds: +((performance.now() - t) / 1000).toFixed(1), command: done.map((r) => r.command).join(' && '), output: done.filter((r) => !r.ok).map((r) => r.output).join('\n') }
+    return { name, ok: done.every((r) => r.ok), seconds: +((performance.now() - t) / 1000).toFixed(1), command: done.map((r) => r.command).join(' && '), all: done.every((r) => r.all), count: done.map((r) => r.count).filter(Boolean).join(', '), output: done.filter((r) => !r.ok).map((r) => r.output).join('\n') }
   }
   const t = performance.now()
   const r = await (step.native ? types(step) : exec(step))
   if (r.native) nativeFor = step.version
-  return { name, ok: r.ok, seconds: +((performance.now() - t) / 1000).toFixed(1), command: show(step), all: step.all, output: tidy(name, r.out) }
+  const count = name === 'tests' ? step.count?.(r.out) ?? r.out.match(/^\s*Tests:?\s+(.*)/m)?.[1] : null
+  return { name, ok: r.ok, seconds: +((performance.now() - t) / 1000).toFixed(1), command: show(step), all: step.all, count, output: tidy(name, step.trim?.(r.out) ?? r.out, step.cwd) }
 }
 let nativeFor = null // the project's TypeScript, if the native one answered in its place
 // What matters of a failed check, at most ~150 lines.
-function tidy(name, out) {
+function tidy(name, out, other) {
   // eslint-disable-next-line no-control-regex
   let lines = out.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').split('\n').map((l) => l.trimEnd()).filter((l, i, a) => l || a[i - 1])
   if (name === 'tests') {
-    const first = lines.findIndex((l) => /^\s*(FAIL|●|✗|not ok|\d+ failing|⎯+ Failed)/.test(l))
+    const first = lines.findIndex((l) => /^\s*(FAIL|●|✗|not ok|\d+ failing|⎯+ Failed|error(\[\w+\])?: |---- |--- FAIL|=+ (FAILURES|ERRORS) =+)/.test(l))
     if (first > 0) lines = lines.slice(first)
   }
-  if (name === 'lint') { const errors = lines.filter((l) => !/\bwarning\b/i.test(l)); if (errors.length) lines = errors }
+  if (name === 'lint' && !other) { const errors = lines.filter((l) => !/\bwarning\b/i.test(l)); if (errors.length) lines = errors }
   return lines.length <= 150 ? lines.join('\n').trim() : [...lines.slice(0, 100), `… ${lines.length - 150} lines left out …`, ...lines.slice(-50)].join('\n')
+}
+
+// The step for this language and those for others, as one.
+function together(own, more) {
+  const parts = [...(own?.parts ?? (own ? [own] : [])), ...more]
+  return parts.length > 1 ? { parts } : parts[0] ?? null
 }
 
 async function main() {
   if (opt.prepare) {
+    if (!root) return
     const step = typeCheck()
     for (const s of step?.parts ?? [step]) if (s?.native) await types(s)
     return
   }
-  const contents = () => (opt.all ? hash(git('diff', opt.since).stdout) : '') + changed.map((f) => { try { return hash(fs.readFileSync(path.join(root, f))) } catch { return '' } }).join()
-  const check = [['types', typeCheck()], ['tests', tests()]].filter(([, s]) => s)
-  const fixLint = lint(opt.fix), fixFormat = format(opt.fix)
+  const contents = () => (opt.all ? hash(git('diff', opt.since).stdout) : '') + changed.map((f) => { try { return hash(fs.readFileSync(path.join(base, f))) } catch { return '' } }).join()
+  const more = languages.plan({ top: repository ?? base, here, changed: others, all: opt.all, fix: opt.fix })
+  Object.assign(why, more.why)
+  const check = [['types', together(root && typeCheck(), more.types)], ['tests', together(root && tests(), more.tests)]].filter(([, s]) => s)
+  const fixLint = together(root && lint(opt.fix), more.lint), fixFormat = together(root && format(opt.fix), more.format)
   const tidyUp = [['lint', fixLint], ['format', fixFormat]].filter(([, s]) => s)
   // The fixes run beside the checks, as they rarely change more than the looks.
   const before = contents()
@@ -348,8 +365,7 @@ async function main() {
   if (opt.json) console.log(JSON.stringify({ ok: passed, checks: results.map((r) => ({ ...r, output: r.ok ? undefined : r.output })), skipped }, null, 1))
   else {
     for (const r of results) {
-      const count = r.name === 'tests' && r.output.match(/^\s*Tests:?\s+(.*)/m)?.[1]
-      console.log(`${r.ok ? 'ok    ' : 'FAILED'} ${r.name} ${r.seconds}s${r.name === 'tests' ? ` (${r.all ? 'all' : 'related to the change'}${count ? `: ${count}` : ''})` : ''}: ${r.command.length > 110 ? `${r.command.slice(0, 110)}…` : r.command}`)
+      console.log(`${r.ok ? 'ok    ' : 'FAILED'} ${r.name} ${r.seconds}s${r.name === 'tests' ? ` (${r.all ? 'all' : 'related to the change'}${r.count ? `: ${r.count}` : ''})` : ''}: ${r.command.length > 110 ? `${r.command.slice(0, 110)}…` : r.command}`)
     }
     for (const n of skipped.filter((n) => why[n])) console.log(`not run: ${n} (${why[n]})`)
     const others = skipped.filter((n) => !why[n])

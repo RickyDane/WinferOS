@@ -1,0 +1,11 @@
+#!/bin/sh
+# The cc of what cargo starts (see on-demand). It links with mold, which takes a tenth of the time of
+# Debian's linker, and with that one if mold can't. cargo doesn't notice, so nothing is built again.
+real=/usr/bin/cc
+[ -x /usr/bin/mold ] || exec "$real" "$@"
+for arg; do
+  # Doesn't link, or names its own linker or linker script.
+  case "$arg" in -c | -E | -S | -M | -MM | -r | -fuse-ld=* | -B* | -T* | -Wl,-T* | -Wl,--script* | -print* | -dump* | --version) exec "$real" "$@" ;; esac
+done
+{ err="$("$real" -fuse-ld=mold "$@" 2>&1 >&3 3>&-)"; } 3>&1 || exec "$real" "$@"
+[ -z "$err" ] || printf '%s\n' "$err" >&2

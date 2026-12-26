@@ -38,6 +38,7 @@ if [ -e /etc/systemd/system/winfer-seed.service ]; then
   [ "$(uname -m)" != aarch64 ] || ok "16 KB memory pages" is "$(getconf PAGESIZE)" 16384
   ok "XFS" is "$(findmnt -no FSTYPE /)" xfs
   ok "the root file system fills the disk" bash -c '[ $(($(lsblk -bnro SIZE "$(findmnt -no SOURCE /)") / 1048576)) -ge $(($(lsblk -bnro SIZE "/dev/$(lsblk -nro PKNAME "$(findmnt -no SOURCE /)")" | head -n 1) / 1048576 - 600)) ]'
+  ok "Python's own files are compiled" bash -c '[ "$(find /usr/lib/python3* -name "*.pyc" | wc -l)" -gt 500 ]'
   ok "the running kernel has a boot entry" bash -c 'ls /boot/efi/loader/entries/*"$(uname -r)"*.conf'
 fi
 
@@ -48,6 +49,21 @@ ok "a killed command doesn't stop winferd" is "$(runuser -u "$USER_NAME" -- env 
 ok "the guide is there" has "$(cat /etc/claude-code/CLAUDE.md)" "runs WinferOS"
 ok "node is 24, not Debian's" has "$(agent 'node --version')" v24.
 ok "pnpm comes in the version a project asks for" is "$(agent 'cd "$(mktemp -d)" && echo "{\"packageManager\":\"pnpm@10.33.0\"}" > package.json && pnpm --version' 2>/dev/null)" 10.33.0
+
+ok "there's a python" has "$(agent 'python --version')" "Python 3"
+ok "the native type checker runs" has "$(agent "$LIB/typescript/lib/tsc --version")" "Version 7"
+
+echo "--- context with the prompt"
+ok "Claude Code's settings are valid" jq -e '.hooks.UserPromptSubmit[0].hooks | length == 3' /etc/claude-code/managed-settings.d/50-winfer-os.json
+ok "so are Codex's" python3 -c 'import tomllib; tomllib.load(open("/etc/codex/requirements.toml", "rb"))["hooks"]["UserPromptSubmit"]'
+dir="$(runuser -u "$USER_NAME" -- mktemp -d)"
+agent "cd $dir && git init -q . && echo 'export const sayHello = () => 1' > greet.js && echo 'TOKEN=sayHello' > .env && echo unrelated > other.js && git add -A && git -c user.name=t -c user.email=t@t commit -qm 1"
+ask() { agent "echo '{\"prompt\":\"Make sayHello return 2 instead\",\"cwd\":\"$dir\",\"session_id\":\"$RANDOM\"}' | winfer-context --hook $1" | jq -r .hookSpecificOutput.additionalContext; }
+out="$(ask "")"
+ok "the file a prompt is about comes with it" has "$out" "export const sayHello"
+ok "but no secrets" fails has "$out" "TOKEN="
+ok "the first of three parts has it, too" has "$(ask 1/3)" "export const sayHello"
+rm -rf -- "$dir"
 
 echo "--- commands on first use"
 DEBIAN_FRONTEND=noninteractive apt-get -qq purge -y bc >/dev/null 2>&1

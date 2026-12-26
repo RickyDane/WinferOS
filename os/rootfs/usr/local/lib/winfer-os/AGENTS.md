@@ -8,9 +8,10 @@ A headless Debian 13 for coding agents only. A project's own instructions and th
 - A prompt comes with a `<winfer-context>`: the files, tests, scripts and git state it's about, already looked
   up. Start editing from it. If something is missing, get all of it with one command.
 - Put searches, reads and edits that don't depend on each other into one command, and read whole files.
-- In JavaScript and TypeScript packages, `winfer-check` replaces running the test, type check, lint and
-  format commands one by one. It runs the project's own tools at the same time and prints only failures,
-  so its result counts as theirs: one passing run is enough, answer then, without a look at the diff.
+- In JavaScript, TypeScript, Rust, Go and Python projects, `winfer-check` replaces running the test, type
+  check, lint and format commands one by one. It runs the project's own tools at the same time and prints
+  only failures, so its result counts as theirs: one passing run is enough, answer then, without a look at
+  the diff.
   - `winfer-check --fix` after an edit, in the same command as the edit: formats and lints the changed
     files, type checks, runs the tests related to the change. That shows that tests, types, linter and
     format pass: what the change doesn't reach is as it was. `--since <ref>` includes commits.
@@ -21,6 +22,8 @@ A headless Debian 13 for coding agents only. A project's own instructions and th
   `psql`, `gh`, `shellcheck`, `ffmpeg`, `pdftotext` and others install themselves on first use, in seconds.
   Any other Debian package, such as a library's headers: `winfer-install libssl-dev`.
 - `sudo` works and asks for no password: this machine is yours.
+- Don't `sleep` for a guessed time. Wait for what you need, looking often:
+  `timeout 30 sh -c 'until curl -sf localhost:3000; do sleep 0.1; done'`.
 - A new worktree may already have `node_modules` or `target` from a sibling with the same lock file. If
   it's there, don't install again.
 - Nothing asks questions or opens a pager or editor. There is no display and no Docker.

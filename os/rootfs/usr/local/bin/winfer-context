@@ -224,6 +224,12 @@ function facts(root, cwd) {
     const scripts = Object.entries(p.scripts ?? {}).map(([k, v]) => `  ${k}: ${v.length > 160 ? `${v.slice(0, 160)}…` : v}`)
     out.push(`Package ${p.name ?? ''} in ${path.relative(root, dir) || '.'}${p.packageManager ? `, ${p.packageManager.split('+')[0]}` : ''}; node_modules ${fs.existsSync(path.join(dir, 'node_modules')) ? 'are installed' : 'are NOT installed'}. Scripts:\n${scripts.join('\n')}`.slice(0, 2500))
   } catch {}
+  const above = (...names) => { for (let d = cwd; d.startsWith(root); d = path.dirname(d)) if (names.some((n) => fs.existsSync(path.join(d, n)))) return d }
+  const at = (d) => path.relative(root, d) || '.', there = (d, n) => (fs.existsSync(path.join(d, n)) ? 'is there' : "isn't there")
+  const rust = above('Cargo.toml'), go = above('go.mod'), python = above('pyproject.toml', 'setup.py', 'requirements.txt')
+  if (rust) out.push(`Cargo.toml in ${at(rust)}`)
+  if (go) out.push(`go.mod in ${at(go)}`)
+  if (python) out.push(`Python project in ${at(python)}; its .venv ${there(python, '.venv')}`)
   const status = git(root, 'status', '--short', '--branch').trimEnd().split('\n')
   out.push(`git: ${status[0]?.replace(/^## /, '') ?? ''}${status.length > 1 ? `\n${status.slice(1, 25).join('\n')}${status.length > 25 ? `\n… ${status.length - 25} more` : ''}` : ', nothing changed'}\nLast commits:\n${git(root, 'log', '--oneline', '-n', '4', '--no-decorate').trimEnd()}`)
   out.push(`In ${path.relative(root, cwd) || 'the root'}: ${fs.readdirSync(cwd, { withFileTypes: true }).filter((e) => e.name !== '.git').map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).slice(0, 60).join(' ')}`)
@@ -248,7 +254,9 @@ function places(root, name) {
 
 const FAILING = /\b(ci|tests?|checks?|build|types?|type ?check(ing)?|lint(er)?|pipeline)\b[^.\n]{0,60}\b(red|fail(s|ed|ing)?|broken|breaks?|errors?)\b|\b(failing|broken|red)\b[^.\n]{0,40}\b(ci|tests?|checks?|build|types?|lint)\b/i
 function failures(cwd, prompt) {
-  if (!FAILING.test(prompt) || !fs.existsSync(path.join(cwd, 'package.json')) || !fs.existsSync(path.join(cwd, 'node_modules'))) return ''
+  const has = (n) => fs.existsSync(path.join(cwd, n))
+  // Only where that doesn't have to install or compile everything first.
+  if (!FAILING.test(prompt) || !((has('package.json') && has('node_modules')) || (has('Cargo.toml') && has('target')) || has('go.mod') || has('pyproject.toml') || has('setup.py'))) return ''
   const r = spawnSync('winfer-check', ['--all'], { cwd, encoding: 'utf8', timeout: 15_000, maxBuffer: 2 ** 24 })
   return r.status === 1 ? `## winfer-check --all, just now\n${r.stdout}`.slice(0, PART - 100) : r.status === 0 ? '## winfer-check --all, just now: everything passes\n' : ''
 }
