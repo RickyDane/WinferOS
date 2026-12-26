@@ -102,13 +102,16 @@ machine, adds up to 30,000 characters to a prompt and nothing if it finds nothin
 
 **One call instead of five.** `winfer-check` formats and lints the changed files, type checks and runs the
 tests that go with the change, all at once and with the project's own tools, and prints only what failed. It
-knows JavaScript, TypeScript, Rust, Go and Python. A guide in `/etc/claude-code/CLAUDE.md` and
-`~/.codex/AGENTS.md` tells agents what's here; the project's instructions and yours come first.
+knows JavaScript, TypeScript, Rust, Go and Python. What it couldn't check, for a tool that isn't installed
+say, it names, and exits with 2 instead of 0 when that's types or tests. A guide in
+`/etc/claude-code/CLAUDE.md` and `~/.codex/AGENTS.md` tells agents what's here; the project's instructions
+and yours come first.
 
 **The slow tools are swapped for fast ones, if they give the same answer.** `winfer-check` checks types with
-TypeScript 7, the native one. The first time in a repository it runs the project's own TypeScript beside it, and
-goes on with the native one only if both found the same. Rust projects are linked by mold: building
-winferd again after an edit takes 0.7 s instead of 3.9 s. A project that sets its own linker keeps it.
+TypeScript 7, the native one, in projects that use TypeScript 6. The first time in a repository it runs the
+project's own beside it, and goes on with the native one only if both found the same. Rust projects are
+linked by mold: building winferd again after an edit takes 0.7 s instead of 3.9 s. A project that sets its
+own linker keeps it.
 
 **Set for Apple's chips.** The arm64 image has a kernel with 16 KB memory pages, as macOS has. Type checks
 take about 15% less time than with 4 KB.
@@ -121,16 +124,17 @@ It keeps itself up to date: Debian's fixes come once a day, a new kernel is used
 December 2026, on one M1 Pro (10 cores, 32 GB). "1.0" is WinferOS before it had an image of its own: the
 same installer working on Debian's cloud image. Downloads aren't counted for the image.
 
-| | 1.0 | 2.0 |
-| --- | --- | --- |
-| Disk used, without agents and browser | 1.7 GB | 0.53 GB |
-| Packages | 354 | 205 |
-| Installation with both agents | 138 s | 20 s |
-| Start of the VM | 3.2 s | 2.4 s |
-| New worktree of an npm project (13,000 files), ready to test | 6.1 s | 0.24 s |
-| New worktree of a small Rust project, tests run | 3.6 s | 0.4 s |
+| | 1.0 | 2.0 | 2.1 |
+| --- | --- | --- | --- |
+| Disk used, without agents and browser | 1.7 GB | 0.53 GB | 0.49 GB |
+| Packages | 354 | 205 | 205 |
+| Installation with both agents | 138 s | 20 s | 19 s |
+| Start of the VM | 3.2 s | 2.7 s | 1.4 s |
+| New worktree of an npm project (13,000 files), ready to test | 6.1 s | 0.24 s | 0.24 s |
+| New worktree of a small Rust project, tests run | 3.6 s | 0.4 s | 0.4 s |
+| Type check of Hono with `winfer-check`, from scratch | | 7.6 s | 0.4 s |
 
-The image is a download of 217 MB. Calling a command for the first time takes, from nothing to its answer:
+The image is a download of 218 MB. Calling a command for the first time takes, from nothing to its answer:
 
 | `file` | `sqlite3` | `pip` | `go` | `gcc` | headless browser | `cargo` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -138,12 +142,22 @@ The image is a download of 217 MB. Calling a command for the first time takes, f
 
 Everyday commands run as fast as on 1.0. Against macOS on the same Mac, in the Hono code base: `git status`
 and `git grep` 5 to 6 times as fast, installing cached dependencies 3.4 times, build, tests and lint the
-same, a type check from scratch 0.8 times.
+same, a type check from scratch with the project's own TypeScript 0.8 times.
 
-Six tasks for Claude Code (Sonnet) in the Hono and Zustand code bases, each done three times, all of them
-right: 724 s on macOS, 480 s on WinferOS 2.0. An earlier run with 1.0 took 720 s and 453 s, so 2.0 makes
-machines and worktrees quicker to get, not these tasks. The guide and `winfer-check` were tuned on the two
-projects, so expect less elsewhere.
+Twelve tasks for Claude Code (Sonnet): bugs to fix, options to add, a function to rename, a red CI. Each was
+done three times on each system, taking turns, and all 108 runs were right. Seconds for one round:
+
+| | macOS | 2.0 | 2.1 |
+| --- | --- | --- | --- |
+| Six tasks in Hono and Zustand (TypeScript) | 229 | 139 | 111 |
+| Six tasks in Click (Python), Cobra (Go) and Hexyl (Rust) | 167 | 169 | 104 |
+| Together | 396 | 308 | 215 |
+| Calls to tools | 64 | 52 | 26 |
+
+What's saved is mostly looking around: with the context in the prompt and one call that checks everything, the
+agent needs less than half the calls. Of the 215 s that are left, the model takes 134 s. The guide and
+`winfer-check` were tuned on Hono and Zustand; the other three show what to expect elsewhere. The first two
+rounds ran on a build of 2.1 from shortly before its release.
 
 ## Network
 
