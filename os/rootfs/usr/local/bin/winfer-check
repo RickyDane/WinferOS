@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 // winfer-check: everything an agent runs after editing a JavaScript/TypeScript package, in one call.
 //
-//   winfer-check [--fix] [--all] [--since <ref>] [--json]
+//   winfer-check [--fix] [--all] [--exact] [--since <ref>] [--json]
 //
 // Run it in the package you changed. It takes what differs from HEAD (or from <ref>) and, at the same
-// time, type checks, runs the tests related to the change, lints and checks the formatting, always
-// with the project's own tools. It prints one line per check, and the output of what failed.
+// time, type checks, runs the tests related to the change, lints and checks the formatting, with the
+// project's own tools. It prints one line per check, and the output of what failed.
 //   --fix    format and fix lint problems in the changed files first
-//   --all    the whole test suite and all files instead of the changed ones
+//   --all    the whole test suite and all files instead of the changed ones; with --fix, it fixes all of
+//            them where the project has a script that checks them all, else the changed ones
+//   --exact  type check with the project's own TypeScript instead of the native one, which takes a
+//            tenth of the time and answers once both have found the same here
+//   --prepare  only make that comparison, if it's still to be made
 // Exit code: 0 all passed, 1 something failed, 2 wrong use or nothing to check.
 'use strict'
 const { spawn, spawnSync } = require('node:child_process')
@@ -16,13 +20,13 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const opt = { fix: false, all: false, json: false, since: 'HEAD' }
+const opt = { fix: false, all: false, exact: false, json: false, prepare: false, since: 'HEAD' }
 const args = process.argv.slice(2)
 while (args.length) {
   const a = args.shift()
-  if (a === '--fix' || a === '--all' || a === '--json') opt[a.slice(2)] = true
+  if (/^--(fix|all|exact|json|prepare)$/.test(a)) opt[a.slice(2)] = true
   else if (a === '--since' && args.length) opt.since = args.shift()
-  else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 12).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0) }
+  else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 16).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0) }
   else quit(`unknown option: ${a}`)
 }
 function quit(text) { console.error(`winfer-check: ${text}`); process.exit(2) }
@@ -39,29 +43,33 @@ const deps = { ...pkg.dependencies, ...pkg.devDependencies }
 const git = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 28 })
 const list = (r) => r.stdout.split('\0').filter(Boolean)
 let changed = []
-if (!opt.all) {
+if (!opt.prepare && (!opt.all || opt.fix)) {
   const diff = git('diff', '--name-only', '--relative', '-z', '--diff-filter=d', opt.since, '--')
-  if (diff.status !== 0) quit(diff.stderr.trim().split('\n')[0] || 'git diff failed; use --all')
+  if (diff.status !== 0 && !opt.all) quit(diff.stderr.trim().split('\n')[0] || 'git diff failed; use --all')
   // Deleted files have no tests to find, but can break others.
   const deleted = list(git('diff', '--name-only', '--relative', '-z', '--diff-filter=D', opt.since, '--'))
   changed = [...new Set([...list(diff), ...list(git('ls-files', '--others', '--exclude-standard', '-z'))])]
-  if (!changed.length && !deleted.length) quit(`nothing differs from ${opt.since} in ${root}; use --since <ref> or --all`)
+  if (!changed.length && !deleted.length && !opt.all) quit(`nothing differs from ${opt.since} in ${root}; use --since <ref> or --all`)
   // What every test may depend on: then all tests run.
   if (deleted.length || changed.some((f) => /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|tsconfig[^/]*\.json|(vite|vitest|jest|babel)\.config\.\w+)$/.test(f))) opt.allTests = true
 }
 const code = changed.filter((f) => /\.([cm]?[jt]sx?|vue|svelte)$/.test(f))
 
-// The project's own tool, from node_modules here or in a workspace root above.
-function bin(name) {
+// The project's own tools, from node_modules here or in a workspace root above.
+function bins() {
+  const out = []
   for (let d = root; ; d = path.dirname(d)) {
-    const f = path.join(d, 'node_modules/.bin', name)
-    if (fs.existsSync(f)) return f
-    if (path.dirname(d) === d) return null
+    out.push(path.join(d, 'node_modules/.bin'))
+    if (path.dirname(d) === d) return out
   }
 }
+const bin = (name) => bins().map((d) => path.join(d, name)).find((f) => fs.existsSync(f)) ?? null
 const uses = (tool) => Object.values(scripts).some((s) => new RegExp(`(^|[\\s;&|])${tool}(\\s|$)`).test(s))
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16)
 const why = {} // a check that can't run: the reason
+// TypeScript 7, the compiler in Go. Its folder has the standard library's types beside it.
+const NATIVE = process.env.WINFER_TSC || '/usr/local/lib/winfer-os/typescript/lib/tsc'
+const hasNative = fs.existsSync(NATIVE)
 
 // The calls of tsc in a script, if it's nothing but plain commands; null if it does more with them.
 function tscCalls(script) {
@@ -103,7 +111,9 @@ function config(tsc, flags) {
   if (!file.endsWith('.json')) file = path.join(file, 'tsconfig.json')
   if (!configs.has(key)) {
     let c = null
-    try { c = { ...JSON.parse(spawnSync(bin(tsc), args, { cwd: root, encoding: 'utf8' }).stdout), file } } catch {}
+    for (const cmd of [...(hasNative ? [NATIVE] : []), bin(tsc)]) {
+      try { c = { ...JSON.parse(spawnSync(cmd, args, { cwd: root, encoding: 'utf8' }).stdout), file }; break } catch {}
+    }
     configs.set(key, c)
   }
   return configs.get(key)
@@ -134,7 +144,8 @@ function typeStep(tsc, flags) {
   const own = ownCache(tsc, flags)
   const local = own ?? path.join(root, 'node_modules/.cache/winfer-check', `${id}.tsbuildinfo`)
   const repo = path.resolve(root, git('rev-parse', '--git-common-dir').stdout.trim() || '.')
-  const shared = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'winfer-check', hash(repo), `${id}.tsbuildinfo`)
+  const cache = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'winfer-check', hash(repo))
+  const shared = path.join(cache, `${id}.tsbuildinfo`)
   const copy = (from, to) => {
     try { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, `${to}.${process.pid}`); fs.renameSync(`${to}.${process.pid}`, to) } catch {}
   }
@@ -142,8 +153,15 @@ function typeStep(tsc, flags) {
   // Node allows itself half of a small machine's memory, too little for many a type check.
   const small = os.totalmem() < 4 * 2 ** 30 && !/max-old-space-size/.test(process.env.NODE_OPTIONS ?? '')
   const env = small ? { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --max-old-space-size=2048`.trim() } : {}
-  return { env, cmd: bin(tsc), args: own ? flags : [...flags, '--incremental', '--tsBuildInfoFile', local], after: () => copy(local, shared) }
+  const step = { env, cmd: bin(tsc), args: own ? flags : [...flags, '--incremental', '--tsBuildInfoFile', local], after: () => copy(local, shared) }
+  const version = tsc === 'tsc' && hasNative && !opt.exact && versionOf(bin(tsc))
+  if (!version || parseInt(version) >= 7) return step
+  const compared = path.join(cache, `${hash(JSON.stringify([id, version, versionOf(NATIVE), config(tsc, flags)?.compilerOptions]))}.json`)
+  // A cache of its own: each version of TypeScript throws away another's.
+  const native = { cmd: NATIVE, args: [...flags, '--incremental', '--tsBuildInfoFile', path.join(root, 'node_modules/.cache/winfer-check', `${id}.native.tsbuildinfo`)] }
+  return { ...step, native, compared, version }
 }
+const versionOf = (tsc) => spawnSync(tsc, ['--version'], { encoding: 'utf8' }).stdout?.match(/\d+\.\d+\.\d+\S*/)?.[0]
 
 // Where tsc keeps the cache of a project that turned it on: shared with the project's own command. Not if
 // that one writes files: the cache says which are written already, which isn't true in another worktree.
@@ -172,17 +190,20 @@ function tests() {
   return null
 }
 
-// With --all, the project's own script for it, which knows the right folders.
-function script(name, tool) {
-  if (!opt.all || opt.fix) return null
+// With --all, the project's own script for it, which knows the right folders; with --fix, turned into one that fixes.
+function script(name, tool, fix) {
+  if (!opt.all) return null
   const own = Object.keys(scripts).find((n) => name.test(n) && new RegExp(`^${tool}(\\s|$)`).test(scripts[n]) && !/--(fix|write|watch)\b/.test(scripts[n]))
-  return own ? { cmd: 'npm', args: ['run', '--silent', own], shown: scripts[own] } : null
+  if (!own) return null
+  if (!fix || /[&|;<>$`]/.test(scripts[own])) return { cmd: 'npm', args: ['run', '--silent', own], shown: scripts[own] }
+  const line = `${scripts[own].replace(/\s(--check|-c|--list-different|-l)(?=\s|$)/g, '')}${/^(prettier|biome)/.test(scripts[own]) ? ' --write' : /^vp fmt/.test(scripts[own]) ? '' : ' --fix'}`
+  return { cmd: 'sh', args: ['-c', line], shown: line, env: { PATH: `${bins().join(':')}:${process.env.PATH}` }, look: { cmd: 'npm', args: ['run', '--silent', own], shown: scripts[own] } }
 }
 
 function lint(fix) {
-  const own = script(/(^|:)lint$/, '(vp lint|eslint|biome|oxlint)')
+  const own = script(/(^|:)lint$/, '(vp lint|eslint|biome|oxlint)', fix)
   if (own) return own
-  const files = opt.all ? ['.'] : code
+  const files = opt.all && !fix ? ['.'] : code
   if (!files.length) return null
   if (bin('vp') && uses('vp lint')) return { cmd: bin('vp'), args: ['lint', ...(fix ? ['--fix'] : []), ...files] }
   if (bin('biome') && deps['@biomejs/biome']) return { cmd: bin('biome'), args: ['lint', '--no-errors-on-unmatched', ...(fix ? ['--write'] : []), ...files] }
@@ -192,17 +213,76 @@ function lint(fix) {
 }
 
 function format(fix) {
-  const own = script(/(^|:)(format|fmt|prettier)(:check)?$/, '(vp fmt|prettier|biome)')
+  const own = script(/(^|:)(format|fmt|prettier)(:check)?$/, '(vp fmt|prettier|biome)', fix)
   if (own) return own
-  const files = opt.all ? ['.'] : changed
+  const files = opt.all && !fix ? ['.'] : changed
   if (!files.length) return null
-  if (bin('vp') && uses('vp fmt')) return code.length || opt.all ? { cmd: bin('vp'), args: ['fmt', ...(fix ? [] : ['--check']), ...(opt.all ? [] : code)] } : null
+  if (bin('vp') && uses('vp fmt')) return code.length || (opt.all && !fix) ? { cmd: bin('vp'), args: ['fmt', ...(fix ? [] : ['--check']), ...(opt.all && !fix ? [] : code)] } : null
   if (bin('biome') && deps['@biomejs/biome']) return { cmd: bin('biome'), args: ['format', '--no-errors-on-unmatched', ...(fix ? ['--write'] : []), ...files] }
   if (bin('prettier') && deps.prettier) return { cmd: bin('prettier'), args: ['--ignore-unknown', fix ? '--write' : '--check', ...files] }
   return null
 }
 
 const show = (s) => s.shown ?? [path.basename(s.cmd), ...s.args.filter((a, i) => a !== '--tsBuildInfoFile' && s.args[i - 1] !== '--tsBuildInfoFile')].join(' ').replaceAll(`${root}/`, '')
+// The tools' own code, compiled once: a tenth to a fifth of a small check. In node_modules, so that a warm
+// worktree has it, too. Not for everything on the machine: it makes measured test coverage less exact.
+const cached = process.env.NODE_COMPILE_CACHE || !fs.existsSync(path.join(root, 'node_modules')) ? {} : { NODE_COMPILE_CACHE: path.join(root, 'node_modules/.cache/winfer-check/node'), NODE_COMPILE_CACHE_PORTABLE: '1' }
+function exec(step) {
+  return new Promise((ok) => {
+    const p = spawn(step.cmd, step.args, { cwd: root, env: { ...process.env, CI: process.env.CI || 'true', ...cached, ...step.env }, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out = (out + d).slice(-400_000) })
+    const end = (code, signal) => {
+      step.after?.()
+      if (signal === 'SIGKILL') out += '\nKilled, most likely because the machine ran out of memory.'
+      ok({ ok: code === 0, out })
+    }
+    p.on('error', (e) => { out += e.message; end(1) })
+    p.on('close', end)
+  })
+}
+
+function typeErrors(out) {
+  const errors = []
+  for (const line of out.split('\n')) {
+    const m = line.match(/^(?:(\S.*?)\((\d+),\d+\): )?error (TS\d+): (.*)$/)
+    if (m) errors.push({ file: m[1], at: `${m[1]}:${m[2]}`, key: `${m[1]} ${m[3]} ${m[4]}`, text: line })
+    else if (errors.length && /^\s+\S/.test(line)) for (const k of ['key', 'text']) errors.at(-1)[k] += `\n${line}`
+  }
+  return errors
+}
+// Those of the errors that aren't among the known ones, each of which counts once.
+function without(errors, known) {
+  const left = [...known]
+  return errors.filter((e) => { const i = left.indexOf(e.key); if (i >= 0) left.splice(i, 1); return i < 0 })
+}
+// The native compiler finds what the project's own finds, and at times something more. So both run once for each
+// configuration in a repository; from then on the native one answers alone, less what only it had found.
+async function types(step) {
+  let known = null
+  try { known = JSON.parse(fs.readFileSync(step.compared, 'utf8')) } catch {}
+  const note = (n) => { try { fs.mkdirSync(path.dirname(step.compared), { recursive: true }); fs.writeFileSync(`${step.compared}.${process.pid}`, JSON.stringify(n)); fs.renameSync(`${step.compared}.${process.pid}`, step.compared) } catch {} }
+  if (known && opt.prepare) return { ok: true, out: '' }
+  if (known?.same) {
+    const r = await exec(step.native), all = typeErrors(r.out), errors = without(all, known.extra)
+    if (r.ok || all.length) {
+      if (!errors.length) return { ok: true, out: '', native: true }
+      // Reported once. If one is still there the next time, it may be another the project's own doesn't have.
+      const still = errors.some((e) => known.reported?.includes(e.key) && !known.real?.includes(e.key))
+      note({ ...known, reported: errors.map((e) => e.key) })
+      if (!still) return { ok: false, out: errors.map((e) => e.text).join('\n'), native: true }
+    }
+  }
+  if (known && !known.same) return exec(step)
+  const [own, native] = await Promise.all([exec(step), exec(step.native)])
+  const a = typeErrors(own.out), b = typeErrors(native.out)
+  const extra = b.filter((e) => !a.some((o) => o.at === e.at))
+  const same = (own.ok || a.length > 0) && (native.ok || b.length > 0) && a.every((e) => b.some((o) => o.at === e.at))
+    && extra.length <= 50 && extra.every((e) => e.file && !e.file.endsWith('.json')) // else it reads the configuration differently
+  note({ same, extra: extra.map((e) => e.key), real: b.filter((e) => !extra.includes(e)).map((e) => e.key) })
+  return own
+}
+
 async function run(name, step) {
   if (step.parts) {
     const t = performance.now(), todo = [...step.parts], done = []
@@ -211,20 +291,12 @@ async function run(name, step) {
     await Promise.all(Array.from({ length: Math.max(1, Math.min(4, Math.floor(os.totalmem() / 2 ** 31))) }, next))
     return { name, ok: done.every((r) => r.ok), seconds: +((performance.now() - t) / 1000).toFixed(1), command: done.map((r) => r.command).join(' && '), output: done.filter((r) => !r.ok).map((r) => r.output).join('\n') }
   }
-  return new Promise((ok) => {
-    const t = performance.now()
-    const p = spawn(step.cmd, step.args, { cwd: root, env: { ...process.env, CI: process.env.CI || 'true', ...step.env }, stdio: ['ignore', 'pipe', 'pipe'] })
-    let out = ''
-    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out = (out + d).slice(-400_000) })
-    const end = (code, signal) => {
-      step.after?.()
-      if (signal === 'SIGKILL') out += '\nKilled, most likely because the machine ran out of memory.'
-      ok({ name, ok: code === 0, seconds: +((performance.now() - t) / 1000).toFixed(1), command: show(step), all: step.all, output: tidy(name, out) })
-    }
-    p.on('error', (e) => { out += e.message; end(1) })
-    p.on('close', end)
-  })
+  const t = performance.now()
+  const r = await (step.native ? types(step) : exec(step))
+  if (r.native) nativeFor = step.version
+  return { name, ok: r.ok, seconds: +((performance.now() - t) / 1000).toFixed(1), command: show(step), all: step.all, output: tidy(name, r.out) }
 }
+let nativeFor = null // the project's TypeScript, if the native one answered in its place
 // What matters of a failed check, at most ~150 lines.
 function tidy(name, out) {
   // eslint-disable-next-line no-control-regex
@@ -238,15 +310,26 @@ function tidy(name, out) {
 }
 
 async function main() {
-  const contents = () => changed.map((f) => { try { return hash(fs.readFileSync(path.join(root, f))) } catch { return '' } }).join()
+  if (opt.prepare) {
+    const step = typeCheck()
+    for (const s of step?.parts ?? [step]) if (s?.native) await types(s)
+    return
+  }
+  const contents = () => (opt.all ? hash(git('diff', opt.since).stdout) : '') + changed.map((f) => { try { return hash(fs.readFileSync(path.join(root, f))) } catch { return '' } }).join()
   const check = [['types', typeCheck()], ['tests', tests()]].filter(([, s]) => s)
-  const tidyUp = [['lint', lint(opt.fix)], ['format', format(opt.fix)]].filter(([, s]) => s)
+  const fixLint = lint(opt.fix), fixFormat = format(opt.fix)
+  const tidyUp = [['lint', fixLint], ['format', fixFormat]].filter(([, s]) => s)
   // The fixes run beside the checks, as they rarely change more than the looks.
   const before = contents()
   let linted = before
+  // One after the other, as both write. Of a whole project the formatter only looks meanwhile, which takes
+  // most of its time, and writes at the end if it has to.
   const fixes = async () => {
+    const look = opt.all && fixLint && fixFormat?.look ? run('format', fixFormat.look) : null
     const done = []
-    for (const [n, s] of tidyUp) { done.push(await run(n, s)); if (n === 'lint') linted = contents() }
+    if (fixLint) { done.push(await run('lint', fixLint)); linted = contents() }
+    if (look) { const r = await look; if (r.ok && linted === before) return [...done, r] }
+    if (fixFormat) done.push(await run('format', fixFormat))
     return done
   }
   let [checked, tidied] = await Promise.all([
@@ -254,8 +337,8 @@ async function main() {
     opt.fix ? fixes() : Promise.all(tidyUp.map(([n, s]) => run(n, s))),
   ])
   // A linter's fix can change what the code does, and a check may have read a file half written.
-  if (opt.fix && (opt.all || contents() !== before)) {
-    checked = await Promise.all(checked.map((r, i) => (opt.all || linted !== before || !r.ok ? run(...check[i]) : r)))
+  if (opt.fix && contents() !== before) {
+    checked = await Promise.all(checked.map((r, i) => (linted !== before || !r.ok ? run(...check[i]) : r)))
   }
   const results = [...checked, ...tidied]
   if (!results.length) quit(why.types ? `types can't be checked here: ${why.types}` : "found no type check, tests, linter or formatter to run here; run the project's own checks")
@@ -272,6 +355,7 @@ async function main() {
     const others = skipped.filter((n) => !why[n])
     if (others.length) console.log(`not run: ${others.join(', ')} (nothing found for it, or the change has no such files)`)
     if (passed) console.log("These are the project's own tools: running them again gives the same result.")
+    if (nativeFor) console.log(`Types: by the native TypeScript, which found the same as the project's ${nativeFor} here (--exact runs that one).`)
     for (const r of results.filter((r) => !r.ok)) console.log(`\n--- ${r.name}\n${r.output}`)
   }
   process.exitCode = passed ? 0 : 1

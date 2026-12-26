@@ -1,6 +1,6 @@
 #!/bin/sh
-# Installs packages by name, as root, for a user who isn't: the one thing sudo lets agents run
-# (/etc/sudoers.d/winfer-os). So it takes names only, no options, files or versions, and only what is
+# Installs packages by name, as root, for a user who isn't. With --no-passwordless-sudo it's the one thing
+# sudo lets agents run (/etc/sudoers.d/winfer-os). So it takes names only, no options, files or versions, and only what is
 # in the package lists, which apt checks against Debian's and NodeSource's keys. It never removes any.
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin

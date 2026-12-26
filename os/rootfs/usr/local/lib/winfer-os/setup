@@ -9,14 +9,14 @@
 #   --agents <list>        claude, codex (default: claude,codex), or none; removes none that are there
 #   --no-browser           no browser for agents, not even on first use; --browser: again
 #   --lan                  let winfers on the private network find this machine and connect to it; --no-lan
-#   --passwordless-sudo    let the user (and so every agent) become root without a password; --no-…
+#   --no-passwordless-sudo the user, and so every agent, can't become root; --passwordless-sudo: again
 #   --winferd-version <tag> a winfer release, e.g. v0.1.113 (default: the latest; only for the first install)
 set -eu
 
 LIB=/usr/local/lib/winfer-os
 INSTALL_URL="https://winfer.danehub.com/install.sh"
 CONF=/etc/winfer-os.conf
-USER_NAME=agent AGENTS="claude,codex" BROWSER=1 LAN=0 NOPASSWD=0
+USER_NAME=agent AGENTS="claude,codex" BROWSER=1 LAN=0 SUDO=1
 # What was chosen before.
 # shellcheck disable=SC1090
 [ ! -r "$CONF" ] || . "$CONF"
@@ -40,8 +40,8 @@ while [ $# -gt 0 ]; do
     --no-browser) BROWSER=0; shift ;;
     --lan) LAN=1; shift ;;
     --no-lan) LAN=0; shift ;;
-    --passwordless-sudo) NOPASSWD=1; shift ;;
-    --no-passwordless-sudo) NOPASSWD=0; shift ;;
+    --passwordless-sudo) SUDO=1; shift ;;
+    --no-passwordless-sudo) SUDO=0; shift ;;
     *) die "unknown option: $1" ;;
   esac
 done
@@ -77,7 +77,7 @@ step "User $USER_NAME"
 getent passwd "$USER_NAME" >/dev/null || useradd --create-home --shell /bin/bash "$USER_NAME"
 HOME_DIR="$(home_of "$USER_NAME")"
 USER_ID="$(id -u "$USER_NAME")"
-printf '%s\n' "USER_NAME=$USER_NAME" "AGENTS=$(printf '%s' "${AGENTS:-none}" | tr ' ' ',')" "BROWSER=$BROWSER" "LAN=$LAN" "NOPASSWD=$NOPASSWD" > "$CONF"
+printf '%s\n' "USER_NAME=$USER_NAME" "AGENTS=$(printf '%s' "${AGENTS:-none}" | tr ' ' ',')" "BROWSER=$BROWSER" "LAN=$LAN" "SUDO=$SUDO" > "$CONF"
 
 # Runs a command as the user, in their home, with a login's environment.
 as_user() {
@@ -99,8 +99,13 @@ if [ -n "$SSH_KEY" ]; then
 fi
 
 sudoers=/etc/sudoers.d/winfer-os
-if [ "$NOPASSWD" = 1 ]; then may=ALL; else may="$LIB/install-packages"; fi
-printf '%s ALL=(root) NOPASSWD: %s\n' "$USER_NAME" "$may" > "$sudoers.new"
+if [ "$SUDO" = 1 ]; then
+  step "$USER_NAME can become root without a password (--no-passwordless-sudo turns that off)"
+  may="(ALL:ALL) NOPASSWD: ALL"
+else
+  may="(root) NOPASSWD: $LIB/install-packages"
+fi
+printf '%s ALL=%s\n' "$USER_NAME" "$may" > "$sudoers.new"
 chmod 0440 "$sudoers.new"
 visudo -cqf "$sudoers.new" || { rm -f "$sudoers.new"; die "sudo refused the rule for $USER_NAME"; }
 mv -f "$sudoers.new" "$sudoers"
@@ -150,10 +155,13 @@ failed=""
 for p in $pids; do wait "${p#*:}" || { failed="$failed ${p%%:*}"; tail -n 20 "$tmp/${p%%:*}.log" >&2; }; done
 [ -z "$failed" ] || die "couldn't install:$failed"
 
+# The guide for agents, less the line about sudo where it isn't so. What somebody else put there stays.
+guide() { if [ "$SUDO" = 1 ]; then cat "$LIB/AGENTS.md"; else grep -v '^- `sudo`' "$LIB/AGENTS.md"; fi; }
+! grep -qF "Written by WinferOS" /etc/claude-code/CLAUDE.md || guide > /etc/claude-code/CLAUDE.md
 case " $AGENTS " in *" codex "*)
-  # Claude Code reads /etc/claude-code; Codex only its user's folder. What somebody else put there stays.
+  # Claude Code reads /etc/claude-code; Codex only its user's folder.
   # shellcheck disable=SC2016
-  as_user sh -c 'mkdir -p .codex; if [ ! -e .codex/AGENTS.md ] || grep -qF "Written by WinferOS" .codex/AGENTS.md; then cat > .codex/AGENTS.md; fi' < "$LIB/AGENTS.md" ;;
+  guide | as_user sh -c 'mkdir -p .codex; if [ ! -e .codex/AGENTS.md ] || grep -qF "Written by WinferOS" .codex/AGENTS.md; then cat > .codex/AGENTS.md; fi' ;;
 esac
 
 # Settings winferd reads at startup; restart only if they changed, as that ends its terminals.
@@ -178,7 +186,7 @@ until as_user "$WINFERD" status 2>/dev/null | grep -q '· running'; do
 done
 
 admin="${SUDO_USER:-root}"
-if [ "$NOPASSWD" = 0 ] && ! has_key /root && ! has_key "$(home_of "$admin")"; then
+if [ "$SUDO" = 0 ] && ! has_key /root && ! has_key "$(home_of "$admin")"; then
   say "Warning: $admin has no SSH key and there are no password logins, so nobody can administer this machine over SSH."
   say "         Before you log out, add a key to $(home_of "$admin")/.ssh/authorized_keys."
 fi

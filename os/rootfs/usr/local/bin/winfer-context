@@ -1,0 +1,339 @@
+#!/usr/bin/env node
+// winfer-context: what an agent would look up first for a prompt, so that it can start with the work.
+//
+//   winfer-context <prompt>            in a git repository
+//   winfer-context --hook [<n>/<of>]   for Claude Code's and Codex's UserPromptSubmit: reads the event on
+//                                      stdin. The answer comes in parts, as an agent takes only so much
+//                                      text from one hook.
+//
+// It ranks the files of the repository by the names, paths, messages and words in the prompt, and prints the
+// best ones with the package's scripts, git's state and the places of the names. If the prompt says that
+// checks fail, it runs them and prints what failed. It changes nothing, and says nothing if it finds nothing.
+'use strict'
+const { spawn, spawnSync } = require('node:child_process')
+const crypto = require('node:crypto')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+
+const PART = 9_600 // characters; Claude Code cuts a hook's text at 10,000
+const PARTS = 3
+
+const STOP = new Set(`a about above accept access across act add adjust after again all allow also always an and another any
+app application apply are around as ask at avoid away back bad based be because been before behave behavior behaviour being below
+best better between bit both branch break broken browser bug bugs build but by call called can cannot case cause change changed changes check
+checks clean code codebase come comes comment commit configuration correct could crash create current currently default delete describe did
+different do document documentation docs does doing done don down each edge either else empty end ensure error errors even every everything
+everywhere exist existing expect expected explain extra fail failed failing fails false feature few file files find first fix follow following
+folder for found from full function functions get gets give given go goes good had handle happen happens has have help here how however i if implement
+implementation in includes incorrect inside instead into is issue it its itself job just keep know last later leave let like line lint linter list
+little local look lot made main make makes many may me mean method might missing mode module more most move much must my name named need needs never new
+next no none not nothing now null number of off often ok old on once one only open option optional options or order other others otherwise our out over own package
+pass passes path place please possible present previous problem project proper properly provide put react read reason refactor relevant
+remain remove rename replace report reported repo repository require result return returns review right run running runs same say second see seem seems send
+sent set several should show shows side similar simple since single small so some something source start state stay stays still stop string such support
+sure take tell test tests text than that the their them then there these they thing this those through time to together too try trying turn two type
+types under undefined unexpected unit until up update us use used user users uses using value values version very via want was way we well were what when where
+whether which while who whole why will with within without word work working works would write wrong yes yet you your true boolean`.split(/\s+/))
+const COMMANDS = /^(npm|npx|pnpm|yarn|bun|bunx|node|git|cargo|go|python3?|pip|pytest|make|exec|run|test|install|build|tsc|vitest|jest|eslint|prettier)$/
+
+const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 2 ** 28 }).stdout ?? ''
+const escape = (s) => s.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')
+const unique = (l) => [...new Set(l)]
+
+// --- What the prompt is about ---
+
+function terms(prompt) {
+  const out = new Map() // regular expression -> { weight, exact }
+  const add = (source, weight, exact = false) => { if (!out.has(source) || out.get(source).weight < weight) out.set(source, { source, weight, exact }) }
+  let text = prompt
+  const names = new Set(), paths = new Set()
+  const token = (t) => {
+    t = t.replace(/^[^\w@./$]+|[^\w$/]+$/g, '').replace(/\(\)$/, '')
+    if (!t || t.length > 120 || /^https?:/.test(t)) return false
+    if (/^[\w@.-]*\/[\w@./[\]-]+$/.test(t) || /^[\w.-]+\.(\w{1,4}|toml|json|yaml|svelte|astro)$/.test(t)) { paths.add(t); return true }
+    if (/^\w*[a-z0-9][A-Z]\w*$|^\w+_\w+$|^[A-Z][a-z]+[A-Z]\w*$|^\w+(\.\w+)+$/.test(t)) { for (const n of t.split('.')) if (n.length > 2) names.add(n); return true }
+    return false
+  }
+  // Messages in quotes: as they are.
+  text = text.replace(/["“”'`]([^"“”'`\n]{12,200})["“”'`]/g, (all, s) => {
+    if (/\s/.test(s) && !COMMANDS.test(s.split(/\s/)[0])) { add(escape(s.replace(/[.!?]$/, '')), 6, true); return ' ' }
+    return all
+  })
+  // Code in backticks: also names that look like words, or have dashes.
+  text = text.replace(/`([^`\n]{1,200})`/g, (all, s) => {
+    const parts = s.split(/\s+/)
+    if (parts.length > 1 && COMMANDS.test(parts[0])) { for (const p of parts) if (/[./]/.test(p)) token(p); return ' ' }
+    for (const p of parts) if (!token(p) && /^[A-Za-z_$][\w$-]{2,}$/.test(p) && !COMMANDS.test(p)) names.add(p)
+    return ` ${parts.length === 1 ? '' : s} `
+  })
+  text = text.replace(/\S+/g, (t) => (token(t) ? ' . ' : t))
+  for (const n of names) add(`${escape(n)}`, /[A-Z_-]/.test(n) ? 5 : 3, true)
+  const words = text.match(/[A-Za-z]+|[^\sA-Za-z]+/g)?.map((w) => w.toLowerCase()) ?? []
+  const stem = (w) => (/(ss|us|is)$/.test(w) || w.length < 5 ? w : w.replace(/ies$/, 'y').replace(/(?<=(s|x|ch|sh))es$/, '').replace(/s$/, ''))
+  words.forEach((w, i) => {
+    if (!/^[a-z]/.test(w)) return
+    if (w.length > 3 && !STOP.has(w)) add(stem(w), 1)
+    // Two words beside each other are often one name: "request ID" is requestId, request-id or request_id.
+    const next = words[i + 1]
+    if (next && /^[a-z]/.test(next) && w.length > 1 && next.length > 1 && !(STOP.has(w) && STOP.has(next)) && !['the', 'a', 'an', 'of', 'to', 'in', 'is', 'and', 'or', 'for', 'with', 'our', 'my', 'its', 'it', 'on', 'be', 'that', 'this'].some((s) => s === w || s === next)) add(`${stem(w)}[-_ ]?${stem(next)}`, 2.5)
+  })
+  return { terms: [...out.values()].slice(0, 40), names: [...names], paths: [...paths] }
+}
+
+// --- The files ---
+
+const SKIP = /(^|\/)(node_modules|dist|build|out|target|vendor|third_party|\.yarn|\.pnp\..*|__snapshots__|coverage)\/|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|CHANGELOG.*|HISTORY.*|LICENSE.*)$|\.(min\.(js|css)|map|snap|svg|png|jpe?g|gif|webp|ico|icns|pdf|woff2?|ttf|otf|zip|gz|wasm|bin|mp[34]|mov|lock)$/i
+// These are for people to hand over, not for a program.
+const SECRET = /(^|\/)(\.env(\..*)?|\.npmrc|\.netrc|id_\w+|.*(secret|credential)[^/]*\.(json|ya?ml|toml|txt)|.*\.(pem|key|p12|pfx|keystore))$/i
+const isTest = (f) => /(^|\/)(tests?|__tests__|spec|e2e)\/|[._-](test|spec)\.\w+$|(^|\/)test_[^/]*\.py$|_test\.(go|py|rb)$/i.test(f)
+const isCode = (f) => /\.([cm]?[jt]sx?|vue|svelte|astro|py|rs|go|rb|php|java|kt|swift|c|cc|cpp|h|hpp|cs|ex|exs|scala|sh|sql|zig|lua|dart)$/i.test(f)
+const prior = (f) => (/(^|\/)(examples?|bench(marks?)?|fixtures?|samples?|migrations?|contrib|playground)\/|\.d\.ts$|[._-]test-d\.|(^|\/)test-d\//i.test(f) ? 0.4 : 1) * (isTest(f) ? 0.6 : isCode(f) ? 1 : /\.(mdx?|rst|txt|adoc)$/i.test(f) ? 0.35 : 0.5)
+const wordsOf = (s) => s.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
+
+function rank(root, files, about) {
+  const list = about.terms.map((t) => ({ ...t, re: new RegExp(t.source, t.exact ? '' : 'i'), files: new Map() }))
+  if (list.length) {
+    const defs = about.names.map(escape).join('|')
+    const patterns = [...(defs ? [`\\b(?:function|const|let|var|class|interface|type|enum|def|fn|func|struct|trait|impl|mod|macro_rules!)\\s+(?:${defs})\\b`] : []), ...list.map((t) => (t.exact ? t.source : `(?i:${t.source})`)).sort((a, b) => b.length - a.length)]
+    const r = spawnSync('rg', ['--only-matching', '--no-line-number', '--with-filename', '--null', '--no-heading', '--color=never', '--max-count=30', '--max-filesize=400K', '--hidden', '--glob=!.git', ...patterns.flatMap((p) => ['-e', p]), '.'], { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 26, timeout: 4000 })
+    for (const line of (r.stdout ?? '').split('\n')) {
+      const i = line.indexOf('\0')
+      if (i < 0) continue
+      const f = line.slice(2, i), m = line.slice(i + 1), def = /^(function|const|let|var|class|interface|type|enum|def|fn|func|struct|trait|impl|mod|macro_rules!)\s/.test(m)
+      for (const t of list) if (t.re.test(m)) { const s = t.files.get(f) ?? { n: 0, def: 0 }; s.n++; if (def) s.def = 1; t.files.set(f, s) }
+    }
+  }
+  const N = files.length, scores = new Map()
+  const base = new Map(files.map((f) => [f, [wordsOf(path.basename(f)), wordsOf(path.dirname(f))]]))
+  for (const t of list) {
+    const inPath = new Map()
+    for (const f of files) { const [b, d] = base.get(f), p = t.re.test(path.basename(f)) || t.re.test(b) ? 2 : t.re.test(path.dirname(f)) || t.re.test(d) ? 0.8 : 0; if (p) inPath.set(f, p) }
+    const df = Math.max([...t.files.keys()].length, 1), idf = Math.log(1 + (N - df + 0.5) / (df + 0.5))
+    t.value = t.weight * idf
+    if (df > N * 0.5 && N > 20 && !t.exact) continue
+    const paths = Math.log(1 + (N - inPath.size + 0.5) / (inPath.size + 0.5))
+    for (const f of files) {
+      const s = t.files.get(f), p = inPath.get(f) ?? 0
+      if (!s && !p) continue
+      const e = scores.get(f) ?? { f, score: 0, hits: 0, strong: false }
+      e.score += t.weight * ((s ? idf * (s.n / (s.n + 1.5) + 1.5 * s.def) : 0) + paths * p * 0.5)
+      e.hits++
+      if (s?.def || (t.weight > 2 && (p === 2 || df <= 12))) e.strong = true
+      scores.set(f, e)
+    }
+  }
+  // Files that change often are likelier to change again.
+  const often = new Map()
+  for (const f of git(root, 'log', '-n', '400', '--no-merges', '--name-only', '--format=', '--no-renames').split('\n')) if (f) often.set(f, (often.get(f) ?? 0) + 1)
+  for (const e of scores.values()) e.score *= prior(e.f) * (1 + 0.25 * Math.log2(1 + (often.get(e.f) ?? 0)))
+  // What a file that fits imports may be where it happens; a test names what it's about by importing it.
+  for (const e of [...scores.values()].sort((a, b) => b.score - a.score).slice(0, 10)) {
+    const seen = importsOf(root, e.f, files)
+    for (const f of seen) {
+      const to = scores.get(f) ?? { f, score: 0, hits: 0, strong: false }
+      to.score += (e.score * (isTest(e.f) ? 0.5 : 0.3)) / Math.sqrt(seen.length)
+      scores.set(f, to)
+    }
+  }
+  for (const p of about.paths) {
+    const at = p.replace(/^\.?\//, '')
+    for (const f of files.filter((f) => f === at || f.endsWith(`/${at}`)).slice(0, 3)) scores.set(f, { f, score: 1000, hits: 1, strong: true })
+  }
+  about.found = list.filter((t) => t.value > 0)
+  return [...scores.values()].sort((a, b) => b.score - a.score)
+}
+
+// The files of this repository a file imports, by what the languages' import lines look like.
+function importsOf(root, f, files) {
+  const text = read(root, f)
+  if (!text || !isCode(f)) return []
+  const dir = path.dirname(f), out = new Set()
+  const byStem = (stem) => files.filter((x) => x.replace(/(\/(index|mod|__init__))?\.\w+$/, '') === stem && isCode(x))
+  for (const m of text.matchAll(/(?:from|import|require\()\s*['"](\.[^'"]+)['"]/g)) for (const x of byStem(path.join(dir, m[1]).replace(/\.[cm]?[jt]sx?$/, ''))) out.add(x)
+  for (const m of text.matchAll(/^\s*from\s+(\.*)([\w.]*)\s+import\s+\(?([\w, ]*)/gm)) {
+    const name = m[2].replaceAll('.', '/')
+    if (m[1]) for (const s of name ? [name] : m[3].split(/,\s*/)) for (const x of byStem(path.join(dir, '../'.repeat(m[1].length - 1), s))) out.add(x)
+    else if (name.includes('/')) for (const x of files) if (x.endsWith(`/${name}.py`)) out.add(x)
+  }
+  if (f.endsWith('.rs')) for (const m of text.matchAll(/\b(?:crate|super|self)::(\w+)|^\s*(?:pub )?mod (\w+);/gm)) for (const x of files) if (new RegExp(`/${m[1] ?? m[2]}(/mod)?\\.rs$`).test(x)) out.add(x)
+  out.delete(f)
+  return [...out].slice(0, 12)
+}
+
+// The tests that go with a source file: same name, or the only tests of its folder.
+function testsOf(f, files) {
+  const stem = path.basename(f).replace(/\.\w+$/, ''), dir = path.dirname(f)
+  const named = files.filter((t) => isTest(t) && path.basename(t).replace(/\.\w+$/, '').replace(/([._-](test|spec))$|^test_/i, '') === stem)
+  const near = (t) => { let i = 0; const a = path.dirname(t).split('/'), b = dir.split('/'); while (i < a.length && a[i] === b[i]) i++; return i }
+  if (named.length) return named.sort((a, b) => near(b) - near(a)).slice(0, 1)
+  return files.filter((t) => isTest(t) && path.dirname(t) === dir).slice(0, 2)
+}
+
+// --- What to print ---
+
+const read = (root, f) => { try { const s = fs.readFileSync(path.join(root, f), 'utf8'); return s.includes('\0') ? null : s } catch { return null } }
+// A file whole, or the places in it that fit best.
+function blocks(root, f, found, room) {
+  const text = read(root, f)
+  if (text === null || SECRET.test(f)) return []
+  const lines = text.replace(/\n$/, '').split('\n'), fence = '```'
+  const block = (from, to) => `## ${f} (${from === 0 && to === lines.length ? 'complete' : `lines ${from + 1}-${to} of ${lines.length}`})\n${fence}\n${lines.slice(from, to).join('\n')}\n${fence}\n`
+  if (text.length <= Math.min(room, 2 * PART)) {
+    if (text.length < PART - 200) return [block(0, lines.length)]
+    let from = 0, size = 0
+    const out = []
+    lines.forEach((l, i) => { if (size + l.length + 1 > PART - 300) { out.push(block(from, i)); from = i; size = 0 } size += l.length + 1 })
+    return [...out, block(from, lines.length)]
+  }
+  const most = Math.min(room, PART - 200) - 200, keep = new Set()
+  let size = 0, first = 0
+  const add = (j) => { if (j >= 0 && j < lines.length && !keep.has(j) && size + lines[j].length + 20 < most) { keep.add(j); size += Math.min(lines[j].length, 300) + 1 } }
+  const at = found.map((t) => ({ value: t.value, lines: lines.flatMap((l, i) => (t.re.test(l) ? [i] : [])) })).filter((t) => t.lines.length)
+  // The stretch of lines with the most different terms, the rare ones counting more; then the next, for which
+  // what was seen already counts less.
+  for (let n = 0; n < 12 && size < most - 300; n++) {
+    const value = new Float64Array(lines.length + 1)
+    for (const t of at) { let to = -1; for (const i of t.lines) for (let j = Math.max(to + 1, i - 12); j <= i + 6 && j < lines.length; j++) { value[j] += t.value; to = j } }
+    let best = -1
+    for (let j = 0; j < lines.length; j++) if (!keep.has(j) && value[j] > (best < 0 ? 0 : value[best])) best = j
+    if (best < 0 || value[best] < first * 0.3) break
+    first ||= value[best]
+    let to = best
+    while (to + 1 < lines.length && value[to + 1] === value[best]) to++
+    const mid = (best + to) >> 1
+    for (let j = mid - 9; j <= mid + 13; j++) add(j)
+    // What it's in: the lines above it that are indented less.
+    let indent = lines[Math.max(0, mid - 9)].search(/\S|$/)
+    for (let j = mid - 10; j >= 0 && indent > 0 && j > mid - 400; j--) { const s = lines[j].search(/\S/); if (s >= 0 && s < indent) { add(j); indent = s } }
+    for (const t of at) if (t.lines.some((i) => i >= mid - 9 && i <= mid + 13)) { t.value *= 0.5; t.lines = t.lines.filter((i) => !keep.has(i)) }
+  }
+  if (!keep.size) for (let j = 0; j < 20; j++) add(j)
+  const out = []
+  let last = -1
+  for (const i of [...keep].sort((a, b) => a - b)) { if (i !== last + 1) out.push(`… line ${i + 1}:`); out.push(lines[i].slice(0, 300)); last = i }
+  return [`## ${f} (parts; ${lines.length} lines)\n${fence}\n${out.join('\n')}\n${fence}\n`.slice(0, PART - 200)]
+}
+
+function facts(root, cwd) {
+  const out = []
+  let dir = cwd
+  while (dir.startsWith(root) && !fs.existsSync(path.join(dir, 'package.json')) && dir !== root) dir = path.dirname(dir)
+  try {
+    const p = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
+    const scripts = Object.entries(p.scripts ?? {}).map(([k, v]) => `  ${k}: ${v.length > 160 ? `${v.slice(0, 160)}…` : v}`)
+    out.push(`Package ${p.name ?? ''} in ${path.relative(root, dir) || '.'}${p.packageManager ? `, ${p.packageManager.split('+')[0]}` : ''}; node_modules ${fs.existsSync(path.join(dir, 'node_modules')) ? 'are installed' : 'are NOT installed'}. Scripts:\n${scripts.join('\n')}`.slice(0, 2500))
+  } catch {}
+  const status = git(root, 'status', '--short', '--branch').trimEnd().split('\n')
+  out.push(`git: ${status[0]?.replace(/^## /, '') ?? ''}${status.length > 1 ? `\n${status.slice(1, 25).join('\n')}${status.length > 25 ? `\n… ${status.length - 25} more` : ''}` : ', nothing changed'}\nLast commits:\n${git(root, 'log', '--oneline', '-n', '4', '--no-decorate').trimEnd()}`)
+  out.push(`In ${path.relative(root, cwd) || 'the root'}: ${fs.readdirSync(cwd, { withFileTypes: true }).filter((e) => e.name !== '.git').map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).slice(0, 60).join(' ')}`)
+  return `${out.join('\n')}\n`
+}
+
+// Every line with a name, if they're spread over several files: for whoever has to change them all.
+function places(root, name) {
+  const r = spawnSync('rg', ['-n', '-w', '--no-heading', '--color=never', '--hidden', '--glob=!.git', '--max-columns=200', '--sort=path', '-F', name, '.'], { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 24, timeout: 3000 })
+  const lines = (r.stdout ?? '').split('\n').filter(Boolean).map((l) => l.slice(2)).filter((l) => !SKIP.test(l.split(':')[0]))
+  const files = unique(lines.map((l) => l.split(':')[0]))
+  if (files.length < 3 || lines.length > 150) return lines.length > 150 ? `## ${name}: ${lines.length} lines in ${files.length} files\n` : ''
+  let out = `## Every line with the word ${name} (${lines.length} in ${files.length} files)\n`, at = ''
+  for (const l of lines) {
+    const [, f, n, text] = l.match(/^(.*?):(\d+):(.*)$/) ?? []
+    if (!f) continue
+    if (f !== at) { out += `${f}\n`; at = f }
+    out += `  ${n}: ${text.trim().slice(0, 160)}\n`
+  }
+  return out.slice(0, PART - 100)
+}
+
+const FAILING = /\b(ci|tests?|checks?|build|types?|type ?check(ing)?|lint(er)?|pipeline)\b[^.\n]{0,60}\b(red|fail(s|ed|ing)?|broken|breaks?|errors?)\b|\b(failing|broken|red)\b[^.\n]{0,40}\b(ci|tests?|checks?|build|types?|lint)\b/i
+function failures(cwd, prompt) {
+  if (!FAILING.test(prompt) || !fs.existsSync(path.join(cwd, 'package.json')) || !fs.existsSync(path.join(cwd, 'node_modules'))) return ''
+  const r = spawnSync('winfer-check', ['--all'], { cwd, encoding: 'utf8', timeout: 15_000, maxBuffer: 2 ** 24 })
+  return r.status === 1 ? `## winfer-check --all, just now\n${r.stdout}`.slice(0, PART - 100) : r.status === 0 ? '## winfer-check --all, just now: everything passes\n' : ''
+}
+
+function gather(prompt, cwd, session) {
+  const root = git(cwd, 'rev-parse', '--show-toplevel').trim()
+  if (!root || prompt.trim().length < 12 || /^\s*[/!#]/.test(prompt)) return []
+  const first = !session.given
+  const about = terms(prompt)
+  const files = git(root, 'ls-files', '-z', '-co', '--exclude-standard').split('\0').filter((f) => f && !SKIP.test(f))
+  // Its types can be checked natively once that was compared with the project's compiler: while the model thinks.
+  if (first && fs.existsSync(path.join(cwd, 'node_modules')) && fs.existsSync(path.join(cwd, 'package.json'))) {
+    spawn('nice', ['winfer-check', '--prepare'], { cwd, detached: true, stdio: 'ignore' }).on('error', () => {}).unref()
+  }
+  const failed = failures(cwd, prompt)
+  // What failed names its files.
+  for (const m of failed.matchAll(/(?:^|[\s(])((?:[\w@.-]+\/)*[\w@.-]+\.[a-z]{1,4})(?=[:(\s])/gm)) about.paths.push(path.relative(root, path.resolve(cwd, m[1])))
+  const ranked = rank(root, files, about), given = new Set(session.given ?? [])
+  const best = ranked[0]?.score ?? 0, sure = ranked.some((e) => e.strong) || (ranked[0]?.hits ?? 0) > 1 || best > 4
+  const out = []
+  if (first) out.push(facts(root, cwd))
+  if (failed) out.push(failed)
+  // Names only: a word in backticks can be anywhere. Unless it's to be changed everywhere.
+  for (const n of about.names.filter((n) => /[a-z][A-Z]|_/.test(n) || /\b(rename|replace|remove|delete|everywhere|all (uses|usages|places|callers))\b/i.test(prompt)).slice(0, 3)) out.push(places(root, n))
+  let room = PART * PARTS - out.join('').length - 1200
+  const chosen = []
+  const take = (f, most = Infinity) => {
+    if (chosen.includes(f) || given.has(f) || room < 600) return
+    const b = blocks(root, f, about.found ?? [], Math.min(room, most))
+    if (b.length) { chosen.push(f); out.push(...b); room -= b.join('').length }
+  }
+  if (sure && (first || ranked[0]?.score >= 1000 || ranked[0]?.strong)) {
+    const top = ranked.filter((e) => e.score >= best * (best >= 1000 ? 0.9 : 0.25)).slice(0, 8)
+    for (const [i, e] of top.entries()) {
+      take(e.f, i < 2 ? 9000 : i < 4 ? 4000 : 2000)
+      if (i < 2 && isCode(e.f) && !isTest(e.f)) for (const t of testsOf(e.f, files)) take(t, 8000)
+      // Or the test that fits best, whatever its name.
+      if (i === 1 && !chosen.some(isTest)) { const t = ranked.find((x) => isTest(x.f)); if (t) take(t.f, 6000) }
+    }
+  }
+  const more = ranked.filter((e) => !chosen.includes(e.f)).slice(0, first ? 12 : 5).map((e) => e.f)
+  if (more.length && (first || chosen.length)) out.push(`Also found: ${more.join(', ')}\n`)
+  session.given = [...given, ...chosen]
+  return out.filter(Boolean)
+}
+
+// Fills the parts in order; a block that doesn't fit goes to the next one with room.
+function pack(list) {
+  const intro = '<winfer-context>\nThis machine looked up what the prompt is about. The files are as they are on the disk now: don\'t read them again, start with the work. What was chosen is a guess: search if something is missing.\n\n'
+  const parts = Array.from({ length: PARTS }, (_, i) => (i ? '<winfer-context>\n' : intro))
+  for (const b of list) { const i = parts.findIndex((p) => p.length + b.length < PART); if (i >= 0) parts[i] += `${b}\n` }
+  return parts.map((p, i) => (p === (i ? '<winfer-context>\n' : intro) ? '' : `${p}</winfer-context>`))
+}
+
+function hook(part) {
+  let event
+  try { event = JSON.parse(fs.readFileSync(0, 'utf8')) } catch { return }
+  const { prompt = '', cwd = process.cwd(), session_id: id = '' } = event
+  const dir = path.join(process.env.XDG_RUNTIME_DIR || path.join(os.homedir(), '.cache'), 'winfer-context')
+  const key = path.join(dir, crypto.createHash('sha256').update(id).digest('hex').slice(0, 16))
+  const turn = `${key}.${crypto.createHash('sha256').update(prompt).digest('hex').slice(0, 16)}`
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+  // The first of the parts' processes gathers for all.
+  let mine = true
+  try { fs.mkdirSync(`${turn}.lock`) } catch { mine = false }
+  if (mine) {
+    let session = {}
+    try { session = JSON.parse(fs.readFileSync(`${key}.json`, 'utf8')) } catch {}
+    let parts = []
+    try { parts = pack(gather(prompt, cwd, session)) } catch {}
+    fs.writeFileSync(`${turn}.new`, JSON.stringify(parts), { mode: 0o600 })
+    fs.renameSync(`${turn}.new`, `${turn}.parts`)
+    if (id) fs.writeFileSync(`${key}.json`, JSON.stringify(session), { mode: 0o600 })
+  }
+  let parts = null
+  for (const until = Date.now() + 18_000; !parts && Date.now() < until;) {
+    try { parts = JSON.parse(fs.readFileSync(`${turn}.parts`, 'utf8')) } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5) }
+  }
+  const text = part ? parts?.[part - 1] : parts?.filter(Boolean).join('\n')
+  if (text) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } }))
+  // Whoever is last cleans up: the same prompt may come again.
+  if (!part || part === PARTS) setTimeout(() => { fs.rmSync(`${turn}.lock`, { recursive: true, force: true }); fs.rmSync(`${turn}.parts`, { force: true }) }, part ? 300 : 0)
+}
+
+const args = process.argv.slice(2)
+if (args[0] === '--hook') hook(args[1] ? Number.parseInt(args[1]) : 0)
+else if (args.length && args[0] !== '--help' && args[0] !== '-h') console.log(pack(gather(args.join(' '), process.cwd(), {})).filter(Boolean).join('\n'))
+else console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 11).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))

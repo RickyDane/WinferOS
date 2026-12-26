@@ -51,7 +51,7 @@ or `codex`, or send your sign-ins from winfer (Settings → Accounts).
 | `--agents <list>` | `claude`, `codex`, `claude,codex` (default) or `none`. Removes none that are there |
 | `--no-browser` | No browser for agents, not even on first use. Back: `--browser` |
 | `--lan` | Let winfers on the private network find the machine and connect to it. Back: `--no-lan` |
-| `--passwordless-sudo` | The user, and so every agent, can become root without a password. Back: `--no-passwordless-sudo` |
+| `--no-passwordless-sudo` | Agents can't become root; by default their `sudo` asks for no password. Back: `--passwordless-sudo` |
 | `--user <name>` | Who winferd and the agents run as; created if missing. Default: `agent` |
 | `--ssh-key <key or file>` | A public key that may log in as that user. Default: Lima's for a VM, else the keys you log in to that machine with |
 | `--image <file or URL>` | Start the VM from this disk image |
@@ -73,9 +73,11 @@ on that server.
 **Little is there, everything is at hand.** On the disk: git, Node 24 with npm, pnpm and yarn, Python,
 `rg`, `fd`, `jq`, `curl` and the like. 102 further commands are links to a small program that installs
 the Debian package and then runs what was asked, so the agent gets its answer instead of "command not
-found" and a detour. For libraries there's `winfer-install libssl-dev`. Neither makes an agent root: the
-one thing its user may do through sudo is install packages by name from Debian's and NodeSource's signed
-lists, never remove any, and services in them don't start.
+found" and a detour. For libraries there's `winfer-install libssl-dev`. Services in packages don't start.
+
+**The machine is the agents'.** They run as a user of their own, whose `sudo` asks for no password. With
+`--no-passwordless-sudo` the one thing it may do is install packages by name from Debian's and NodeSource's
+signed lists. Use that on a server that has other things on it.
 
 **New worktrees start warm.** winfer gives each agent a git worktree of its own. A hook copies `node_modules`
 and `target` into it from the worktree with the same lock file that was installed last. The copies share their

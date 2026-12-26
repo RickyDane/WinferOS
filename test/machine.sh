@@ -54,14 +54,14 @@ DEBIAN_FRONTEND=noninteractive apt-get -qq purge -y bc >/dev/null 2>&1
 ok "a missing command installs itself and answers" is "$(agent 'echo 6*7 | bc' 2>/dev/null)" 42
 ok "then it's Debian's own" is "$(agent 'command -v bc')" /usr/bin/bc
 ok "an unknown command stays unknown" bash -c "! runuser -u $USER_NAME -- bash -lc nosuchcommand 2>/dev/null"
-ok "it's no way to become root" fails agent 'sudo -n true'
+if [ "$SUDO" = 1 ]; then ok "agents can become root" is "$(agent 'sudo -n id -u')" 0; else ok "it's no way to become root" fails agent 'sudo -n true'; fi
 agent 'winfer-install rsync redis-server' >/dev/null 2>&1
 ok "a service in a package stays off, also at the next boot" is "$(systemctl is-enabled redis-server.service 2>&1; systemctl is-active redis-server.service)" $'disabled\ninactive'
 for name in "" - -o --help 'a b' ../x ./x.deb /tmp/x.deb bash=1 bash/sid 'ba*' 'ba.h' BASH; do
   ok "winfer-install refuses '$name'" fails agent "winfer-install '$name'"
 done
 ok "it removes nothing" bash -c "! runuser -u $USER_NAME -- winfer-install bash- jq- 2>/dev/null; command -v bash && command -v jq"
-ok "it takes no settings from the environment" fails agent 'sudo -n APT_CONFIG=/tmp/x /usr/local/lib/winfer-os/install-packages bc'
+[ "$SUDO" = 1 ] || ok "it takes no settings from the environment" fails agent 'sudo -n APT_CONFIG=/tmp/x /usr/local/lib/winfer-os/install-packages bc'
 
 echo "--- warm worktrees"
 dir="$(runuser -u "$USER_NAME" -- mktemp -d -p "$AGENT_HOME")"
