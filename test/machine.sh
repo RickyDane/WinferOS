@@ -113,10 +113,17 @@ started="$(runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="$RUNTIME" systemctl -
 ok "setting it up again works" "$LIB/setup"
 ok "and keeps what was chosen" is "$(cat /etc/winfer-os.conf; winfer-os | jq -r .name)" "$before"
 ok "and doesn't end winferd's terminals" is "$(runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="$RUNTIME" systemctl --user show winferd -P MainPID)" "$started"
-# 2.0 wrote it like this.
-sed -i 's/^SUDO=.*/NOPASSWD=0/' /etc/winfer-os.conf
+channel="$(sed -n 's/^CHANNEL=//p' /etc/winfer-os.conf)"
+ok "it says which channel it follows" is "$(winfer-os | jq -r .channel)" "$channel"
+# (The newest on the Nebula channel can be a release.)
+[ "$channel" = nebula ] || ok "and winferd is a release" fails grep -q -- - <<< "$(runuser -u "$USER_NAME" -- "$AGENT_HOME/.local/bin/winferd" --version)"
+ok "there are no other channels" fails "$LIB/setup" --channel beta
+# 2.0 wrote it like this, and knew no channels.
+sed -i 's/^SUDO=.*/NOPASSWD=0/; /^CHANNEL=/d' /etc/winfer-os.conf
 ok "an older machine is set up again" "$LIB/setup"
+ok "and follows the stable channel" grep -qx CHANNEL=stable /etc/winfer-os.conf
 ok "and keeps its agents from becoming root" fails agent 'sudo -n true'
+"$LIB/setup" --channel "$channel" >/dev/null 2>&1
 [ "$SUDO" = 0 ] || ok "until somebody allows it" bash -c "$LIB/setup --passwordless-sudo && runuser -u $USER_NAME -- sudo -n true"
 
 [ "$failed" = 0 ] && echo "ALL OK"

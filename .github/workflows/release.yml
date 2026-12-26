@@ -2,7 +2,7 @@
 name: release
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "!v*-*"]
 
 jobs:
   check:
@@ -27,11 +27,7 @@ jobs:
           merge-multiple: true
       - run: |
           grep -qx "OS_VERSION=\"${TAG#v}\"" os/base.sh || { echo "::error::$TAG isn't OS_VERSION in os/base.sh"; exit 1; }
-          cd assets
-          sha256sum -c ./*.qcow2.sha256
-          tar -C .. --owner=0 --group=0 -czf winfer-os.tar.gz os
-          sha256sum winfer-os.tar.gz > winfer-os.tar.gz.sha256
-          # This release's installer takes the other files from this release, not from a newer one.
-          sed "s/^RELEASE=.*/RELEASE=\"\${WINFER_OS_VERSION:-$TAG}\"/" ../install.sh > install.sh
-          grep -qxF "RELEASE=\"\${WINFER_OS_VERSION:-$TAG}\"" install.sh
-          gh release create "$TAG" --title "WinferOS ${TAG#v}" --generate-notes ./*
+          image/release.sh "$TAG" assets
+          # Its notes start at the last release, not at a Nebula build.
+          before="$(gh release view --json tagName -q .tagName 2>/dev/null || true)"
+          gh release create "$TAG" --title "WinferOS ${TAG#v}" --generate-notes ${before:+--notes-start-tag "$before"} assets/*

@@ -4,6 +4,10 @@
 #
 #   curl -fsSL https://github.com/RickyDane/WinferOS/releases/latest/download/install.sh | sh
 #
+# The Nebula channel, with what's new in WinferOS and winferd before the next release has it:
+#
+#   curl -fsSL https://github.com/RickyDane/WinferOS/releases/download/nebula/install.sh | sh
+#
 # In a terminal it asks what it needs. Agents and scripts pass options instead:
 #
 #   … | sh -s -- --yes --json --pair '<link>'
@@ -38,6 +42,8 @@ set -eu
 
 RELEASE="${WINFER_OS_VERSION:-}"
 REPO="RickyDane/WinferOS"
+# The machine follows the channel this installer is from; one in a clone leaves it as it is.
+case "$RELEASE" in "") CHANNEL="" ;; *-*) CHANNEL=nebula ;; *) CHANNEL=stable ;; esac
 MODE="" HOST="" NAME="" PAIR="" AGENTS="" CPUS="" MEMORY="" DISK="" IMAGE=""
 USER_NAME="" SSH_KEY="" WINFERD_VERSION="" SWITCHES=""
 YES=0 JSON=0 DRY=0 ACTION=install SAID=0
@@ -312,6 +318,7 @@ fi
 say "This will $what:"
 if [ "$MODE" = vm ] && ! command -v limactl >/dev/null 2>&1; then say "  - install Lima, which runs the VM"; fi
 say "  - Debian 13 with winferd, Node 24, Python and search tools; the rest on first use"
+[ "$CHANNEL" != nebula ] || say "  - WinferOS and winferd from the Nebula channel, built from the newest changes"
 say "  - agents: ${AGENTS:-claude,codex, unless you chose others before}"
 say "  - SSH with keys only (password login is turned off), a firewall, daily updates"
 [ "$MODE" != here ] || [ -n "$(login_keys)" ] || say "  - you have no SSH key on this machine yourself, so you won't be able to log in to it over SSH as $(id -un)"
@@ -416,6 +423,7 @@ else
 fi
 
 setup="/usr/local/lib/winfer-os/setup$SWITCHES"
+[ -z "$CHANNEL" ] || setup="$setup --channel $CHANNEL"
 [ -z "$USER_NAME" ] || setup="$setup --user $(quote "$USER_NAME")"
 [ -z "$AGENTS" ] || setup="$setup --agents $(quote "$AGENTS")"
 [ -z "$SSH_KEY" ] || setup="$setup --ssh-key $(quote "$SSH_KEY")"

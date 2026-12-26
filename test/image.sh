@@ -58,5 +58,6 @@ until on true < /dev/null 2>/dev/null; do
 done
 echo "SSH after $(($(date +%s) - started)) s"
 on 'test -e /run/lima-boot-done && test "$(hostname)" = image-test' < /dev/null || fail "the seed service didn't finish"
-on "sudo /usr/local/lib/winfer-os/setup --name image-test --agents none --ssh-key '$(cat "$work/key.pub")'" < /dev/null || fail "setup"
+# A Nebula build with the winferd it will have.
+on "case \$(. /etc/os-release; echo \$IMAGE_VERSION) in *-*) c=nebula ;; *) c=stable ;; esac; sudo /usr/local/lib/winfer-os/setup --channel \$c --name image-test --agents none --ssh-key '$(cat "$work/key.pub")'" < /dev/null || fail "setup"
 on sudo bash -s < "$here/machine.sh"

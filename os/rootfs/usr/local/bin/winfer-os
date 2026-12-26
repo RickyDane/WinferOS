@@ -4,7 +4,7 @@
 set -u
 # shellcheck disable=SC1091
 version="$(. /etc/os-release && echo "${IMAGE_VERSION:-}")"
-USER_NAME=""
+USER_NAME="" CHANNEL=stable
 # shellcheck disable=SC1091
 [ ! -r /etc/winfer-os.conf ] || . /etc/winfer-os.conf
 home="$(getent passwd "${USER_NAME:-nobody}" | cut -d: -f6)"
@@ -29,7 +29,7 @@ elif out="$(as_user "$home/.local/bin/winferd" status 2>/dev/null)" || [ -n "$ou
   done
 fi
 
-jq -cn --arg version "$version" --arg name "${name:-$(hostname)}" --arg debian "$(cat /etc/debian_version)" \
+jq -cn --arg version "$version" --arg channel "$CHANNEL" --arg name "${name:-$(hostname)}" --arg debian "$(cat /etc/debian_version)" \
   --arg kernel "$(uname -r)" --arg user "$USER_NAME" --argjson cpus "$(nproc)" \
   --argjson memoryMB "$(awk '/^MemTotal/ { printf "%d", $2 / 1024 }' /proc/meminfo)" \
   --argjson memoryFreeMB "$(awk '/^MemAvailable/ { printf "%d", $2 / 1024 }' /proc/meminfo)" \
@@ -37,7 +37,7 @@ jq -cn --arg version "$version" --arg name "${name:-$(hostname)}" --arg debian "
   --arg winferd "$winferd" --arg paired "$paired" --arg agents "$agents" \
   --argjson restartNeeded "$([ -e /run/winfer-os-reboot ] && echo true || echo false)" \
   --argjson updateFailed "$(systemctl -q is-failed winfer-os-update.service && echo true || echo false)" \
-  '{os: "WinferOS", $version, $name, $debian, $kernel, $user, $cpus, $memoryMB, $memoryFreeMB, $diskFreeGB, $winferd,
+  '{os: "WinferOS", $version, $channel, $name, $debian, $kernel, $user, $cpus, $memoryMB, $memoryFreeMB, $diskFreeGB, $winferd,
     paired: ($paired | split("\n") | map(select(. != ""))),
     agents: ($agents | split("\n") | map(select(. != "") | split(":") | {(.[0]): .[1]}) | add // {}),
     $restartNeeded, $updateFailed}'

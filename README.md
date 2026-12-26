@@ -25,6 +25,16 @@ Without winfer, or with more options:
 curl -fsSL https://github.com/RickyDane/WinferOS/releases/latest/download/install.sh | sh
 ```
 
+The Nebula channel has what's new before the next release does, in WinferOS and in `winferd`:
+
+```sh
+curl -fsSL https://github.com/RickyDane/WinferOS/releases/download/nebula/install.sh | sh
+```
+
+A winfer that is a Nebula build itself installs this one. Which installer you run decides: run the other one on
+the same machine to change its channel. That restarts winferd once it gets another build; back on stable, it keeps
+its Nebula build until a release is newer.
+
 In a terminal it asks what it needs. For scripts:
 
 ```sh
@@ -193,6 +203,7 @@ There's no Docker in it.
 | `os/base.sh` | Turns a Debian 13 into WinferOS, a running one or the image's |
 | `os/rootfs/` | The files it puts there. `usr/local/lib/winfer-os/on-demand.list` says which command comes from which package; `setup` in the same folder makes a machine somebody's |
 | `image/` | Builds the VM's disk image: `image/build.sh <output folder>` as root on Debian 13, on WinferOS too. It needs the packages that `.github/workflows/check.yml` installs |
+| `image/release.sh` | Puts together what a release has besides the images. For the workflows |
 | `test/scripts.sh` | shellcheck, and what the installer refuses. Linux |
 | `test/winfer-check.sh` | Whether `winfer-check` finds what a project's own commands find |
 | `test/image.sh <image>` | Starts an image in QEMU, sets it up and runs the next one |
@@ -201,6 +212,9 @@ There's no Docker in it.
 
 A checkout's `install.sh` takes the files next to it; add `--image` for an image you built. For winfer to use
 it, start winfer with `WINFER_OS_INSTALLER=<path to install.sh>`.
+
+Every push to `main` that passes the checks is a Nebula build, `v` plus the next version and a number, like
+`v2.1-17`. The last three are kept.
 
 A release: set `OS_VERSION` in `os/base.sh`, push a tag `v` plus the same number. GitHub Actions builds
 both images, starts them, runs the checks and publishes.

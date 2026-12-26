@@ -10,13 +10,15 @@
 #   --no-browser           no browser for agents, not even on first use; --browser: again
 #   --lan                  let winfers on the private network find this machine and connect to it; --no-lan
 #   --no-passwordless-sudo the user, and so every agent, can't become root; --passwordless-sudo: again
-#   --winferd-version <tag> a winfer release, e.g. v0.1.113 (default: the latest; only for the first install)
+#   --channel <name>       stable (default) or nebula: which of winfer's builds winferd is from
+#   --winferd-version <tag> a winfer release, e.g. v0.1.113 (default: the channel's latest; only for the first install)
 set -eu
 
 LIB=/usr/local/lib/winfer-os
-INSTALL_URL="https://winfer.danehub.com/install.sh"
+# Not winfer.danehub.com/install.sh, which may install a Nebula build unasked.
+WINFER=https://github.com/RickyDane/winfer/releases
 CONF=/etc/winfer-os.conf
-USER_NAME=agent AGENTS="claude,codex" BROWSER=1 LAN=0 SUDO="" NOPASSWD=""
+USER_NAME=agent CHANNEL=stable AGENTS="claude,codex" BROWSER=1 LAN=0 SUDO="" NOPASSWD=""
 # What was chosen before.
 # shellcheck disable=SC1090
 [ ! -r "$CONF" ] || . "$CONF"
@@ -30,13 +32,14 @@ die() { say "error: $*"; exit 1; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --user | --ssh-key | --name | --agents | --winferd-version) [ $# -ge 2 ] || die "$1 needs a value" ;;
+    --user | --ssh-key | --name | --agents | --channel | --winferd-version) [ $# -ge 2 ] || die "$1 needs a value" ;;
   esac
   case "$1" in
     --user) USER_NAME="$2"; shift 2 ;;
     --ssh-key) SSH_KEY="$2"; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
     --agents) AGENTS="$2"; shift 2 ;;
+    --channel) CHANNEL="$2"; shift 2 ;;
     --winferd-version) VERSION="$2"; shift 2 ;;
     --browser) BROWSER=1; shift ;;
     --no-browser) BROWSER=0; shift ;;
@@ -55,6 +58,7 @@ case "$USER_NAME" in
   root) die "agents don't run as root: pass another --user" ;;
   "" | [!a-z_]* | *[!a-z0-9_-]*) die "not a user name: $USER_NAME" ;;
 esac
+case "$CHANNEL" in stable | nebula) ;; *) die "--channel takes stable or nebula" ;; esac
 case "$NAME" in -* | *[!A-Za-z0-9-]*) die "--name takes letters, digits and dashes" ;; esac
 [ "$AGENTS" != none ] || AGENTS=""
 AGENTS="$(printf '%s' "$AGENTS" | tr ',' ' ')"
@@ -80,7 +84,7 @@ step "User $USER_NAME"
 getent passwd "$USER_NAME" >/dev/null || useradd --create-home --skel "$LIB/skel" --shell /bin/bash "$USER_NAME"
 HOME_DIR="$(home_of "$USER_NAME")"
 USER_ID="$(id -u "$USER_NAME")"
-printf '%s\n' "USER_NAME=$USER_NAME" "AGENTS=$(printf '%s' "${AGENTS:-none}" | tr ' ' ',')" "BROWSER=$BROWSER" "LAN=$LAN" "SUDO=$SUDO" > "$CONF"
+printf '%s\n' "USER_NAME=$USER_NAME" "CHANNEL=$CHANNEL" "AGENTS=$(printf '%s' "${AGENTS:-none}" | tr ' ' ',')" "BROWSER=$BROWSER" "LAN=$LAN" "SUDO=$SUDO" > "$CONF"
 
 # Runs a command as the user, in their home, with a login's environment.
 as_user() {
@@ -145,9 +149,19 @@ get() { # <command> <installer's URL> <shell> [arguments]: installs it, unless i
   shift 3
   as_user CODEX_NON_INTERACTIVE=1 "$sh" "$script" "$@"
 }
+newest_nebula() {
+  tag="v$(curl -fsSL --retry 3 "$WINFER/download/nebula-channel/latest-native.json" | jq -er .version)" || { say "couldn't find the newest Nebula build"; return 1; }
+  # It's named as soon as the desktop builds are there, which doesn't mean winferd's are.
+  curl -fsSL --retry 3 -o /dev/null "$WINFER/download/$tag/winferd-linux-$(uname -m).tar.gz.sha256" || { say "Nebula $tag has no winferd (yet): try again in a few minutes"; return 1; }
+  echo "$tag"
+}
+get_winferd() {
+  if [ "$CHANNEL" = nebula ] && [ -z "$VERSION" ] && [ ! -x "$WINFERD" ]; then VERSION="$(newest_nebula)" || return 1; fi
+  get winferd "$WINFER/latest/download/install.sh" sh --no-service ${VERSION:+--version "$VERSION"}
+}
 step "winferd${AGENTS:+ and the agents: $AGENTS}"
 # Side by side, as each mostly waits for its download.
-get winferd "$INSTALL_URL" sh --no-service ${VERSION:+--version "$VERSION"} > "$tmp/winferd.log" 2>&1 & pids="winferd:$!"
+get_winferd > "$tmp/winferd.log" 2>&1 & pids="winferd:$!"
 for agent in $AGENTS; do
   case "$agent" in
     claude) get claude https://claude.ai/install.sh bash > "$tmp/claude.log" 2>&1 & ;;
@@ -188,6 +202,18 @@ until as_user "$WINFERD" status 2>/dev/null | grep -q '· running'; do
   [ "$tries" -lt 50 ] || die "winferd isn't running: journalctl _UID=$USER_ID"
   sleep 0.2
 done
+
+# A winferd from the other channel. Back on stable, a Nebula build stays until a release is newer.
+other_winferd() {
+  build="v$(as_user "$WINFERD" --version | cut -d' ' -f2)"
+  case "$CHANNEL $build" in
+    "stable "*-*) as_user "$WINFERD" update --channel stable >&2 ;;
+    "nebula "*-* | stable*) ;;
+    # By its version, as winferd 0.1.113 knows no channels. The newest can be a release, too.
+    *) tag="$(newest_nebula)" && { [ "$tag" = "$build" ] || as_user "$WINFERD" update --version "$tag" >&2; } ;;
+  esac
+}
+[ -n "$VERSION" ] || other_winferd || say "Warning: winferd stays as it is for now. Running this again tries again."
 
 admin="${SUDO_USER:-root}"
 if [ "$SUDO" = 0 ] && ! has_key /root && ! has_key "$(home_of "$admin")"; then
