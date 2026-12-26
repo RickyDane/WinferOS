@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds WinferOS's disk image for VMs, as root on Debian 13 of the same architecture:
 #
-#   apt-get install mmdebstrap dosfstools xfsprogs fdisk qemu-utils
+#   apt-get install mmdebstrap dosfstools xfsprogs fdisk qemu-utils binutils
 #   sh image/build.sh <output folder>
 #
 # Makes winfer-os-<arm64|amd64>.qcow2 and a list of the packages in it. The arm64 one is for VMs on
@@ -36,7 +36,7 @@ step() { printf '==> %s\n' "$*" >&2; }
 step "Debian"
 # Without docs and the like from the first package on.
 # shellcheck disable=SC2046
-set -- $(sed -n 's/^\(path-[a-z]*=.*\)/--dpkgopt=\1/p' os/rootfs/etc/dpkg/dpkg.cfg.d/*)
+set -- $(sed -n 's/^\(path-[a-z]*=.*\)/--dpkgopt=\1/p' os/rootfs/etc/dpkg/dpkg.cfg.d/* image/rootfs/etc/dpkg/dpkg.cfg.d/*)
 mmdebstrap --quiet --variant=apt --format=directory "$@" --aptopt='Acquire::Languages "none"' --aptopt='APT::Install-Recommends "false"' \
   --include=ca-certificates,init,udev,kmod,systemd-resolved,systemd-timesyncd,systemd-repart,initramfs-tools,zstd \
   trixie "$root" http://deb.debian.org/debian
@@ -77,12 +77,18 @@ ls "$root"/boot/efi/loader/entries/*.conf >/dev/null || { echo "no boot entry wa
 
 step "Clean up"
 in_root systemctl enable -q systemd-networkd systemd-resolved systemd-timesyncd winfer-seed
-# No console to log in at, nobody to ask at the first start, and nothing that waits for every network.
-in_root systemctl mask -q getty@.service console-getty.service systemd-firstboot.service systemd-networkd-wait-online.service
+# No console to log in at, nobody to ask at the first start, and nothing that waits for every network. The
+# kernel gets its randomness from the VM, and nothing else needs the boot partition at a start. The mounts
+# are for tools nobody has here, and systemd waits a second after five mounts at once.
+in_root systemctl mask -q getty@.service console-getty.service systemd-firstboot.service systemd-networkd-wait-online.service \
+  systemd-boot-random-seed.service systemd-pstore.service systemd-network-generator.service dpkg-db-backup.timer \
+  sys-fs-fuse-connections.mount sys-kernel-config.mount
 in_root apt-get -qq update
 in_root apt-get -qq -y upgrade >/dev/null
 in_root dpkg-query -W -f '${Package} ${Version} ${Installed-Size}\n' > "$OUT/winfer-os-$ARCH.packages"
 in_root apt-get clean
+# A sixth of Node is names for debuggers.
+strip "$root/usr/bin/node"
 umount "$root/boot/efi" && umount -R "$root/dev" && umount -R "$root/sys" && umount "$root/proc"
 # What has to be each machine's own, and what only the build needed.
 rm -rf "$root"/etc/ssh/ssh_host_* "$root"/var/lib/apt/lists/* "$root"/var/cache/apt/*.bin "$root"/var/log/* "$root"/tmp/* "$root"/var/tmp/* \
@@ -91,7 +97,9 @@ rm -rf "$root"/etc/ssh/ssh_host_* "$root"/var/lib/apt/lists/* "$root"/var/cache/
 install -m 0755 os/rootfs/usr/sbin/policy-rc.d "$root/usr/sbin/policy-rc.d"
 ln -sf ../run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
 echo winfer-os > "$root/etc/hostname"
-find "$root/usr" -name __pycache__ -type d -prune -exec rm -rf {} +
+# Tells systemd that the caches made from /usr are up to date, or the first start makes them all again.
+printf 'Up to date with /usr as of the build.\n' | tee "$root/etc/.updated" > "$root/var/.updated"
+touch -r "$root/usr" "$root/etc/.updated" "$root/var/.updated"
 
 step "Disk"
 raw="$work/disk.raw"
@@ -122,7 +130,8 @@ rm -f "$work/boot/loader/random-seed"
 cp -R "$work/boot/." "$work/esp/"
 umount "$work/boot"
 mount "$root_loop" "$work/mnt"
-cp -a "$root/." "$work/mnt/"
+# On arm64 programs are padded with zeros, which take no space this way.
+cp -a --sparse=always "$root/." "$work/mnt/"
 echo "$(du -sm "$work/mnt" | cut -f1) MB used, $(wc -l < "$OUT/winfer-os-$ARCH.packages") packages" >&2
 umount "$work/mnt" "$work/esp"
 losetup -d "$esp_loop" && esp_loop=""

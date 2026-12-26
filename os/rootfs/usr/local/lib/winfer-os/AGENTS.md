@@ -24,3 +24,4 @@ A headless Debian 13 for coding agents only. A project's own instructions and th
 - A new worktree may already have `node_modules` or `target` from a sibling with the same lock file. If
   it's there, don't install again.
 - Nothing asks questions or opens a pager or editor. There is no display and no Docker.
+- Unless asked for more, end with two or three sentences: what changed, and what is open or didn't work.

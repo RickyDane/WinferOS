@@ -1,0 +1,12 @@
+# Written by WinferOS; changes are lost when it's set up again.
+# Looks up what a prompt is about before the model gets it.
+[hooks]
+managed_dir = "/usr/local/bin"
+
+[[hooks.UserPromptSubmit]]
+
+[[hooks.UserPromptSubmit.hooks]]
+type = "command"
+command = "/usr/local/bin/winfer-context --hook"
+timeout = 25
+additionalContextLimit = 0

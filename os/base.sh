@@ -8,7 +8,7 @@
 # Running it again is safe, and is how a server gets a newer WinferOS.
 set -eu
 
-OS_VERSION="2.0"
+OS_VERSION="2.1"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 IMAGE=0
 [ "${1:-}" != --image ] || IMAGE=1
@@ -58,11 +58,29 @@ ln -sf /usr/bin/fdfind /usr/local/bin/fd
 # pnpm and yarn in the version each project asks for.
 corepack enable
 
+# The native type checker: winfer-check asks it first, and the project's own only if it finds errors.
+lib=/usr/local/lib/winfer-os
+TYPESCRIPT=7.1.2
+case "$(dpkg --print-architecture)" in
+  arm64) cpu=arm64 sha512=cead246047890b6dc37e01aa87c9aec4e2440213716d6a6c1e98f3d6249ec7bb0eee65f9b4666c2cf9881903bb22424f41834bc524115f8147a6f1f4f78b93d7 ;;
+  amd64) cpu=x64 sha512=2d2bff26d3793961426e9b51381525aa019a605d5fee817c8c30afad988621440965911f09623a40f5735772ffa3c6add0f6af3d2ceb8d585f50f76926f83472 ;;
+  *) cpu="" ;;
+esac
+if [ -n "$cpu" ] && [ "$(jq -r .version "$lib/typescript/package.json" 2>/dev/null)" != "$TYPESCRIPT" ]; then
+  rm -rf "$lib/typescript" "$lib/typescript.new"
+  mkdir -p "$lib/typescript.new"
+  curl -fsSL --retry 3 "https://registry.npmjs.org/@typescript/typescript-linux-$cpu/-/typescript-linux-$cpu-$TYPESCRIPT.tgz" -o "$lib/typescript.tgz" ||
+    die "couldn't download TypeScript"
+  echo "$sha512  $lib/typescript.tgz" | sha512sum -c --quiet || die "the downloaded TypeScript isn't the expected one"
+  tar -xzf "$lib/typescript.tgz" -C "$lib/typescript.new" --strip-components=1 --no-same-owner
+  rm "$lib/typescript.tgz"
+  mv "$lib/typescript.new" "$lib/typescript"
+fi
+
 # --- Commands that install themselves on first use ---
 
 # /usr/games is the last folder in every PATH of Debian's (login, ssh, sudo's aside), so the real
 # command wins as soon as it's there, and nobody's PATH needs changing.
-lib=/usr/local/lib/winfer-os
 mkdir -p /usr/games "$lib/rust"
 # Rust's go to a folder of their own, from where on-demand runs them: links to the rustup beside them. A
 # server may have them already.
@@ -88,6 +106,18 @@ MARK="Written by WinferOS"
 mkdir -p /etc/claude-code
 if [ ! -e /etc/claude-code/CLAUDE.md ] || grep -qF "$MARK" /etc/claude-code/CLAUDE.md; then
   install -m 0644 "$lib/AGENTS.md" /etc/claude-code/CLAUDE.md
+fi
+# Claude Code and Codex look up what a prompt is about before the model gets it. Beside other rules for
+# Claude Code, ours leave out what could loosen those; Codex takes one file, so another one stays as it is.
+settings=/etc/claude-code/managed-settings.d
+mkdir -p "$settings" /etc/codex
+if [ -n "$(find /etc/claude-code/managed-settings.json "$settings" -name '*.json' ! -name 50-winfer-os.json 2>/dev/null)" ]; then
+  jq 'del(.parentSettingsBehavior)' "$lib/claude-settings.json" > "$settings/50-winfer-os.json"
+else
+  install -m 0644 "$lib/claude-settings.json" "$settings/50-winfer-os.json"
+fi
+if [ ! -e /etc/codex/requirements.toml ] || grep -qF "$MARK" /etc/codex/requirements.toml; then
+  install -m 0644 "$lib/codex-requirements.toml" /etc/codex/requirements.toml
 fi
 
 # The name, where systems show it. ID stays debian, as installers go by it. Debian's own link goes to

@@ -1,47 +1,132 @@
-# WinferOS's image runs in a VM only: no drivers for hardware it can't have. Stays in force for kernel
-# updates.
+# WinferOS's image runs in a VM only, and only agents use it: no drivers for hardware it can't have, nothing for
+# a screen, a keyboard or somebody who logs in. Stays in force for updates.
 path-exclude=/boot/System.map-*
 # Descriptions of ARM boards, and of USB and PCI devices.
 path-exclude=/usr/lib/linux-image-*/*
 path-exclude=/usr/lib/udev/hwdb.d/*
+
+# --- Starting ---
+# systemd pauses for a second once five things were mounted within one, and only then mounts /tmp, which
+# everything waits for. So nothing is mounted that few need; `systemctl start sys-kernel-tracing.mount` still works.
+path-exclude=/usr/lib/systemd/system/sysinit.target.wants/dev-hugepages.mount
+path-exclude=/usr/lib/systemd/system/sysinit.target.wants/dev-mqueue.mount
+path-exclude=/usr/lib/systemd/system/sysinit.target.wants/sys-fs-fuse-connections.mount
+path-exclude=/usr/lib/systemd/system/sysinit.target.wants/sys-kernel-config.mount
+path-exclude=/usr/lib/systemd/system/sysinit.target.wants/sys-kernel-debug.mount
+path-exclude=/usr/lib/systemd/system/sysinit.target.wants/sys-kernel-tracing.mount
+# Running .pyc files as programs.
+path-exclude=/usr/lib/binfmt.d/python*
+# Passwords for disks, hibernation, TPMs, log explanations.
+path-exclude=/usr/lib/systemd/system/*.wants/systemd-ask-password-*
+path-exclude=/usr/lib/systemd/system/*.wants/systemd-hibernate-*
+path-exclude=/usr/lib/systemd/system/*.wants/systemd-pcr*
+path-exclude=/usr/lib/systemd/system/*.wants/systemd-tpm2-*
+path-exclude=/usr/lib/systemd/system/*.wants/systemd-journal-catalog-update.service
+
+# --- Drivers ---
 path-exclude=/usr/lib/modules/*/kernel/sound/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/accel/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/accessibility/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/ata/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/atm/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/block/drbd/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/block/mtip32xx/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/bluetooth/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/char/ipmi/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/clk/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/comedi/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/cpufreq/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/crypto/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/dma/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/firewire/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/gpio/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/gpu/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/hid/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/hwmon/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/hwtracing/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/i2c/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/iio/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/infiniband/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/input/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/leds/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/media/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/memstick/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/message/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/mfd/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/mmc/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/mtd/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/net/can/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/net/dsa/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/net/ethernet/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/net/fddi/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/net/hamradio/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/net/ieee802154/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/net/ipa/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/net/phy/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/net/usb/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/net/wireless/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/net/wwan/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/nfc/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/nvme/target/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/phy/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/pinctrl/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/platform/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/power/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/pwm/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/regulator/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/remoteproc/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/rpmsg/*
+# Of these, only what a virtual disk or CD needs.
+path-exclude=/usr/lib/modules/*/kernel/drivers/scsi/*
+path-include=/usr/lib/modules/*/kernel/drivers/scsi/scsi_common.ko*
+path-include=/usr/lib/modules/*/kernel/drivers/scsi/scsi_mod.ko*
+path-include=/usr/lib/modules/*/kernel/drivers/scsi/scsi_transport_iscsi.ko*
+path-include=/usr/lib/modules/*/kernel/drivers/scsi/sd_mod.ko*
+path-include=/usr/lib/modules/*/kernel/drivers/scsi/sg.ko*
+path-include=/usr/lib/modules/*/kernel/drivers/scsi/sr_mod.ko*
+path-include=/usr/lib/modules/*/kernel/drivers/scsi/virtio_scsi.ko*
 path-exclude=/usr/lib/modules/*/kernel/drivers/soc/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/soundwire/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/spi/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/staging/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/target/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/thermal/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/thunderbolt/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/ufs/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/usb/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/video/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/w1/*
+path-exclude=/usr/lib/modules/*/kernel/drivers/watchdog/*
+
+# --- File systems and networks nobody has in such a VM ---
+path-exclude=/usr/lib/modules/*/kernel/fs/afs/*
+path-exclude=/usr/lib/modules/*/kernel/fs/bcachefs/*
+path-exclude=/usr/lib/modules/*/kernel/fs/ceph/*
+path-exclude=/usr/lib/modules/*/kernel/fs/dlm/*
+path-exclude=/usr/lib/modules/*/kernel/fs/gfs2/*
+path-exclude=/usr/lib/modules/*/kernel/fs/jffs2/*
+path-exclude=/usr/lib/modules/*/kernel/fs/jfs/*
+path-exclude=/usr/lib/modules/*/kernel/fs/nilfs2/*
+path-exclude=/usr/lib/modules/*/kernel/fs/ocfs2/*
+path-exclude=/usr/lib/modules/*/kernel/fs/orangefs/*
+path-exclude=/usr/lib/modules/*/kernel/fs/reiserfs/*
+path-exclude=/usr/lib/modules/*/kernel/fs/ubifs/*
+path-exclude=/usr/lib/modules/*/kernel/net/6lowpan/*
+path-exclude=/usr/lib/modules/*/kernel/net/atm/*
+path-exclude=/usr/lib/modules/*/kernel/net/ax25/*
+path-exclude=/usr/lib/modules/*/kernel/net/batman-adv/*
 path-exclude=/usr/lib/modules/*/kernel/net/bluetooth/*
 path-exclude=/usr/lib/modules/*/kernel/net/can/*
+path-exclude=/usr/lib/modules/*/kernel/net/dccp/*
+path-exclude=/usr/lib/modules/*/kernel/net/dsa/*
+path-exclude=/usr/lib/modules/*/kernel/net/ieee802154/*
 path-exclude=/usr/lib/modules/*/kernel/net/mac80211/*
+path-exclude=/usr/lib/modules/*/kernel/net/mac802154/*
+path-exclude=/usr/lib/modules/*/kernel/net/netrom/*
 path-exclude=/usr/lib/modules/*/kernel/net/nfc/*
+path-exclude=/usr/lib/modules/*/kernel/net/rds/*
+path-exclude=/usr/lib/modules/*/kernel/net/rose/*
+path-exclude=/usr/lib/modules/*/kernel/net/rxrpc/*
+path-exclude=/usr/lib/modules/*/kernel/net/smc/*
+path-exclude=/usr/lib/modules/*/kernel/net/tipc/*
 path-exclude=/usr/lib/modules/*/kernel/net/wireless/*

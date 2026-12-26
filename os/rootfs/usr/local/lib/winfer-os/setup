@@ -74,7 +74,8 @@ fi
 # --- The user ---
 
 step "User $USER_NAME"
-getent passwd "$USER_NAME" >/dev/null || useradd --create-home --shell /bin/bash "$USER_NAME"
+# Without Debian's prompts, colours and aliases, which every new shell would read.
+getent passwd "$USER_NAME" >/dev/null || useradd --create-home --skel "$LIB/skel" --shell /bin/bash "$USER_NAME"
 HOME_DIR="$(home_of "$USER_NAME")"
 USER_ID="$(id -u "$USER_NAME")"
 printf '%s\n' "USER_NAME=$USER_NAME" "AGENTS=$(printf '%s' "${AGENTS:-none}" | tr ' ' ',')" "BROWSER=$BROWSER" "LAN=$LAN" "SUDO=$SUDO" > "$CONF"

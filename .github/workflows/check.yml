@@ -37,7 +37,7 @@ jobs:
           docker run --rm --privileged -v "$PWD:/src:ro" -v "$PWD/out:/out" debian:13 sh -c '
             set -e
             apt-get -qq update
-            apt-get -qq install -y --no-install-recommends mmdebstrap dosfstools xfsprogs fdisk qemu-utils ca-certificates python3 udev >/dev/null
+            apt-get -qq install -y --no-install-recommends mmdebstrap dosfstools xfsprogs fdisk qemu-utils binutils ca-certificates python3 udev >/dev/null
             sh /src/image/build.sh /out'
       - name: Start it and check
         run: |
