@@ -90,6 +90,12 @@ disk space (XFS reflinks), so 13,000 files take a quarter of a second and no roo
 **Nothing asks.** No pager, no editor, no prompts from git, npm, pip, corepack or apt, no
 notices about funding and updates.
 
+**The agents' shell is bash.** Not for speed, a command takes 1.2 to 1.6 ms in any shell, but because it does
+what agents mean. Of 25,700 commands from real sessions, played again with stand-ins for the programs, bash got
+0.1% wrong and dash 1.9%, most of them without a word (`{a,b}`). With zsh, the shell of macOS, 3.8% of
+Claude Code's calls in those sessions had a part that didn't run, nearly always for a pattern like
+`--include=*.ts`.
+
 **One agent can't take the others down.** When memory runs out, the kernel ends the command that used it
 up; winferd and the other agents go on. Memory is compressed before that, so a type check of a middle-sized
 project gets through on 1 GB.
