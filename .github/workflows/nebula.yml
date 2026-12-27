@@ -62,7 +62,7 @@ jobs:
               --notes "The installer of the newest Nebula build: \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/nebula/install.sh | sh\`"
           gh release upload nebula assets/install.sh --clobber
       - name: Remove old ones
-        # Each is about a gigabyte. The last three stay, for whoever is installing right now.
+        # Each is about two and a half gigabytes. The last three stay, for whoever is installing right now.
         run: |
           gh release list --limit 200 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease) | .tagName' |
             grep -E '^v[0-9.]+-[0-9]+$' | sort -t- -k2,2nr | tail -n +4 |

@@ -92,6 +92,8 @@ jobs:
         if: matrix.arch == 'amd64'
         run: |
           sudo test/vultr.sh out/raw/winfer-os-amd64.raw
+          # It goes along with the release: winfer has Vultr make a snapshot of it, and servers from that.
+          sudo mv out/raw/winfer-os-amd64.raw out/
           sudo rm -r out/raw
       - uses: actions/upload-artifact@v7
         with:
