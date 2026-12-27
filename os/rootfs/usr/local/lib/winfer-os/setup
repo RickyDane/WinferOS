@@ -196,12 +196,15 @@ was_running=0
 as_user systemctl --user -q is-active winferd && was_running=1
 as_user "$WINFERD" service install >/dev/null
 if [ "$was_running" = 1 ] && [ "$before" != "$(settings)" ]; then as_user systemctl --user restart winferd; fi
-tries=0
-until as_user "$WINFERD" status 2>/dev/null | grep -q '· running'; do
-  tries=$((tries + 1))
-  [ "$tries" -lt 50 ] || die "winferd isn't running: journalctl _UID=$USER_ID"
-  sleep 0.2
-done
+winferd_up() { # or stop: it needs a moment after each start
+  tries=0
+  until as_user "$WINFERD" status 2>/dev/null | grep -q '· running'; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 50 ] || die "winferd isn't running: journalctl _UID=$USER_ID"
+    sleep 0.2
+  done
+}
+winferd_up
 
 # A winferd from the other channel. Back on stable, a Nebula build stays until a release is newer.
 other_winferd() {
@@ -214,6 +217,8 @@ other_winferd() {
   esac
 }
 [ -n "$VERSION" ] || other_winferd || say "Warning: winferd stays as it is for now. Running this again tries again."
+# An update restarts it.
+winferd_up
 
 admin="${SUDO_USER:-root}"
 if [ "$SUDO" = 0 ] && ! has_key /root && ! has_key "$(home_of "$admin")"; then

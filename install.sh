@@ -450,7 +450,13 @@ fi
 
 # --- Result ---
 
-result="$(status)" || die "winferd isn't running"
+# More than once: a server may drop a connection, too.
+tries=1
+until result="$(status)"; do
+  [ "$tries" -lt 4 ] || die "winferd isn't running"
+  tries=$((tries + 1))
+  sleep 2
+done
 case "$MODE" in
   vm) address="$(in_vm ip -4 route get 1.1.1.1 < /dev/null | sed -n 's/.* src \([^ ]*\).*/\1/p')"; key="-i ~/.lima/_config/user " ;;
   host) address="${HOST#*@}" key="" ;;
