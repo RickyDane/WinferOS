@@ -23,6 +23,14 @@ pub fn join(dir: &[u8], name: &[u8]) -> Vec<u8> {
 
 /// A folder's entries without `.` and `..`, in the folder's own order.
 pub fn entries(path: &[u8], space: &mut Vec<u8>) -> Result<Vec<Entry>, i32> {
+    read(path, space, false)
+}
+
+pub fn entries_all(path: &[u8], space: &mut Vec<u8>) -> Result<Vec<Entry>, i32> {
+    read(path, space, true)
+}
+
+fn read(path: &[u8], space: &mut Vec<u8>, all: bool) -> Result<Vec<Entry>, i32> {
     let c = CString::new(if path.is_empty() { b"." } else { path }).unwrap();
     let fd = unsafe { libc::open(c.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
     if fd < 0 { return Err(errno()) }
@@ -38,14 +46,14 @@ pub fn entries(path: &[u8], space: &mut Vec<u8>) -> Result<Vec<Entry>, i32> {
             let len = u16::from_ne_bytes([e[16], e[17]]) as usize;
             let name = &e[19..len];
             let name = &name[..memchr::memchr(0, name).unwrap_or(name.len())];
-            if name != b"." && name != b".." {
+            if all || (name != b"." && name != b"..") {
                 found.push(Entry { name: name.to_vec(), kind: e[18], ino: u64::from_ne_bytes(e[..8].try_into().unwrap()) });
             }
             at += len;
         }
     };
     // Very large folders are read in the order of the inodes, as GNU does, except where that is of no use.
-    if found.len() > 10000 {
+    if found.len() > 10000 && !all {
         let mut fs = unsafe { std::mem::zeroed::<libc::statfs>() };
         if unsafe { libc::fstatfs(fd, &mut fs) } == 0 && !matches!(fs.f_type as i64, 0x01021994 | 0x6969) { found.sort_by_key(|e| e.ino) }
     }
@@ -61,9 +69,23 @@ pub fn lstat(path: &[u8]) -> Result<libc::stat, i32> {
     if unsafe { libc::lstat(c.as_ptr(), &mut st) } < 0 { Err(errno()) } else { Ok(st) }
 }
 
+pub fn stat(path: &[u8]) -> Result<libc::stat, i32> {
+    let c = CString::new(path).map_err(|_| libc::EINVAL)?;
+    let mut st = unsafe { std::mem::zeroed::<libc::stat>() };
+    if unsafe { libc::stat(c.as_ptr(), &mut st) } < 0 { Err(errno()) } else { Ok(st) }
+}
+
+/// The kinds in a folder are the ones of the mode, shifted.
+pub fn kind(st: &libc::stat) -> u8 {
+    ((st.st_mode & libc::S_IFMT) >> 12) as u8
+}
+
+pub fn id(st: &libc::stat) -> (u64, u64) {
+    (st.st_dev as u64, st.st_ino as u64)
+}
+
 pub fn kind_of(path: &[u8]) -> Result<u8, i32> {
-    // The kinds in a folder are the ones of the mode, shifted.
-    lstat(path).map(|st| ((st.st_mode & libc::S_IFMT) >> 12) as u8)
+    lstat(path).map(|st| kind(&st))
 }
 
 /// What a piece of work gives: text, and in between what has to come at that place.
@@ -94,6 +116,8 @@ pub struct Node {
     pub depth: usize,
     /// Files in the folder `path`, or none: then it is about the folder itself.
     pub files: Vec<Vec<u8>>,
+    /// The folders above, where links are followed: to notice when one leads back up.
+    pub above: Vec<(u64, u64)>,
     state: AtomicU32,
     piece: UnsafeCell<Piece>,
 }
@@ -106,7 +130,10 @@ const DONE: u32 = 2;
 
 impl Node {
     pub fn new(path: Vec<u8>, depth: usize, files: Vec<Vec<u8>>) -> Arc<Node> {
-        Arc::new(Node { path, depth, files, state: AtomicU32::new(NEW), piece: UnsafeCell::default() })
+        Node::below(path, depth, files, Vec::new())
+    }
+    pub fn below(path: Vec<u8>, depth: usize, files: Vec<Vec<u8>>, above: Vec<(u64, u64)>) -> Arc<Node> {
+        Arc::new(Node { path, depth, files, above, state: AtomicU32::new(NEW), piece: UnsafeCell::default() })
     }
 }
 
@@ -114,6 +141,8 @@ pub trait Work: Sync {
     type Local;
     fn local(&self) -> Self::Local;
     fn run(&self, local: &mut Self::Local, node: &Node, piece: &mut Piece);
+    /// What stands between groups of lines.
+    fn separator(&self) -> &[u8] { b"" }
 }
 
 #[derive(Default)]
@@ -208,7 +237,7 @@ pub fn run<W: Work>(w: &W, start: Vec<Arc<Node>>, out: &mut Out) {
                 stack.push((n, mark + 1, to));
                 match m {
                     Mark::Error(e) => { out.flush(); let _ = write_all(2, &e); }
-                    Mark::Separator => if printed { out.put(b"--\n") },
+                    Mark::Separator => if printed { out.put(w.separator()) },
                     Mark::Used => printed = true,
                     Mark::Node(c) => stack.push((c, 0, 0)),
                 }
@@ -228,7 +257,7 @@ pub enum Glob {
     Starts(Vec<u8>),
     Ends(Vec<u8>),
     Has(memchr::memmem::Finder<'static>),
-    Any(CString),
+    Any(CString, i32),
 }
 
 impl Glob {
@@ -239,7 +268,11 @@ impl Glob {
         if let Some(m) = a.and_then(|a| a.strip_suffix(b"*")) { if !special(m) { return Glob::Has(memchr::memmem::Finder::new(m).into_owned()) } }
         if let Some(a) = a { if !special(a) { return Glob::Ends(a.to_vec()) } }
         if let Some(b) = b { if !special(b) { return Glob::Starts(b.to_vec()) } }
-        Glob::Any(CString::new(p).unwrap())
+        Glob::Any(cstr(p), 0)
+    }
+    /// Without regard to case.
+    pub fn any_case(p: &[u8]) -> Glob {
+        Glob::Any(cstr(p), libc::FNM_CASEFOLD)
     }
     pub fn fits(&self, name: &[u8]) -> bool {
         match self {
@@ -247,7 +280,7 @@ impl Glob {
             Glob::Starts(p) => name.starts_with(p),
             Glob::Ends(p) => name.ends_with(p),
             Glob::Has(p) => p.find(name).is_some(),
-            Glob::Any(p) => { let n = CString::new(name).unwrap(); unsafe { libc::fnmatch(p.as_ptr(), n.as_ptr(), 0) == 0 } }
+            Glob::Any(p, flags) => unsafe { libc::fnmatch(p.as_ptr(), cstr(name).as_ptr(), *flags) == 0 },
         }
     }
 }

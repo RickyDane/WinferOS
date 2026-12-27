@@ -1,61 +1,55 @@
-//! The text tools agents call most, as one small static program. What a tool here doesn't know, it leaves to the
-//! GNU original in /usr/bin: options, odd patterns, other locales and every error message. That is decided before the
-//! first byte is written, so the output is always GNU's.
+//! The text tools agents and Debian's own scripts call most, as one small static program that does what GNU's do.
+//! The name it is called by says which tool it is.
 #![no_main]
 
 mod alloc;
 mod find;
 mod grep;
+mod help;
 mod ls;
+mod opts;
 mod re;
 mod sed;
 mod small;
 mod sort;
 mod tables;
+mod tail;
 mod util;
 mod walk;
+
+use std::ffi::CStr;
+use util::Args;
 
 #[global_allocator]
 static MEMORY: alloc::Fast = alloc::Fast;
 
-use std::ffi::{CStr, CString};
-use util::{Args, Gnu};
-
 /// Without Rust's own start-up: it costs system calls and would ignore SIGPIPE, which these tools have to die of.
 #[unsafe(no_mangle)]
 pub extern "C" fn main(argc: i32, argv: *const *const libc::c_char) -> i32 {
-    let args: Args = (0..argc as usize).map(|i| unsafe { CStr::from_ptr::<'static>(*argv.add(i)) }.to_bytes()).collect();
-    let Some(first) = args.first() else { return 127 };
-    let name = &first[first.iter().rposition(|&b| b == b'/').map_or(0, |i| i + 1)..];
+    let mut args: Args = (0..argc as usize).map(|i| unsafe { CStr::from_ptr::<'static>(*argv.add(i)) }.to_bytes()).collect();
+    if args.is_empty() { return 127 }
+    // Also as `agent-tools grep ...`.
+    if util::base(args[0]) == b"agent-tools" && args.len() > 1 { args.remove(0); }
+    util::set_prog(args[0]);
     let rest = &args[1..];
-    let done = if util::foreign_settings() {
-        Err(Gnu)
-    } else {
-        match name {
-            b"cat" => small::cat(rest),
-            b"head" => small::head(rest),
-            b"tail" => small::tail(rest),
-            b"wc" => small::wc(rest),
-            b"cut" => small::cut(rest),
-            b"nl" => small::nl(rest),
-            b"uniq" => small::uniq(rest),
-            b"sort" => sort::sort(rest),
-            b"grep" => grep::grep(rest),
-            b"sed" => sed::sed(rest),
-            b"ls" => ls::ls(rest),
-            b"find" => find::find(rest),
-            _ => return 127,
-        }
+    let code = match util::base(args[0]) {
+        b"cat" => small::cat(rest),
+        b"cut" => small::cut(rest),
+        b"find" => find::find(rest),
+        b"grep" => grep::grep(rest, None),
+        b"egrep" => grep::grep(rest, Some(b'E')),
+        b"fgrep" => grep::grep(rest, Some(b'F')),
+        b"head" => small::head(rest),
+        b"ls" => ls::ls(rest, 0),
+        b"dir" => ls::ls(rest, 1),
+        b"vdir" => ls::ls(rest, 2),
+        b"nl" => small::nl(rest),
+        b"sed" => sed::sed(rest),
+        b"sort" => sort::sort(rest),
+        b"tail" => tail::tail(rest),
+        b"uniq" => small::uniq(rest),
+        b"wc" => small::wc(rest),
+        _ => { util::say(b"agent-tools: cat cut find grep head ls nl sed sort tail uniq wc\n"); 127 }
     };
-    let code = match done {
-        Ok(code) => code,
-        // For tests: shows what is left to GNU.
-        Err(Gnu) if cfg!(feature = "strict") => 99,
-        Err(Gnu) => {
-            let path = CString::new([b"/usr/bin/", name].concat()).unwrap();
-            unsafe { libc::execv(path.as_ptr(), argv) };
-            127
-        }
-    };
-    unsafe { libc::_exit(code) }
+    util::exit(code)
 }

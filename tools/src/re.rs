@@ -1,16 +1,27 @@
-//! POSIX patterns as GNU grep and sed read them, for Rust's regex engine. Everything doubtful is `Gnu`.
+//! POSIX patterns as GNU grep and sed read them, for Rust's regex engine; those with back references and Perl's for one
+//! that tries every way.
 use crate::tables::{self, T};
-use crate::util::Gnu;
+use crate::util::*;
+use memchr::{memchr, memrchr};
 use regex_automata::{Anchored, Input, MatchKind, hybrid, meta, util::captures::Captures, util::syntax};
 use std::fmt::Write;
+
+#[path = "perl.rs"]
+mod perl;
 
 #[derive(Clone, Copy, Default)]
 pub struct Opts {
     pub extended: bool,
     pub icase: bool,
     pub utf8: bool,
-    /// sed: groups are kept, `\n` and the like mean the control characters.
+    /// sed's rules: `\n` and the like mean the characters, and what grep only warns of is an error.
     pub sed: bool,
+    /// `sed --posix`: without GNU's own operators.
+    pub posix: bool,
+    /// The text is many lines, and a match lies in one of them (grep).
+    pub lines: bool,
+    /// `^` and `$` are the ends of every line in the text, not just of all of it.
+    pub multi: bool,
 }
 
 /// One pattern in the form for plain ASCII text (`ascii`) and in the one for any text (`wide`).
@@ -24,38 +35,64 @@ impl Both {
         self.ascii.push_str(s);
         self.wide.push_str(s);
     }
+    fn len(&self) -> (usize, usize) {
+        (self.ascii.len(), self.wide.len())
+    }
+    fn wrap(&mut self, at: (usize, usize)) {
+        self.ascii.insert_str(at.0, "(?:");
+        self.wide.insert_str(at.1, "(?:");
+        self.add(")");
+    }
 }
 
 #[derive(Default)]
 struct Seen {
-    /// The ASCII form is right for any text.
+    /// The ASCII form isn't right for any text.
     differs: bool,
     /// The first match found may be shorter than the longest one, which POSIX wants.
     order: bool,
-    /// A word boundary.
-    word: bool,
     /// More than plain characters.
     special: bool,
+    /// Back references.
+    back: bool,
     groups: usize,
-    /// A group that is repeated or lies in an alternative: what it holds afterwards isn't the same everywhere.
-    vague_groups: bool,
+    /// Groups that are closed already.
+    closed: Vec<usize>,
+    warnings: Vec<String>,
 }
 
-fn class(name: &[u8]) -> Result<(T, &'static str), Gnu> {
-    Ok(match name {
-        b"alpha" => (tables::ALPHA, "a-zA-Z"),
-        b"digit" => (&[(48, 57)], "0-9"),
-        b"alnum" => (tables::ALNUM, "a-zA-Z0-9"),
-        b"upper" => (tables::UPPER, "A-Z"),
-        b"lower" => (tables::LOWER, "a-z"),
-        b"punct" => (tables::PUNCT, "!-/:-@\\[-`{-~"),
-        b"space" => (tables::SPACE, r"\t\x0b\x0c\r "),
-        b"blank" => (tables::BLANK, r"\t "),
-        b"graph" => (tables::GRAPH, "!-~"),
-        b"print" => (tables::PRINT, " -~"),
-        b"cntrl" => (tables::CNTRL, r"\x00-\x09\x0b-\x1f\x7f"),
-        b"xdigit" => (&[(48, 57), (65, 70), (97, 102)], "0-9a-fA-F"),
-        _ => return Err(Gnu),
+/// A byte that isn't part of a character stands for itself.
+const RAW: u32 = 0x10ff00;
+
+fn raw(c: char) -> Option<u8> {
+    (c as u32 >= RAW).then(|| (c as u32 - RAW) as u8)
+}
+
+fn chars(b: &[u8], utf8: bool) -> Vec<char> {
+    let (mut v, mut i) = (Vec::with_capacity(b.len()), 0);
+    while i < b.len() {
+        let n = if b[i] < 0x80 || !utf8 { 1 } else { char_len(b, i) };
+        if b[i] < 0x80 { v.push(b[i] as char) } else if n == 1 { v.push(char::from_u32(RAW + b[i] as u32).unwrap()) } else { v.extend(std::str::from_utf8(&b[i..i + n]).unwrap().chars()) }
+        i += n;
+    }
+    v
+}
+
+fn class(name: &str) -> Option<(T, &'static str)> {
+    Some(match name {
+        "alpha" => (tables::ALPHA, "a-zA-Z"),
+        "digit" => (&[(48, 57)], "0-9"),
+        "alnum" => (tables::ALNUM, "a-zA-Z0-9"),
+        "upper" => (tables::UPPER, "A-Z"),
+        "lower" => (tables::LOWER, "a-z"),
+        "punct" => (tables::PUNCT, "!-/:-@\\[-`{-~"),
+        "space" => (tables::SPACE, r"\t\x0b\x0c\r "),
+        "blank" => (tables::BLANK, r"\t "),
+        "graph" => (tables::GRAPH, "!-~"),
+        "print" => (tables::PRINT, " -~"),
+        "cntrl" => (tables::CNTRL, r"\x00-\x09\x0b-\x1f\x7f"),
+        "xdigit" => (&[(48, 57), (65, 70), (97, 102)], "0-9a-fA-F"),
+        _ => return None,
     })
 }
 
@@ -66,10 +103,13 @@ fn ranges(s: &mut String, t: T) {
 }
 
 fn literal(p: &mut Both, c: char, o: &Opts, seen: &mut Seen) {
-    if c.is_ascii() {
+    if let Some(b) = raw(c) {
+        let _ = write!(p.ascii, r"\x{b:02x}");
+        let _ = write!(p.wide, r"(?-u:\x{b:02x})");
+    } else if c.is_ascii() {
         if c.is_ascii_alphanumeric() || c == '_' || c == ' ' { p.ascii.push(c); p.wide.push(c) } else { p.add(&format!(r"\x{:02x}", c as u32)) }
         // K and s have relatives outside ASCII.
-        if o.icase && o.utf8 && matches!(c, 'k' | 'K' | 's' | 'S') { seen.differs = true }
+        if o.icase && matches!(c, 'k' | 'K' | 's' | 'S') { seen.differs = true }
     } else {
         p.ascii.push_str("(?:");
         for b in c.encode_utf8(&mut [0; 4]).bytes() { let _ = write!(p.ascii, r"\x{b:02x}"); }
@@ -79,42 +119,101 @@ fn literal(p: &mut Both, c: char, o: &Opts, seen: &mut Seen) {
     }
 }
 
+const BRACKET: &str = "Unmatched [, [^, [:, [., or [=";
+
+/// `\t`, `\x41` and so on in sed: the character and how many were read behind the backslash.
+fn sed_escape(s: &[char]) -> Option<(char, usize)> {
+    let code = |from: usize, most: usize, radix: u32| {
+        let n = s[from.min(s.len())..].iter().take(most).take_while(|c| c.is_digit(radix)).count();
+        if n == 0 { return None }
+        let v = s[from..from + n].iter().fold(0, |v, c| v * radix + c.to_digit(radix).unwrap()) as u8;
+        Some((if v < 0x80 { v as char } else { char::from_u32(RAW + v as u32).unwrap() }, from + n))
+    };
+    match s.first()? {
+        'a' => Some(('\x07', 1)), 'f' => Some(('\x0c', 1)), 'n' => Some(('\n', 1)), 'r' => Some(('\r', 1)), 't' => Some(('\t', 1)), 'v' => Some(('\x0b', 1)),
+        'c' => s.get(1).filter(|c| c.is_ascii()).map(|c| (((c.to_ascii_uppercase() as u8) ^ 0x40) as char, 2)),
+        'd' => code(1, 3, 10), 'o' => code(1, 3, 8), 'x' => code(1, 2, 16),
+        _ => None,
+    }
+}
+
 /// `[...]` from just behind the opening bracket.
-fn bracket(s: &[char], i: &mut usize, p: &mut Both, o: &Opts, seen: &mut Seen) -> Result<(), Gnu> {
+fn bracket(s: &[char], i: &mut usize, p: &mut Both, o: &Opts, seen: &mut Seen) -> Result<(), String> {
+    let begin = *i;
+    // For sed a missing end comes before everything else that may be wrong.
+    bracket_at(s, i, p, o, seen).map_err(|e| if o.sed && !closes(s, begin) { BRACKET.into() } else { e })
+}
+
+/// Whether what starts behind a `[` has its `]`.
+fn closes(s: &[char], begin: usize) -> bool {
+    let mut i = begin + (s.get(begin) == Some(&'^')) as usize;
+    let first = i;
+    while let Some(c) = s.get(i) {
+        if *c == ']' && i > first { return true }
+        i += 1;
+        if *c == '[' && let Some(k @ ('.' | '=' | ':')) = s.get(i) {
+            match (i + 1..s.len()).find(|&e| s[e] == *k && s.get(e + 1) == Some(&']')) { Some(e) => i = e + 2, None => return false }
+        }
+    }
+    false
+}
+
+fn bracket_at(s: &[char], i: &mut usize, p: &mut Both, o: &Opts, seen: &mut Seen) -> Result<(), String> {
     let not = s.get(*i) == Some(&'^');
     if not { *i += 1 }
     let (mut a, mut w, mut first) = (String::new(), String::new(), true);
-    if s.get(*i) == Some(&':') { return Err(Gnu) }
-    loop {
-        let c = *s.get(*i).ok_or(Gnu)?;
+    let begin = *i;
+    let mut classes = 0;
+    // One end of a range: a character, `[.x.]` or `[=x=]`.
+    let one = |i: &mut usize| -> Result<char, String> {
+        let c = *s.get(*i).ok_or(BRACKET)?;
         *i += 1;
-        if c == ']' && !first { break }
+        if c == '[' && let Some(k @ ('.' | '=')) = s.get(*i) {
+            let end = (*i + 1..s.len()).find(|&e| s[e] == *k && s.get(e + 1) == Some(&']')).ok_or(BRACKET)?;
+            let inner = &s[*i + 1..end];
+            *i = end + 2;
+            return if inner.len() == 1 { Ok(inner[0]) } else { Err("Invalid collation character".into()) };
+        }
+        if c == '\\' && o.sed && let Some((c, n)) = sed_escape(&s[*i..]) { *i += n; return Ok(c) }
+        Ok(c)
+    };
+    loop {
+        if *s.get(*i).ok_or(BRACKET)? == ']' && !first { *i += 1; break }
         first = false;
-        if c == '[' && matches!(s.get(*i), Some('.' | '=')) { return Err(Gnu) }
-        if c == '[' && s.get(*i) == Some(&':') {
-            let end = (*i + 1..s.len()).find(|&k| s[k] == ':' && s.get(k + 1) == Some(&']')).ok_or(Gnu)?;
-            let name: String = s[*i + 1..end].iter().collect();
+        if s[*i] == '[' && s.get(*i + 1) == Some(&':') {
+            let end = (*i + 2..s.len()).find(|&k| s[k] == ':' && s.get(k + 1) == Some(&']')).ok_or(BRACKET)?;
+            let name: String = s[*i + 2..end].iter().collect();
             // Without regard to case, GNU takes these two for any letter.
-            let (t, ascii) = class(if o.icase && matches!(name.as_str(), "upper" | "lower") { b"alpha" } else { name.as_bytes() })?;
+            let (t, ascii) = class(if o.icase && matches!(name.as_str(), "upper" | "lower") { "alpha" } else { &name }).ok_or("Invalid character class name")?;
             a.push_str(ascii);
-            if o.utf8 { ranges(&mut w, t) } else { w.push_str(ascii) }
+            if o.utf8 { ranges(&mut w, t) }
+            if !o.lines && matches!(name.as_str(), "space" | "cntrl") { a.push_str(r"\n"); w.push_str(r"\n") }
             if !matches!(name.as_str(), "digit" | "xdigit") { seen.differs = true }
             *i = end + 2;
+            classes += 1;
             continue;
         }
-        if c == '\\' && o.sed && s.get(*i).is_some_and(|n| n.is_ascii_alphanumeric()) { return Err(Gnu) }
+        let c = one(i)?;
         if s.get(*i) == Some(&'-') && s.get(*i + 1).is_some_and(|n| *n != ']') {
-            let to = s[*i + 1];
-            if to == '[' && matches!(s.get(*i + 2), Some('.' | '=' | ':')) { return Err(Gnu) }
-            if !c.is_ascii() || !to.is_ascii() || c > to || (c <= '\n' && to >= '\n') { return Err(Gnu) }
-            *i += 2;
-            let r = format!(r"\x{:02x}-\x{:02x}", c as u32, to as u32);
-            a.push_str(&r);
-            w.push_str(&r);
-            if o.icase { seen.differs = true }
+            *i += 1;
+            if s[*i] == '[' && s.get(*i + 1) == Some(&':') { return Err("Invalid range end".into()) }
+            let to = one(i)?;
+            let value = |c: char| raw(c).map_or(c as u32, |b| b as u32);
+            let (from, to) = (value(c), value(to));
+            if from > to { return Err("Invalid range end".into()) }
+            // A newline in between never counts where the text is lines.
+            for (x, y) in if o.lines && from <= 10 && to >= 10 { vec![(from, 9), (11, to)] } else { vec![(from, to)] } {
+                if x > y { continue }
+                let most = if o.utf8 { 0x7f } else { 0xff };
+                if x <= most { let _ = write!(a, r"\x{:02x}-\x{:02x}", x, y.min(most)); }
+                let _ = write!(w, r"\x{{{x:x}}}-\x{{{y:x}}}");
+            }
+            if o.icase || to > 0x7f { seen.differs = true }
             continue;
         }
-        if c.is_ascii() {
+        if let Some(b) = raw(c) {
+            let _ = write!(a, r"\x{b:02x}");
+        } else if c.is_ascii() {
             let r = format!(r"\x{:02x}", c as u32);
             a.push_str(&r);
             w.push_str(&r);
@@ -125,276 +224,468 @@ fn bracket(s: &[char], i: &mut usize, p: &mut Both, o: &Opts, seen: &mut Seen) -
             seen.differs = true;
         }
     }
+    let inner = &s[begin..*i - 1];
+    if classes == 0 && inner.len() > 2 && inner[0] == ':' && inner[inner.len() - 1] == ':' {
+        return Err(CLASS.into());
+    }
     if not {
         seen.differs = true;
-        p.ascii.push_str(&format!(r"[^\n{a}]"));
-        p.wide.push_str(&format!(r"[^\n{w}]"));
+        let nl = if o.lines || o.multi { r"\n" } else { "" };
+        if a.is_empty() && nl.is_empty() { p.ascii.push_str(r"[\x00-\xff]") } else { p.ascii.push_str(&format!("[^{nl}{a}]")) }
+        if w.is_empty() && nl.is_empty() { p.wide.push_str(r"[\x{0}-\x{10ffff}]") } else { p.wide.push_str(&format!("[^{nl}{w}]")) }
     } else {
         if a.is_empty() { p.ascii.push_str(r"[^\x00-\xff]") } else { p.ascii.push_str(&format!("[{a}]")) }
-        p.wide.push_str(&format!("[{w}]"));
+        if w.is_empty() { p.wide.push_str(r"[^\x{0}-\x{10ffff}]") } else { p.wide.push_str(&format!("[{w}]")) }
     }
     Ok(())
 }
 
-/// `{n,m}` from just behind the brace: the text for Rust, or `Gnu` if it isn't one.
-fn interval(s: &[char], i: &mut usize, extended: bool) -> Result<String, Gnu> {
-    let end = (*i..s.len()).find(|&k| s[k] == '}').ok_or(Gnu)?;
-    let inner = &s[*i..if extended { end } else { end.checked_sub(1).filter(|k| *k >= *i && s[*k] == '\\').ok_or(Gnu)? }];
-    let text: String = inner.iter().collect();
-    let num = |t: &str| if t.is_empty() || t.len() > 3 || !t.bytes().all(|b| b.is_ascii_digit()) { Err(Gnu) } else { t.parse::<u32>().map_err(|_| Gnu) };
-    *i = end + 1;
-    Ok(match text.split_once(',') {
-        None => format!("{{{}}}", num(&text)?),
-        Some(("", "")) => return Err(Gnu),
-        Some((a, "")) => format!("{{{},}}", num(a)?),
-        Some((a, b)) => {
-            let (a, b) = (if a.is_empty() { 0 } else { num(a)? }, num(b)?);
-            if a > b { return Err(Gnu) }
-            format!("{{{a},{b}}}")
+/// `{n,m}` from just behind the brace: the text for Rust. None if it isn't one and `lenient`, else that is an error.
+fn interval(s: &[char], i: &mut usize, extended: bool, lenient: bool) -> Result<Option<String>, String> {
+    let mut k = *i;
+    // Goes up to the next comma or the end: the number, whether it is one, and what is there.
+    let mut num = || {
+        let (mut n, mut good) = (None, true);
+        loop {
+            let pair = s.get(k) == Some(&'\\') && k + 1 < s.len();
+            k += pair as usize;
+            let Some(c) = s.get(k).copied() else { return (n, false, None) };
+            k += 1;
+            if c == '}' && pair != extended { return (n, good, Some('}')) }
+            if c == ',' { return (n, good, Some(',')) }
+            match c.to_digit(10) { Some(d) if !pair => n = Some((n.unwrap_or(0) * 10 + d).min(100_000)), _ => good = false }
         }
-    })
+    };
+    let wrong = |at: Option<char>| if lenient { Ok(None) } else { Err(if at.is_none() { "Unmatched \\{" } else { "Invalid content of \\{\\}" }.to_string()) };
+    let (a, mut good, mut at) = num();
+    let comma = at == Some(',');
+    if good && a.is_none() && !comma { return wrong(at) }
+    let mut b = a;
+    if good && comma { (b, good, at) = num() }
+    if !good || at != Some('}') { return wrong(at) }
+    if a.is_none() && b.is_none() { *i = k; return Ok(Some("*".into())) }
+    let low = a.unwrap_or(0);
+    if b.is_some_and(|b| low > b) { return Err("Invalid content of \\{\\}".into()) }
+    if low.max(b.unwrap_or(0)) > 32767 { return Err("Regular expression too big".into()) }
+    *i = k;
+    Ok(Some(if !comma { format!("{{{low}}}") } else { b.map_or(format!("{{{low},}}"), |b| format!("{{{low},{b}}}")) }))
 }
 
-fn translate(src: &str, o: &Opts, p: &mut Both, seen: &mut Seen) -> Result<(), Gnu> {
-    let s: Vec<char> = src.chars().collect();
+fn translate(s: &[char], o: &Opts, p: &mut Both, seen: &mut Seen) -> Result<(), String> {
     let mut i = 0;
-    // Where the last atom starts in both forms and whether it has a quantifier; none after an anchor or at a start.
-    let mut atom: Option<(usize, usize, bool, bool)> = None;
-    let mut open: Vec<(usize, usize, bool)> = Vec::new();
+    /// The last thing that can be repeated: where it starts, and whether it is repeated already or a group.
+    struct Atom { at: (usize, usize), repeated: bool, group: bool }
+    let mut atom: Option<Atom> = None;
+    let mut open: Vec<((usize, usize), usize)> = Vec::new();
+    // At the start of the pattern, a group or an alternative.
     let mut fresh = true;
+    // The same, also behind `^` and the like; and whether an operator without anything to repeat came right before.
+    let (mut start_of, mut skipped) = (true, false);
+    // A back reference can't mean a group of another alternative: the groups closed before this one, and in the others.
+    let mut frames: Vec<(Vec<usize>, Vec<usize>)> = vec![(seen.closed.clone(), Vec::new())];
+    // Where the anchor right before is.
+    let mut anchor: Option<(usize, usize)> = None;
+    let base = seen.groups;
+    let boundary = |c| if matches!(c, 'w' | 'W') { ("alnum", "_") } else { ("space", if o.lines { "" } else { r"\n" }) };
     while i < s.len() {
         let c = s[i];
         i += 1;
         let escaped = c == '\\';
-        let c = if escaped { let c = *s.get(i).ok_or(Gnu)?; i += 1; c } else { c };
+        let c = if escaped { let c = *s.get(i).ok_or("Trailing backslash")?; i += 1; c } else { c };
         // Both kinds write the same operators, with the backslash the other way round.
-        let op = matches!(c, '(' | ')' | '{' | '|' | '+' | '?') && escaped != o.extended;
-        let here = (p.ascii.len(), p.wide.len());
+        let op = matches!(c, '(' | ')' | '{' | '|' | '+' | '?') && escaped != o.extended && !(o.posix && escaped && matches!(c, '|' | '+' | '?'));
+        let here = p.len();
         let was_fresh = std::mem::replace(&mut fresh, false);
+        let was_skipped = std::mem::replace(&mut skipped, false);
+        let was_anchor = anchor.take();
+        let new = Some(Atom { at: here, repeated: false, group: false });
         if op && c == '(' {
-            open.push((here.0, here.1, false));
             seen.groups += 1;
-            p.add(if o.sed { "(" } else { "(?:" });
+            open.push((here, seen.groups));
+            frames.push((seen.closed.clone(), Vec::new()));
+            p.add("(");
             atom = None;
             fresh = true;
-        } else if op && c == ')' {
-            let (a, w, _) = open.pop().ok_or(Gnu)?;
+            start_of = true;
+            continue;
+        }
+        // An ordinary character for grep -E if nothing is open, and behind an operator that has nothing to repeat.
+        if op && c == ')' && !(o.extended && !o.sed && (open.is_empty() || was_skipped)) {
+            let (at, n) = open.pop().ok_or("Unmatched ) or \\)")?;
+            seen.closed.extend(frames.pop().unwrap().1);
+            seen.closed.push(n);
+            start_of = false;
             p.add(")");
-            atom = Some((a, w, false, true));
-        } else if op && c == '|' {
+            atom = Some(Atom { at, repeated: false, group: true });
+            continue;
+        }
+        if op && c == '|' {
             seen.order = true;
-            if seen.groups > 0 || o.sed { seen.vague_groups = true }
             p.add("|");
             atom = None;
             fresh = true;
-        } else if (op && matches!(c, '+' | '?' | '{')) || (!escaped && c == '*' && !(was_fresh && !o.extended)) {
-            let (a, w, repeated, group) = atom.ok_or(Gnu)?;
-            let q = match c { '{' => interval(&s, &mut i, o.extended)?, c => c.to_string() };
-            if group { seen.order = true; seen.vague_groups = true }
-            // One more behind an interval is an error in some versions.
-            if repeated && (o.sed || p.ascii.ends_with('}')) { return Err(Gnu) }
-            // GNU has its own idea of a line's start inside of what is repeated.
-            if group && p.ascii[a..].replace("[^", "").contains(['^', '$']) { return Err(Gnu) }
-            if repeated {
-                seen.order = true;
-                p.ascii.insert_str(a, "(?:");
-                p.wide.insert_str(w, "(?:");
-                p.add(")");
-            }
+            start_of = true;
+            let (before, others) = frames.last_mut().unwrap();
+            others.append(&mut seen.closed);
+            seen.closed = before.clone();
+            continue;
+        }
+        if (op && matches!(c, '+' | '?' | '{')) || (!escaped && c == '*') {
+            let start = i;
+            let Some(a) = &atom else {
+                // grep takes an interval for an anchor, too; not so the other operators.
+                if let Some(at) = was_anchor && c == '{' && !o.sed && (o.extended || !start_of) && let Some(q) = interval(s, &mut i, o.extended, o.extended)? {
+                    if start_of { seen.warnings.push("{...} at start of expression".into()) }
+                    start_of = false;
+                    p.wrap(at);
+                    p.add(&q);
+                    continue;
+                }
+                i = start;
+                // Nothing to repeat.
+                if !o.extended {
+                    if c == '{' && o.sed { return Err("Invalid preceding regular expression".into()) }
+                    literal(p, c, o, seen);
+                    atom = new;
+                    start_of = false;
+                    continue;
+                }
+                if o.sed { return Err("Invalid preceding regular expression".into()) }
+                if c == '{' && interval(s, &mut i, true, true)?.is_none() {
+                    i = start;
+                    literal(p, c, o, seen);
+                    atom = new;
+                    start_of = false;
+                    continue;
+                }
+                if start_of { seen.warnings.push(format!("{} at start of expression", if c == '{' { "{...}".to_string() } else { c.to_string() })) }
+                skipped = c != '{';
+                fresh = was_fresh;
+                continue;
+            };
+            let q = if c != '{' { c.to_string() } else {
+                match interval(s, &mut i, o.extended, o.extended && !o.sed)? {
+                    Some(q) => q,
+                    // Not an interval, so grep -E takes it as it is.
+                    None => { i = start; literal(p, c, o, seen); atom = new; continue }
+                }
+            };
+            if a.repeated && o.sed && !o.extended && matches!(c, '*' | '{') { return Err("Invalid preceding regular expression".into()) }
+            if a.group || a.repeated { seen.order = true }
+            if a.repeated { p.wrap(a.at) }
             p.add(&q);
-            atom = Some((a, w, true, group));
-        } else if !escaped && c == '^' && (o.extended || was_fresh) {
+            atom = Some(Atom { at: a.at, repeated: true, group: a.group });
+            continue;
+        }
+        let gnu = escaped && !o.posix;
+        if !(!escaped && matches!(c, '^' | '$')) && !(gnu && matches!(c, 'b' | 'B' | '<' | '>' | '`' | '\'')) { start_of = false }
+        if !escaped && c == '^' && (o.extended || was_fresh) {
             p.add("^");
             atom = None;
+            anchor = Some(here);
             fresh = !o.extended;
         } else if !escaped && c == '$' && (o.extended || i == s.len() || (s[i] == '\\' && matches!(s.get(i + 1), Some(')' | '|')))) {
             p.add("$");
             atom = None;
+            anchor = Some(here);
         } else if !escaped && c == '[' {
-            bracket(&s, &mut i, p, o, seen)?;
-            atom = Some((here.0, here.1, false, false));
+            bracket(s, &mut i, p, o, seen)?;
+            atom = new;
         } else if !escaped && c == '.' {
-            p.add(r"[^\n]");
+            if o.lines || o.multi { p.add(r"[^\n]") } else { p.ascii.push_str(r"[\x00-\xff]"); p.wide.push_str(r"[\x{0}-\x{10ffff}]") }
             seen.differs = true;
-            atom = Some((here.0, here.1, false, false));
-        } else if escaped && matches!(c, 'w' | 'W' | 's' | 'S') {
+            atom = new;
+        } else if gnu && matches!(c, 'w' | 'W' | 's' | 'S') {
             let not = c.is_ascii_uppercase();
-            let (t, a) = class(if c.eq_ignore_ascii_case(&'w') { b"alnum" } else { b"space" })?;
+            let (name, more) = boundary(c.to_ascii_lowercase());
+            let (t, a) = class(name).unwrap();
             let mut w = String::new();
-            if o.utf8 { ranges(&mut w, t) } else { w.push_str(a) }
-            let more = if c.eq_ignore_ascii_case(&'w') { "_" } else { "" };
-            let start = if not { r"[^\n" } else { "[" };
+            ranges(&mut w, t);
+            let start = if !not { "[" } else if o.lines { r"[^\n" } else { "[^" };
             p.ascii.push_str(&format!("{start}{a}{more}]"));
             p.wide.push_str(&format!("{start}{w}{more}]"));
             seen.differs = true;
-            atom = Some((here.0, here.1, false, false));
-        } else if escaped && matches!(c, 'b' | 'B' | '<' | '>') {
+            atom = new;
+        } else if gnu && matches!(c, 'b' | 'B' | '<' | '>') {
             p.add(match c { 'b' => r"\b", 'B' => r"\B", '<' => r"\b{start}", _ => r"\b{end}" });
             seen.differs = true;
-            seen.word = true;
             atom = None;
-        } else if escaped && o.sed && matches!(c, 't') {
-            literal(p, '\t', o, seen);
-            atom = Some((here.0, here.1, false, false));
-        } else if (escaped && (c.is_alphanumeric() || matches!(c, '`' | '\'' | '\n'))) || c == '\n' || c == '\0' {
-            return Err(Gnu);
-        } else if escaped && c == '}' || (!escaped && o.extended && c == '{') {
-            return Err(Gnu);
+            anchor = Some(here);
+        } else if gnu && matches!(c, '`' | '\'') {
+            p.add(match (c, o.lines) { ('`', false) => r"\A", (_, false) => r"\z", ('`', _) => "^", _ => "$" });
+            atom = None;
+        } else if escaped && c.is_ascii_digit() && c != '0' {
+            let n = c as usize - '0' as usize;
+            if !seen.closed.contains(&(base + n)) { return Err("Invalid back reference".into()) }
+            p.add(&format!("(?:\\{})", base + n));
+            seen.back = true;
+            atom = new;
         } else {
+            let c = if escaped && o.sed && let Some((c, n)) = sed_escape(&s[i - 1..]) { i += n - 1; c } else { c };
             literal(p, c, o, seen);
-            atom = Some((here.0, here.1, false, false));
-            continue;
+            atom = new;
         }
-        seen.special = true;
     }
-    if open.is_empty() { Ok(()) } else { Err(Gnu) }
+    if open.is_empty() { Ok(()) } else { Err("Unmatched ( or \\(".into()) }
 }
 
+/// Puts in the brace that `\x{10ffNN` still needs.
+fn close_raw(t: &str) -> String {
+    let mut parts = t.split(r"(?:\x{10ff");
+    let mut s = parts.next().unwrap().to_string();
+    for p in parts { s.push_str(r"(?:\x{10ff"); s.push_str(&p[..2]); s.push('}'); s.push_str(&p[2..]) }
+    s
+}
+
+type Longest = (hybrid::dfa::DFA, hybrid::dfa::Cache);
+
 pub struct Re {
-    ascii: meta::Regex,
-    wide: Option<Wide>,
-    longest: Option<(hybrid::dfa::DFA, hybrid::dfa::Cache)>,
+    kind: Kind,
     pub groups: usize,
-    pub vague_groups: bool,
-    /// May match nothing at all, between two characters.
-    pub empty: bool,
     /// Just characters: neither lines nor zero bytes matter.
     pub plain: bool,
-    /// For text that isn't plain ASCII the wide form is needed; built when there is some.
+    lines: bool,
+    /// What grep says about a pattern.
+    pub warnings: Vec<String>,
+}
+
+/// `Back` goes line by line; its number is added to bytes that aren't text to make them characters.
+/// The fast engine beside it finds the lines that come into question at all.
+#[derive(Clone)]
+enum Kind { Fast(Box<Fast>), Back(Vec<fancy_regex::Regex>, u32, Option<Box<Fast>>) }
+
+struct Fast {
+    ascii: meta::Regex,
+    /// For text that isn't plain ASCII; built when there is some.
+    wide: Option<Wide>,
+    longest: Option<Longest>,
+    text: String,
+    icase: bool,
+    multi: bool,
     non_ascii_at: usize,
-    caps: [Option<Captures>; 2],
+    caps: [Option<(meta::Regex, Captures)>; 2],
 }
 
 struct Wide {
     text: String,
-    icase: bool,
     longest: bool,
-    built: Option<(meta::Regex, Option<(hybrid::dfa::DFA, hybrid::dfa::Cache)>)>,
+    built: Option<(meta::Regex, Option<Longest>)>,
 }
 
-fn syntax(unicode: bool, icase: bool) -> syntax::Config {
-    syntax::Config::new().unicode(unicode).utf8(false).multi_line(true).case_insensitive(icase)
+pub const CLASS: &str = "character class syntax is [[:space:]], not [:space:]";
+const BIG: &str = "Regular expression too big";
+
+fn syntax(unicode: bool, icase: bool, multi: bool) -> syntax::Config {
+    syntax::Config::new().unicode(unicode).utf8(false).multi_line(multi).case_insensitive(icase)
 }
 
-fn build(p: &str, unicode: bool, icase: bool) -> Result<meta::Regex, Gnu> {
-    meta::Regex::builder().configure(meta::Config::new().utf8_empty(false)).syntax(syntax(unicode, icase)).build(p).map_err(|_| Gnu)
+fn build(p: &str, unicode: bool, icase: bool, multi: bool) -> Result<meta::Regex, String> {
+    meta::Regex::builder().configure(meta::Config::new().utf8_empty(false).nfa_size_limit(Some(200 << 20))).syntax(syntax(unicode, icase, multi)).build(p).map_err(|_| BIG.into())
 }
 
-fn build_longest(p: &str, unicode: bool, icase: bool) -> Result<(hybrid::dfa::DFA, hybrid::dfa::Cache), Gnu> {
+fn build_longest(p: &str, unicode: bool, icase: bool, multi: bool) -> Option<Longest> {
     let dfa = hybrid::dfa::DFA::builder()
-        .configure(hybrid::dfa::DFA::config().match_kind(MatchKind::All))
+        .configure(hybrid::dfa::DFA::config().match_kind(MatchKind::All).unicode_word_boundary(true).skip_cache_capacity_check(true))
         .thompson(regex_automata::nfa::thompson::Config::new().utf8(false))
-        .syntax(syntax(unicode, icase)).build(p).map_err(|_| Gnu)?;
+        .syntax(syntax(unicode, icase, multi)).build(p).ok()?;
     let cache = dfa.create_cache();
-    Ok((dfa, cache))
+    Some((dfa, cache))
 }
 
 impl Clone for Re {
     /// For another thread; the engines keep their working memory per copy.
     fn clone(&self) -> Re {
-        Re {
+        Re { kind: self.kind.clone(), groups: self.groups, plain: self.plain, lines: self.lines, warnings: Vec::new() }
+    }
+}
+
+impl Clone for Fast {
+    fn clone(&self) -> Fast {
+        Fast {
             ascii: self.ascii.clone(),
-            wide: self.wide.as_ref().map(|w| Wide { text: w.text.clone(), icase: w.icase, longest: w.longest, built: None }),
+            wide: self.wide.as_ref().map(|w| Wide { text: w.text.clone(), longest: w.longest, built: None }),
             longest: self.longest.as_ref().map(|(d, _)| (d.clone(), d.create_cache())),
-            groups: self.groups,
-            vague_groups: self.vague_groups,
-            empty: self.empty,
-            plain: self.plain,
-            non_ascii_at: 0,
-            caps: [None, None],
+            text: self.text.clone(), icase: self.icase, multi: self.multi, non_ascii_at: 0, caps: [None, None],
         }
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
 pub enum Whole { No, Word, Line }
 
 impl Re {
     /// `spans`: it matters where exactly a match ends, not just which lines have one.
-    pub fn new(patterns: &[&[u8]], fixed: bool, whole: Whole, spans: bool, o: Opts) -> Result<Re, Gnu> {
+    pub fn new(patterns: &[&[u8]], fixed: bool, whole: Whole, spans: bool, o: Opts) -> Result<Re, String> {
         let (mut p, mut seen) = (Both { ascii: String::new(), wide: String::new() }, Seen::default());
-        let word = matches!(whole, Whole::Word);
-        match &whole {
-            Whole::Word => { p.add(r"\b{start-half}(?:"); seen.word = true; seen.differs = true }
-            Whole::Line => p.add("^(?:"),
-            Whole::No => {}
-        }
+        let (mut parts, mut wrong) = (Vec::new(), Vec::new());
         for (i, pat) in patterns.iter().enumerate() {
-            if i > 0 { p.add("|"); seen.order = true }
-            let text: String = if o.utf8 {
-                std::str::from_utf8(pat).map_err(|_| Gnu)?.to_owned()
-            } else if pat.is_ascii() {
-                String::from_utf8(pat.to_vec()).unwrap()
-            } else {
-                // Without UTF-8 every byte is a character of its own. Only in a plain text that is easy to say.
-                if !(fixed || pat.iter().all(|b| b.is_ascii_alphanumeric() || *b >= 0x80 || matches!(b, b' ' | b'-' | b'_' | b':'))) || o.icase { return Err(Gnu) }
-                std::str::from_utf8(pat).map_err(|_| Gnu)?.to_owned()
-            };
-            if fixed { for c in text.chars() { literal(&mut p, c, &o, &mut seen) } } else { translate(&text, &o, &mut p, &mut seen)? }
+            if i > 0 { p.add("|"); seen.order = true; seen.special = true }
+            let from = (p.len(), seen.groups);
+            let text = chars(pat, o.utf8);
+            let special = seen.special;
+            if fixed { for c in text { literal(&mut p, c, &o, &mut seen) } } else { if let Err(e) = translate(&text, &o, &mut p, &mut seen) { wrong.push(if e == BRACKET && !wrong.is_empty() { "Invalid regular expression".into() } else { e }) } seen.special = special || text.iter().any(|c| !(c.is_alphanumeric() || " _-:/,;=<>\"'#%&@!~`".contains(*c))) }
+            parts.push(from);
         }
-        match &whole {
-            Whole::Word => p.add(r")\b{end-half}"),
-            Whole::Line => p.add(")$"),
-            Whole::No => {}
+        // Every one with a mistake is named.
+        if !wrong.is_empty() { return Err(wrong.join(&format!("\n{}: ", String::from_utf8_lossy(crate::util::prog())))) }
+        if patterns.is_empty() { p.add(r"[^\x00-\xff]"); seen.differs = false; seen.special = true }
+        if seen.back {
+            // One by one, or the numbers of the groups would be others.
+            let (mut list, mut hint) = (Vec::new(), None);
+            for (i, ((_, at), before)) in parts.iter().enumerate() {
+                let end = parts.get(i + 1).map_or(p.wide.len(), |n| n.0.1 - 1);
+                let mut text = p.wide[*at..end.max(*at)].to_string();
+                for n in 1..=9 { text = text.replace(&format!("(?:\\{})", before + n), &format!("(?:\\{n})")) }
+                // Bytes that aren't text have characters of their own there.
+                let text = text.replace(r"(?-u:\x", r"(?:\x{10ff");
+                let text = close_raw(&text).replace(r"\b{start}", r"(?<!\w)(?=\w)").replace(r"\b{end}", r"(?<=\w)(?!\w)");
+                if parts.len() == 1 && !text.contains(r"\x{10ff") { hint = perl::hint(&text, &o) }
+                list.push(Self::back(&match whole { Whole::Word => format!(r"(?<!\w)(?:{text})(?!\w)"), Whole::Line => format!("^(?:{text})$"), Whole::No => text }, &o)?);
+            }
+            return Ok(Re { kind: Kind::Back(list, RAW, hint), groups: seen.groups, plain: false, lines: o.lines, warnings: seen.warnings });
+        }
+        if whole != Whole::No {
+            seen.differs |= whole == Whole::Word;
+            seen.special = true;
+            p.wrap((0, 0));
+            let (a, z) = if whole == Whole::Word { (r"\b{start-half}", r"\b{end-half}") } else { ("^", "$") };
+            p.ascii.insert_str(0, a);
+            p.wide.insert_str(0, a);
+            p.add(z);
         }
         let longest = spans && seen.order;
         let two = o.utf8 && seen.differs;
-        if longest && two && seen.word { return Err(Gnu) }
-        let ascii = build(&p.ascii, false, o.icase)?;
-        let empty = syntax::parse_with(&p.ascii, &syntax(false, o.icase)).map_err(|_| Gnu)?.properties().minimum_len() == Some(0);
-        if word && empty { return Err(Gnu) }
+        let multi = o.lines || o.multi;
         Ok(Re {
-            ascii,
-            empty,
-            plain: !seen.special && !two && matches!(whole, Whole::No),
-            longest: if longest { Some(build_longest(&p.ascii, false, o.icase)?) } else { None },
-            wide: two.then_some(Wide { text: p.wide, icase: o.icase, longest, built: None }),
+            kind: Kind::Fast(Box::new(Fast {
+                ascii: build(&p.ascii, false, o.icase, multi)?,
+                longest: if longest { build_longest(&p.ascii, false, o.icase, multi) } else { None },
+                wide: two.then_some(Wide { text: p.wide, longest, built: None }),
+                text: p.ascii, icase: o.icase, multi, non_ascii_at: 0, caps: [None, None],
+            })),
             groups: seen.groups,
-            vague_groups: seen.vague_groups,
-            non_ascii_at: 0,
-            caps: [None, None],
+            plain: !seen.special && !two,
+            lines: o.lines,
+            warnings: seen.warnings,
         })
+    }
+
+    fn back(p: &str, o: &Opts) -> Result<fancy_regex::Regex, String> {
+        let flags = [if o.icase { "i" } else { "" }, if o.lines || o.multi { "m" } else { "" }].concat();
+        fancy_regex::RegexBuilder::new(&if flags.is_empty() { p.to_string() } else { format!("(?{flags}){p}") }).backtrack_limit(50_000_000).build().map_err(|e| e.to_string())
     }
 
     /// Has to be called when the text is another one than at the last search.
     pub fn new_text(&mut self) {
-        self.non_ascii_at = 0;
+        if let Kind::Fast(f) | Kind::Back(_, _, Some(f)) = &mut self.kind { f.non_ascii_at = 0 }
     }
 
-    fn end(longest: &mut Option<(hybrid::dfa::DFA, hybrid::dfa::Cache)>, b: &[u8], start: usize, end: usize, stop: usize) -> usize {
+    /// The next match in `b[at..stop]`; with `lines`, `at` is a line's start or behind the last match in the same line.
+    #[inline]
+    pub fn find(&mut self, b: &[u8], at: usize, stop: usize) -> Option<(usize, usize)> {
+        let lines = self.lines;
+        match &mut self.kind {
+            Kind::Fast(f) => f.find(b, at, stop, lines),
+            Kind::Back(v, raw, hint) => {
+                let mut at = at;
+                loop {
+                    // (In the middle of a line what's before counts, too, so there it can't help.)
+                    if let Some(h) = hint && (at == 0 || lines && b[at - 1] == b'\n') {
+                        let (first, _) = h.find(b, at, stop, lines)?;
+                        if lines && let Some(i) = memrchr(b'\n', &b[at..first]) { at += i + 1; if at >= stop { return None } }
+                    }
+                    let start = if lines { memrchr(b'\n', &b[..at]).map_or(0, |i| i + 1) } else { 0 };
+                    let end = if lines { memchr(b'\n', &b[at..stop]).map_or(stop, |i| at + i) } else { stop };
+                    if let Some(s) = back_find(v, *raw, &b[start..end], at - start) { return s[0].map(|(a, z)| (start + a, start + z)) }
+                    if end >= stop || end + 1 >= stop { return None }
+                    at = end + 1;
+                }
+            }
+        }
+    }
+
+    /// The groups of the match `m` that `find` gave for this text; the first one is the match itself.
+    pub fn captures(&mut self, line: &[u8], m: (usize, usize), spans: &mut Vec<Option<(usize, usize)>>) {
+        spans.clear();
+        match &mut self.kind {
+            Kind::Back(v, raw, _) => if let Some(s) = back_find(v, *raw, line, m.0) { spans.extend(s) },
+            Kind::Fast(f) => f.captures(line, m, spans),
+        }
+        if spans.is_empty() { spans.push(Some(m)) }
+    }
+}
+
+/// The first match of any of these, the longest one if they start at the same place.
+fn back_find(v: &[fancy_regex::Regex], raw: u32, b: &[u8], at: usize) -> Option<Vec<Option<(usize, usize)>>> {
+    // Text that isn't valid gets a character of its own for every wrong byte; then places have to be counted back.
+    let (text, places);
+    let (t, at2): (&str, usize) = match std::str::from_utf8(b) {
+        Ok(t) if utf8_locale() || b.is_ascii() => { places = None; (t, at) }
+        _ => {
+            let (mut s, mut to) = (String::new(), Vec::new());
+            let mut i = 0;
+            let mut start = 0;
+            while i < b.len() {
+                if i >= at && start == 0 && at > 0 { start = s.len() }
+                let n = char_len(b, i);
+                let from = s.len();
+                if n > 1 { s.push_str(std::str::from_utf8(&b[i..i + n]).unwrap()) } else if b[i] < 0x80 { s.push(b[i] as char) } else { s.push(char::from_u32(raw + b[i] as u32).unwrap()) }
+                to.resize(s.len(), i);
+                to[from] = i;
+                i += n;
+            }
+            if at >= b.len() { start = s.len() }
+            to.push(b.len());
+            text = s;
+            places = Some(to);
+            (&text, start)
+        }
+    };
+    let back = |p: usize| places.as_ref().map_or(p, |to| to[p]);
+    let mut best: Option<Vec<Option<(usize, usize)>>> = None;
+    for re in v {
+        let c = match re.captures_from_pos(t, at2) { Ok(Some(c)) => c, Ok(None) => continue, Err(_) => { warn("exceeded PCRE's backtracking limit"); continue } };
+        let s: Vec<_> = (0..c.len()).map(|i| c.get(i).map(|m| (back(m.start()), back(m.end())))).collect();
+        let better = best.as_ref().is_none_or(|o| { let (o, n) = (o[0].unwrap(), s[0].unwrap()); n.0 < o.0 || (n.0 == o.0 && n.1 > o.1) });
+        if better { best = Some(s) }
+    }
+    best
+}
+
+impl Fast {
+    fn end(longest: &mut Option<Longest>, b: &[u8], start: usize, end: usize, stop: usize) -> usize {
         let Some((dfa, cache)) = longest else { return end };
         dfa.try_search_fwd(cache, &Input::new(b).range(start..stop).anchored(Anchored::Yes)).ok().flatten().map_or(end, |m| m.offset())
     }
 
-    fn wide(&mut self) -> &mut (meta::Regex, Option<(hybrid::dfa::DFA, hybrid::dfa::Cache)>) {
+    fn wide(&mut self) -> &mut (meta::Regex, Option<Longest>) {
+        let (icase, multi) = (self.icase, self.multi);
         let w = self.wide.as_mut().unwrap();
         w.built.get_or_insert_with(|| {
-            let engine = build(&w.text, true, w.icase);
-            let longest = if w.longest { build_longest(&w.text, true, w.icase).ok() } else { None };
-            match engine {
-                Ok(e) => (e, longest),
-                Err(_) => {
-                    let _ = crate::util::write_all(2, b"pattern too large\n");
-                    unsafe { libc::_exit(2) }
-                }
-            }
+            let longest = if w.longest { build_longest(&w.text, true, icase, multi) } else { None };
+            (build(&w.text, true, icase, multi).unwrap_or_else(|e| die(2, e)), longest)
         })
     }
 
-    /// The next match in `b[at..stop]`; `at` is a line's start or behind the last match in the same line.
     #[inline]
-    pub fn find(&mut self, b: &[u8], at: usize, stop: usize) -> Option<(usize, usize)> {
-        if self.wide.is_none() {
+    fn find(&mut self, b: &[u8], at: usize, stop: usize, lines: bool) -> Option<(usize, usize)> {
+        if self.wide.is_none() || (!lines && b.is_ascii()) {
             let m = self.ascii.search(&Input::new(b).range(at..stop))?;
             return Some((m.start(), Self::end(&mut self.longest, b, m.start(), m.end(), stop)));
+        }
+        if !lines {
+            let (engine, longest) = self.wide();
+            let m = engine.search(&Input::new(b).range(at..stop))?;
+            return Some((m.start(), Self::end(longest, b, m.start(), m.end(), stop)));
         }
         let mut at = at;
         loop {
             // Up to the line with the next character outside ASCII the simple form is right.
-            if self.non_ascii_at <= at { self.non_ascii_at = crate::util::non_ascii(b, at).unwrap_or(b.len()) }
+            if self.non_ascii_at <= at { self.non_ascii_at = non_ascii(b, at).unwrap_or(b.len()) }
             let odd = self.non_ascii_at.min(stop);
-            let line = if odd == stop { stop } else { memchr::memrchr(b'\n', &b[at..odd]).map_or(at, |i| at + i + 1) };
+            let line = if odd == stop { stop } else { memrchr(b'\n', &b[at..odd]).map_or(at, |i| at + i + 1) };
             // An odd character earlier in this line counts, too.
-            let plain_start = at == 0 || b[at - 1] == b'\n' || memchr::memrchr(b'\n', &b[..at]).map_or(&b[..at], |i| &b[i + 1..at]).is_ascii();
+            let plain_start = at == 0 || b[at - 1] == b'\n' || memrchr(b'\n', &b[..at]).map_or(&b[..at], |i| &b[i + 1..at]).is_ascii();
             if plain_start && line > at {
                 // Nothing at the very end is the start of the odd line, which has its own turn.
                 if let Some(m) = self.ascii.search(&Input::new(b).range(at..line)).filter(|m| m.start() < line || line == stop) {
@@ -407,7 +698,7 @@ impl Re {
                 let m = self.ascii.search(&Input::new(b).range(at..stop))?;
                 return Some((m.start(), m.end()));
             }
-            let end = memchr::memchr(b'\n', &b[at..stop]).map_or(stop, |i| at + i);
+            let end = memchr(b'\n', &b[at..stop]).map_or(stop, |i| at + i);
             let (engine, longest) = self.wide();
             if let Some(m) = engine.search(&Input::new(b).range(at..end)) {
                 return Some((m.start(), Self::end(longest, b, m.start(), m.end(), end)));
@@ -418,17 +709,26 @@ impl Re {
         }
     }
 
-    /// A match in one line; `spans` gets the whole match and its groups.
-    pub fn captures(&mut self, line: &[u8], at: usize, spans: &mut Vec<Option<(usize, usize)>>) -> bool {
+    fn captures(&mut self, line: &[u8], m: (usize, usize), spans: &mut Vec<Option<(usize, usize)>>) {
         let wide = self.wide.is_some() && !line.is_ascii();
-        let mut caps = self.caps[wide as usize].take();
-        let engine = if wide { &self.wide().0 } else { &self.ascii };
-        let c = caps.get_or_insert_with(|| engine.create_captures());
-        engine.search_captures(&Input::new(line).range(at..), c);
-        spans.clear();
+        // The groups of exactly this match: it has to reach to its end.
+        if self.caps[wide as usize].is_none() {
+            let text = if wide { &self.wide.as_ref().unwrap().text } else { &self.text };
+            let Ok(e) = build(&format!(r"(?:{text})\z"), wide, self.icase, self.multi) else { return };
+            let c = e.create_captures();
+            self.caps[wide as usize] = Some((e, c));
+        }
+        let (e, c) = self.caps[wide as usize].as_mut().unwrap();
+        e.search_captures(&Input::new(&line[..m.1]).range(m.0..).anchored(Anchored::Yes), c);
+        // A condition on what follows can't be seen there.
+        if !c.is_match() { self.ascii_captures(line, m, spans, wide); return }
         spans.extend((0..c.group_len()).map(|g| c.get_group(g).map(|s| (s.start, s.end))));
-        let found = c.is_match();
-        self.caps[wide as usize] = caps;
-        found
+    }
+
+    fn ascii_captures(&mut self, line: &[u8], m: (usize, usize), spans: &mut Vec<Option<(usize, usize)>>, wide: bool) {
+        let e = if wide { &self.wide().0 } else { &self.ascii };
+        let mut c = e.create_captures();
+        e.search_captures(&Input::new(line).range(m.0..).anchored(Anchored::Yes), &mut c);
+        spans.extend((0..c.group_len()).map(|g| c.get_group(g).map(|s| (s.start, s.end))));
     }
 }

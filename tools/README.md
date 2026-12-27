@@ -1,34 +1,43 @@
 # Text tools for agents
 
-`cat`, `head`, `tail`, `wc`, `cut`, `nl`, `uniq`, `sort`, `grep`, `sed`, `ls` and `find` as one static Rust program of 1.5 MB. The name it is called by decides which tool it is. It isn't part of the image yet.
+`cat`, `head`, `tail`, `wc`, `cut`, `nl`, `uniq`, `sort`, `grep` (also `egrep`, `fgrep`), `sed`, `ls` (also `dir`, `vdir`) and `find` as one static Rust program of 2.6 MB. The name it is called by decides which tool it is.
 
-It does what agents use these tools for and leaves the rest to the GNU original in `/usr/bin`: rare options, `sed -i`, `find -exec`, back references, other locales and every error message about a missing file. That is decided before the first byte is written, so the output is GNU's. Of the calls in a developer's logs, 96% don't need the original.
-
-`grep -r` and `find` read folders on all cores and still print in GNU's order.
+They take the place of GNU's in WinferOS: Debian's packages that bring those stay, without these files. So every option of GNU's is there, and output, messages and exit codes are the same, down to the odd ones, because Debian's own scripts run on them, too. `grep -r` and `find` read folders on all cores and still print in GNU's order.
 
 ## Measured
 
 arm64 VM with 10 cores, median in ms. An empty program takes 0.07 ms.
 
-| | GNU | here | others |
-|---|---|---|---|
-| `head -5` of a source file | 0.21 | 0.09 | busybox 0.12, Rust coreutils 0.50 |
-| `sed -n 200,260p`, 134 KB | 0.42 | 0.10 | |
-| `grep -n 'fn '`, 134 KB | 0.55 | 0.15 | ripgrep 0.62 |
-| `ls -la` | 0.37 | 0.13 | busybox 0.17, Rust coreutils 0.69 |
-| `grep -rn` in 20,000 files, 508 MB | 452 | 40 | ripgrep 32, ugrep 45 |
-| `find -name` in the same | 17.0 | 2.6 | busybox 30 |
-| `sed -n 1000,1100p`, 134 MB | 48.7 | 0.2 | |
-| `sort`, 134 MB | 258 | 225 | |
-| `sed -i` (left to GNU) | 0.32 | 0.36 | |
+| | GNU | here |
+|---|---|---|
+| `cat`, `head -50`, `tail -20`, `wc -l` of a source file | 0.20 | 0.09 |
+| `sed -n 100,160p` of a source file | 0.28 | 0.09 |
+| `grep -n` in a source file | 0.25 | 0.11 |
+| `sed -i` | 0.32 | 0.15 |
+| `ls -la` | 0.34 | 0.13 |
+| `grep -rn` in 20,000 files, 508 MB | 452 | 40 |
+| `grep -rnP '\bfn\s+\w+'` in winfer's source, 68 MB | 438 | 15 |
+| `find -name` in 20,000 files | 17.0 | 2.6 |
+| `sed -n 1000,1100p` of a 116 MB log | 53.4 | 0.14 |
+| `sed s/worker/w/` of the same | 312 | 95 |
+| `cut -f2,4` of the same | 144 | 74 |
+| `sort` of the same | 283 | 149 |
 
-ripgrep skips binary files there; GNU's grep and this one report them.
+Slower than GNU's: `grep -P` with a back reference (`\b(\w+)\s+\1\b` over all of winfer's source takes 3.7 instead of 0.4 s).
 
-An agent's call is faster by 0.1 to 0.8 ms, or by about half a second when it searches `node_modules`. Claude Code brings its own `grep` and `find` as shell functions, so its calls of those two don't come here.
+Claude Code brings its own `grep` and `find` as shell functions, so its calls of those two don't come here.
+
+## Known to differ
+
+- A repeated anchor (`^*`, `\b{2}`) with `grep -E`: GNU's reads it in two ways, depending on the locale; here it's always the way of the C locale.
+- Word boundaries right next to bytes that aren't UTF-8.
+- `find` when an action deletes a file and a later test asks for it.
+- Messages of `grep -P` about wrong patterns, and of `sed --help` and the like.
+- GNU's programs translate their messages; these speak English only.
 
 ## Build and test
 
-    cargo build --release --target "$(uname -m)-unknown-linux-musl"
-    test/run.sh 1 2 3
+    tools/build.sh              # for this machine, into os/tools/<arm64|amd64>
+    tools/test/run.sh os/tools/arm64/agent-tools 1
 
-`test/run.sh` compares output, errors and exit codes with GNU's on generated cases. Its header names what is known to differ.
+`test/run.sh` makes random calls with all options (`compare.py`) and `grep -P` calls (`perl.sh`), and compares what comes out, and what became of the files, with GNU's. It needs a Debian 13 that still has GNU's, not a WinferOS.
