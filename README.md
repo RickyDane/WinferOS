@@ -17,9 +17,10 @@ From winfer, type in a chat:
 ```
 
 winfer pairs the machine by itself. Agents do the same with the tool `install_winfer_os`, and the command
-palette has an entry for it.
+palette has an entry for it. This needs a winfer from its Nebula channel until the next stable release (after 0.1.113),
+on macOS or Linux.
 
-Without winfer, or with more options:
+Without that, or with more options:
 
 ```sh
 curl -fsSL https://github.com/RickyDane/WinferOS/releases/latest/download/install.sh | sh
@@ -35,7 +36,16 @@ A winfer that is a Nebula build itself installs this one. Which installer you ru
 the same machine to change its channel. That restarts winferd once it gets another build; back on stable, it keeps
 its Nebula build until a release is newer.
 
-In a terminal it asks what it needs. For scripts:
+### On a server you don't have yet
+
+The same winfer orders one for you: connect Hetzner, Vultr or instabox under Settings → Integrations, then order there or
+ask an agent for it. You see the price first. The server comes with WinferOS from the channel you pick, paired and signed
+in with your Claude, Codex and git logins. At Vultr and instabox it starts from the image here, at Hetzner the installer
+turns Debian 13 into WinferOS.
+
+### In scripts
+
+In a terminal the installer asks what it needs. For scripts:
 
 ```sh
 … | sh -s -- --yes --json --name my-box --pair '<link>'
@@ -49,7 +59,6 @@ In a terminal it asks what it needs. For scripts:
 
 ### Updating
 
-In winfer: a paired machine with an older WinferOS shows up in the updates dialog, and "Update all" takes it along.
 On the machine itself, also as an agent:
 
 ```sh
@@ -57,10 +66,14 @@ winfer-os update                    # or --channel nebula, --channel stable
 ```
 
 It only ever goes to a newer version, keeps what was chosen for the machine, and leaves winferd and its terminals
-alone. Machines from before 2.1-4 don't have the command: run the installer again there.
+alone. Machines with WinferOS 2.0 or older don't have the command: run the installer again there.
 
-Signing in to Claude Code and Codex stays with you: log in with the `ssh` line it prints and run `claude`
-or `codex`, or send your sign-ins from winfer (Settings → Accounts).
+In a Nebula winfer, paired machines with an older WinferOS show up in the updates dialog, and "Update all" takes them along.
+
+### Signing in
+
+The installer copies no logins. Log in with the `ssh` line it prints and run `claude` or `codex`, or send your sign-ins
+from winfer (Settings → Accounts).
 
 ### Options
 
@@ -208,7 +221,8 @@ addresses only). With `--lan` it accepts connections itself, on a port the kerne
   whatever else is on it, so warm worktrees only work if that file system can share data (XFS, Btrfs), and 16
   KB pages are the VM image's alone.
 - 1 GB of memory runs one agent on small projects. For real use plan 4 GB or more, and a few cores.
-- Warm worktrees need the winferd that comes with winfer's next release; until then they start empty.
+- Warm worktrees need a winferd newer than 0.1.113, for now the Nebula channel's. With the stable one, new worktrees
+  start empty.
 
 There's no Docker in it.
 
@@ -220,7 +234,7 @@ There's no Docker in it.
 | `os/base.sh` | Turns a Debian 13 into WinferOS, a running one or the image's |
 | `tools/` | The text tools. `tools/build.sh` builds them into `os/tools/`, which the image and a server's installation need |
 | `os/rootfs/` | The files it puts there. `usr/local/lib/winfer-os/on-demand.list` says which command comes from which package; `setup` in the same folder makes a machine somebody's |
-| `image/` | Builds the VM's disk image: `image/build.sh <output folder>` as root on Debian 13, on WinferOS too. It needs the packages that `.github/workflows/check.yml` installs. With `WINFER_OS_RAW=1 WINFER_OS_DISK=1900M` it makes a raw one that Vultr takes as a snapshot (with UEFI, from a URL that has the file itself: Vultr doesn't follow GitHub's redirect). Each release has it as `winfer-os-amd64.raw`, and winfer makes its servers at Vultr from it. Such a server gets root's SSH keys, name and host key from Vultr. `install.sh --host` then sets it up |
+| `image/` | Builds the VM's disk image: `image/build.sh <output folder>` as root on Debian 13, on WinferOS too. It needs the packages that `.github/workflows/check.yml` installs. With `WINFER_OS_RAW=1 WINFER_OS_DISK=1900M` it makes a raw one that Vultr takes as a snapshot (with UEFI, from a URL that has the file itself: Vultr doesn't follow GitHub's redirect). Each release since 2.1 has it as `winfer-os-amd64.raw`, and winfer makes its servers at Vultr and instabox from it. One at Vultr gets root's SSH keys, name and host key from Vultr. `install.sh --host` then sets it up |
 | `image/release.sh` | Puts together what a release has besides the images. For the workflows |
 | `test/scripts.sh` | shellcheck, and what the installer refuses. Linux |
 | `test/winfer-check.sh` | Whether `winfer-check` finds what a project's own commands find |
@@ -232,7 +246,7 @@ A checkout's `install.sh` takes the files next to it; add `--image` for an image
 it, start winfer with `WINFER_OS_INSTALLER=<path to install.sh>`. Run `tools/build.sh` before that, on Linux.
 
 Every push to `main` that passes the checks is a Nebula build, `v` plus the next version and a number, like
-`v2.1-17`. The last three are kept.
+`v2.2-17`. The last three are kept.
 
 A release: set `OS_VERSION` in `os/base.sh`, push a tag `v` plus the same number. GitHub Actions builds
 both images, starts them, runs the checks and publishes.
