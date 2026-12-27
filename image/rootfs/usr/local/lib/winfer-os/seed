@@ -6,6 +6,9 @@ set -eu
 
 [ -e /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key
 
+# A server there has no such disk; seed-vultr does this later, over the network.
+[ "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)" != Vultr ] || exit 0
+
 disk=/dev/disk/by-label/cidata
 udevadm wait --timeout=5 "$disk" || exit 0
 export LIMA_CIDATA_MNT=/mnt/lima-cidata

@@ -21,7 +21,7 @@ case "$ARCH" in
 esac
 [ -f "os/tools/$ARCH/agent-tools" ] || { echo "no os/tools/$ARCH/agent-tools: run tools/build.sh first" >&2; exit 1; }
 # What the disk looks as large as; it takes only what's used. A larger one grows at the first start.
-DISK=32G
+DISK="${WINFER_OS_DISK:-32G}"
 ESP_MIB=512
 
 work="$(mktemp -d /var/tmp/winfer-os.XXXXXX)"
@@ -73,12 +73,13 @@ cp "$root/usr/lib/systemd/boot/efi/systemd-boot$EFI.efi" "$root/boot/efi/EFI/BOO
 cp "$root/usr/lib/systemd/boot/efi/systemd-boot$EFI.efi" "$root/boot/efi/EFI/systemd/"
 printf 'timeout 0\neditor no\n' > "$root/boot/efi/loader/loader.conf"
 version="$(ls "$root/usr/lib/modules")"
+# (etc/kernel/cmdline: Lima's VMs have hvc0. Where it's missing, as at Vultr, x86 doesn't start without tty0.)
 # Later kernels register themselves (Debian's /etc/kernel/postinst.d/zz-systemd-boot).
 in_root kernel-install add "$version" "/boot/vmlinuz-$version" "/boot/initrd.img-$version"
 ls "$root"/boot/efi/loader/entries/*.conf >/dev/null || { echo "no boot entry was made" >&2; exit 1; }
 
 step "Clean up"
-in_root systemctl enable -q systemd-networkd systemd-resolved systemd-timesyncd winfer-seed
+in_root systemctl enable -q systemd-networkd systemd-resolved systemd-timesyncd winfer-seed winfer-seed-vultr
 # No console to log in at, nobody to ask at the first start, and nothing that waits for every network. The
 # kernel gets its randomness from the VM, and nothing else needs the boot partition at a start. The mounts
 # are for tools nobody has here, and systemd waits a second after five mounts at once.
@@ -139,6 +140,12 @@ umount "$work/mnt" "$work/esp"
 losetup -d "$esp_loop" && esp_loop=""
 losetup -d "$root_loop" && root_loop=""
 
+if [ -n "${WINFER_OS_RAW:-}" ]; then
+  # Vultr takes disks only as they are. With WINFER_OS_DISK=1900M it fits into a release, and any plan's disk.
+  step "winfer-os-$ARCH.raw"
+  cp --sparse=always "$raw" "$OUT/winfer-os-$ARCH.raw"
+  exit 0
+fi
 step "winfer-os-$ARCH.qcow2"
 # Lima reads this kind itself, so macOS needs no other program.
 qemu-img convert -f raw -O qcow2 -c -o compression_type=zstd,cluster_size=2M -m 8 -W "$raw" "$OUT/winfer-os-$ARCH.qcow2"

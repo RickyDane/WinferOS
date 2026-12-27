@@ -230,15 +230,26 @@ pair() {
 
 # The public keys that whoever runs this logs in with on --host or --here.
 login_keys() {
-  if [ "$MODE" = host ]; then on_host 'cat .ssh/authorized_keys'; else cat "$(getent passwd "${SUDO_USER:-$(id -un)}" | cut -d: -f6)/.ssh/authorized_keys"; fi \
-    < /dev/null 2>/dev/null | grep -E "$KEY" || true
+  if [ "$MODE" = host ]; then
+    # A connection that breaks off isn't a server without keys.
+    for try in 1 2 3; do
+      code=0
+      on_host 'cat .ssh/authorized_keys' < /dev/null > "$tmp/keys" 2>/dev/null || code=$?
+      [ "$code" = 255 ] || break
+      [ "$try" = 3 ] || sleep 3
+    done
+    [ "$code" != 255 ] || return 1
+    grep -E "$KEY" "$tmp/keys" || true
+  else
+    grep -E "$KEY" "$(getent passwd "${SUDO_USER:-$(id -un)}" | cut -d: -f6)/.ssh/authorized_keys" 2>/dev/null || true
+  fi
 }
 # There's no password login afterwards, so before anything changes: whose key may log in as the agents' user?
 need_key() {
   [ -z "$SSH_KEY" ] || return 0
   ! as_root "u=$(quote "$USER_NAME"); [ -n \"\$u\" ] || u=\$(. /etc/winfer-os.conf && echo \"\$USER_NAME\") || u=agent
     grep -Eq '^[^#]*(ssh-|ecdsa-|sk-)[^ ]* +AAAA' \"\$(getent passwd \"\$u\" | cut -d: -f6)/.ssh/authorized_keys\"" < /dev/null 2>/dev/null || return 0
-  SSH_KEY="$(login_keys)"
+  SSH_KEY="$(login_keys)" || die "lost the SSH connection to $HOST before anything changed: try again"
   if [ -z "$SSH_KEY" ] && [ "$ASK" = 1 ]; then ask "Your public SSH key, to log in with from now on?" ""; SSH_KEY="$answer"; fi
   printf '%s\n' "$SSH_KEY" | grep -Eq "$KEY" || fail 2 "nothing changed yet: pass --ssh-key with your public key, as password logins end with the installation"
 }

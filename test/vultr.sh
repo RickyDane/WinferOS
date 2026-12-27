@@ -1,0 +1,90 @@
+#!/bin/bash
+# Starts a raw image in QEMU as a server at Vultr would: on a larger disk, with Vultr's name in the hardware and a
+# stand-in for its metadata service. Checks what seed-vultr makes of it. On Linux, with the packages test/image.sh needs
+# and python3:
+#
+#   test/vultr.sh out/winfer-os-amd64.raw
+set -euo pipefail
+image="$(realpath "$1")"
+work="$(mktemp -d)"
+pids=()
+cleanup() {
+  for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done
+  rm -rf "$work"
+}
+trap cleanup EXIT
+fail() { echo "FAILED  $*"; tail -n 40 "$work/console" 2>/dev/null; exit 1; }
+ok() { echo "ok      $*"; }
+
+for k in key other host; do ssh-keygen -q -t ed25519 -N "" -C "$k" -f "$work/$k"; done
+metadata() { # <instance id> <host key file, or nothing>
+  { echo "#cloud-config"; [ -z "$2" ] || { echo "ssh_keys:"; echo "  ed25519_private: |"; sed 's/^/    /' "$2"; }; } > "$work/user-data"
+  jq -n --arg id "$1" --rawfile key "$work/key.pub" --rawfile other "$work/other.pub" --rawfile user "$work/user-data" \
+    '{hostname: "agents-1", "instance-v2-id": $id, instanceid: "1", interfaces: [], "public-keys": ($key + $other), region: {regioncode: "FRA"}, "user-data": $user, "vendor-data": []}' > "$work/v1.json"
+}
+metadata first "$work/host"
+free() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
+port="$(free)"
+# QEMU starts this for each connection to the service.
+cat > "$work/service" <<EOF
+#!/bin/bash
+while IFS= read -r line && [ "\${line%\$'\r'}" != "" ]; do :; done
+printf 'HTTP/1.1 200 OK\r\nContent-Length: %s\r\nConnection: close\r\n\r\n' "\$(stat -c %s "$work/v1.json")"
+cat "$work/v1.json"
+EOF
+chmod +x "$work/service"
+
+case "$image" in
+  *arm64*)
+    machine=(qemu-system-aarch64 -machine virt) native=aarch64
+    firmware=/usr/share/AAVMF/AAVMF_CODE.fd vars=/usr/share/AAVMF/AAVMF_VARS.fd ;;
+  *)
+    machine=(qemu-system-x86_64 -machine q35) native=x86_64
+    firmware=/usr/share/OVMF/OVMF_CODE_4M.fd vars=/usr/share/OVMF/OVMF_VARS_4M.fd ;;
+esac
+if [ "$(uname -m)" = "$native" ] && [ -w /dev/kvm ]; then accel=(-accel kvm -cpu host); else accel=(-accel "tcg,thread=multi" -cpu max); fi
+# No virtio console: Vultr has none, and Linux has to start without the one Lima's VMs have.
+cp "$vars" "$work/vars.fd"
+cp --sparse=always "$image" "$work/disk.raw"
+truncate -s 25G "$work/disk.raw"
+"${machine[@]}" "${accel[@]}" -smp 4 -m 2048 -display none -monitor "${MONITOR:-none}" -smbios type=1,manufacturer=Vultr,product=VC2 \
+  -drive "if=pflash,format=raw,readonly=on,file=$firmware" -drive "if=pflash,format=raw,file=$work/vars.fd" \
+  -drive "if=virtio,format=raw,file=$work/disk.raw" -device virtio-net-pci,netdev=n0 \
+  -netdev "user,id=n0,net=169.254.169.0/24,hostfwd=tcp:127.0.0.1:$port-:22,guestfwd=tcp:169.254.169.254:80-cmd:$work/service" \
+  -device virtio-rng-pci -serial "file:$work/console" &
+qemu=$!
+pids+=("$qemu")
+
+echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 "$work/host.pub")" > "$work/known"
+# Only the host key that was passed along counts.
+on() { local key="$1"; shift; ssh -i "$work/$key" -p "$port" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$work/known" -o BatchMode=yes -o LogLevel=ERROR -o ConnectTimeout=10 root@127.0.0.1 "$@" < /dev/null; }
+started="$(date +%s)"
+until on key true 2>"$work/ssh"; do
+  kill -0 "$qemu" 2>/dev/null || fail "QEMU stopped"
+  [ $(($(date +%s) - started)) -lt "${WAIT:-600}" ] || fail "no login after ${WAIT:-600} s: $(tail -n 1 "$work/ssh")"
+  sleep 2
+done
+ok "root's key and the host key that was passed along, after $(($(date +%s) - started)) s"
+[ "$(on key hostname)" = agents-1 ] || fail "the host name"
+ok "the host name"
+[ "$(on key "df --output=size -BG / | tail -n 1 | tr -dc 0-9")" -ge 23 ] || fail "the disk didn't grow: $(on key df -h /)"
+ok "the whole disk is there"
+on key 'curl -fsS -m 60 -o /dev/null https://deb.debian.org/' || fail "no network"
+ok "network and names"
+failed="$(on key 'systemctl list-units --failed --no-legend --plain')"
+[ -z "$failed" ] || fail "failed units: $failed"
+ok "no failed units"
+
+on key "sed -i '/ other\$/d' /root/.ssh/authorized_keys; systemctl restart winfer-seed-vultr"
+! on other true 2>/dev/null || fail "a key that was taken out came back"
+ok "a key that was taken out stays out"
+# The same disk in another server, without a host key for it.
+metadata second ""
+on key "systemctl restart winfer-seed-vultr"
+new="$(on key 'cat /etc/ssh/ssh_host_ed25519_key.pub')"
+[ "$(cut -d' ' -f2 <<< "$new")" != "$(cut -d' ' -f2 "$work/host.pub")" ] || fail "a copy kept its host key"
+on key "systemctl restart ssh"
+! on key true 2>/dev/null || fail "SSH still shows the old host key"
+echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 <<< "$new")" > "$work/known"
+on key true || fail "no login at the copy"
+ok "a copy gets a host key of its own"

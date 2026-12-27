@@ -1,0 +1,16 @@
+[Unit]
+Description=This machine's SSH keys and name, from Vultr
+ConditionFirmware=smbios-field(sys_vendor = Vultr)
+After=systemd-networkd.service
+# So that nobody meets a host key that is about to go.
+Before=ssh.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/winfer-os/seed-vultr
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,1 +1,1 @@
-root=LABEL=winfer-os rw quiet console=hvc0 systemd.getty_auto=no audit=0 lsm=landlock
+root=LABEL=winfer-os rw quiet console=tty0 console=hvc0 systemd.getty_auto=no audit=0 lsm=landlock

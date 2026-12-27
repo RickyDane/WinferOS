@@ -1,0 +1,57 @@
+#!/bin/sh
+# What seed does for Lima, for a server at Vultr that was made from this image: root's SSH keys, the host name
+# and the host key, from Vultr's metadata service. Once for each server, so that a key somebody takes out
+# stays out. A server made from another one's snapshot is a new one, and gets a host key of its own.
+#
+# https://docs.vultr.com/platform/instance-metadata/instance and cloud-init's DataSourceVultr describe the service.
+set -eu
+umask 077
+
+done_for=/var/lib/winfer-os/instance
+work="$(mktemp -d /run/winfer-seed.XXXXXX)"
+trap 'rm -rf "$work"' EXIT
+tries=0
+# Vultr has user-data in there only for those who say that they are cloud-init.
+until curl -fsS -m 3 --noproxy '*' -H 'Metadata-Token: cloudinit' http://169.254.169.254/v1.json -o "$work/v1.json" 2>"$work/error"; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 90 ] || { echo "no answer from Vultr's metadata service: $(cat "$work/error")" >&2; exit 1; }
+  sleep 0.5
+done
+value() { jq -r "$1" "$work/v1.json"; }
+
+id="$(value '."instance-v2-id" // empty')"
+[ -n "$id" ] || { echo "Vultr's metadata has no instance id" >&2; exit 1; }
+before="$(cat "$done_for" 2>/dev/null || true)"
+[ "$id" != "$before" ] || exit 0
+
+mkdir -p /root/.ssh
+touch /root/.ssh/authorized_keys
+value '."public-keys" // empty | if type == "array" then .[] else split("\n")[] end' | while IFS= read -r key; do
+  case "$key" in ssh-* | ecdsa-* | sk-*) ;; *) continue ;; esac
+  grep -qxF -- "$key" /root/.ssh/authorized_keys || printf '%s\n' "$key" >> /root/.ssh/authorized_keys
+done
+
+name="$(value '.hostname // empty')"
+if printf '%s' "$name" | grep -qxE '[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?'; then
+  echo "$name" > /etc/hostname
+  chmod 0644 /etc/hostname
+  hostname "$name"
+  grep -q "[[:space:]]$name\$" /etc/hosts || printf '127.0.1.1\t%s\n' "$name" >> /etc/hosts
+fi
+
+# Whoever makes the server can pass its host key along, in user-data the way cloud-init takes it (ssh_keys:
+# ed25519_private), and so knows at the first login that it's the right server.
+hostkey=/etc/ssh/ssh_host_ed25519_key
+value '."user-data" // empty' | sed -n '/-----BEGIN OPENSSH PRIVATE KEY-----/,/-----END OPENSSH PRIVATE KEY-----/p' | sed 's/^[[:space:]]*//' > "$work/key"
+if public="$(ssh-keygen -y -P "" -f "$work/key" 2>/dev/null)" && [ "${public%% *}" = ssh-ed25519 ]; then
+  rm -f /etc/ssh/ssh_host_*
+  cp "$work/key" "$hostkey"
+  printf '%s\n' "$public" > "$hostkey.pub"
+  chmod 0644 "$hostkey.pub"
+elif [ -n "$before" ]; then
+  rm -f /etc/ssh/ssh_host_*
+  ssh-keygen -q -t ed25519 -N "" -f "$hostkey"
+fi
+
+mkdir -p "${done_for%/*}"
+echo "$id" > "$done_for"

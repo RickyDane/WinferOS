@@ -208,7 +208,7 @@ There's no Docker in it.
 | `os/base.sh` | Turns a Debian 13 into WinferOS, a running one or the image's |
 | `tools/` | The text tools. `tools/build.sh` builds them into `os/tools/`, which the image and a server's installation need |
 | `os/rootfs/` | The files it puts there. `usr/local/lib/winfer-os/on-demand.list` says which command comes from which package; `setup` in the same folder makes a machine somebody's |
-| `image/` | Builds the VM's disk image: `image/build.sh <output folder>` as root on Debian 13, on WinferOS too. It needs the packages that `.github/workflows/check.yml` installs |
+| `image/` | Builds the VM's disk image: `image/build.sh <output folder>` as root on Debian 13, on WinferOS too. It needs the packages that `.github/workflows/check.yml` installs. With `WINFER_OS_RAW=1 WINFER_OS_DISK=1900M` it makes a raw one that Vultr takes as a snapshot (from a URL, with UEFI); a server made from it gets root's SSH keys, name and host key from Vultr. `install.sh --host` then sets it up |
 | `image/release.sh` | Puts together what a release has besides the images. For the workflows |
 | `test/scripts.sh` | shellcheck, and what the installer refuses. Linux |
 | `test/winfer-check.sh` | Whether `winfer-check` finds what a project's own commands find |

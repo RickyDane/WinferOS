@@ -81,12 +81,18 @@ jobs:
             set -e
             apt-get -qq update
             apt-get -qq install -y --no-install-recommends mmdebstrap dosfstools xfsprogs fdisk qemu-utils binutils ca-certificates python3 udev >/dev/null
-            sh /src/image/build.sh /out'
+            sh /src/image/build.sh /out
+            if [ "$1" = amd64 ]; then WINFER_OS_RAW=1 WINFER_OS_DISK=1900M sh /src/image/build.sh /out/raw; fi' sh ${{ matrix.arch }}
       - name: Start it and check
         run: |
           sudo apt-get -qq update
           sudo apt-get -qq install -y ${{ matrix.qemu }} xorriso >/dev/null
           sudo test/image.sh out/winfer-os-${{ matrix.arch }}.qcow2
+      - name: Start it as a server at Vultr
+        if: matrix.arch == 'amd64'
+        run: |
+          sudo test/vultr.sh out/raw/winfer-os-amd64.raw
+          sudo rm -r out/raw
       - uses: actions/upload-artifact@v7
         with:
           name: image-${{ matrix.arch }}

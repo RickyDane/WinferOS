@@ -44,6 +44,10 @@ jq -e '.error | contains("host key")' <<< "$out" >/dev/null
 stub ssh 'echo "root@example.org: Permission denied (publickey,password)." >&2; exit 255'
 exits 1 "so is one without a key of ours" --host root@example.org --yes --json
 jq -e '.error | contains("ssh-copy-id")' <<< "$out" >/dev/null
+stub ssh 'case "$*" in *authorized_keys*) exit 255 ;; esac'
+stub sleep ''
+exits 1 "a lost connection isn't taken for a missing key" --host root@example.org --yes --json
+jq -e '.error | contains("lost the SSH connection")' <<< "$out" >/dev/null
 
 # Piped, in a folder that has files like ours.
 stub curl 'exit 22'
