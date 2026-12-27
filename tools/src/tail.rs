@@ -74,7 +74,53 @@ fn last(f: &In, lines: bool, n: u64, plus: bool, end: u8, out: &mut Out) -> Resu
     Ok(())
 }
 
-struct Followed { name: &'static [u8], file: Option<In>, at: i64, gone: bool }
+struct Followed {
+    name: &'static [u8],
+    file: Option<In>,
+    at: i64,
+    /// Whether it could be opened, and why not. -1: it can't be followed.
+    there: bool,
+    err: i32,
+    given_up: bool,
+}
+
+impl Followed {
+    /// Opens it again and says what changed. `retry`: files that aren't there may still come.
+    fn again(&mut self, by_name: bool, retry: bool) {
+        let (was, before) = (self.there, self.err);
+        let title = if self.name == b"-" { b"standard input" } else { self.name };
+        let say = |what: &str| warn([&quoted(title)[..], what.as_bytes()].concat());
+        let now = input_at_once(self.name);
+        self.there = now.is_ok() || !retry;
+        let close = |f: Option<In>| if let Some(f) = f && f.fd > 0 { unsafe { libc::close(f.fd) }; };
+        match now {
+            Err(e) => {
+                self.err = e;
+                if !self.there { if was { say(&format!(" has become inaccessible: {}", error_text(e))) } } else if before != e { warn([&quoted_if(title)[..], b": ", error_text(e).as_bytes()].concat()) }
+                close(self.file.take());
+            }
+            Ok(f) if f.dir => {
+                (self.err, self.there, self.given_up) = (-1, false, !(retry && by_name));
+                if was || before != -1 { say(if self.given_up { " has been replaced with an untailable file; giving up on this name" } else { " has been replaced with an untailable file" }) }
+                close(Some(f));
+                close(self.file.take());
+            }
+            Ok(f) => {
+                self.err = 0;
+                if before != 0 && before != libc::ENOENT { say(" has become accessible") } else {
+                    match &self.file {
+                        None => say(" has appeared;  following new file"),
+                        Some(old) if old.ino != f.ino => say(" has been replaced;  following new file"),
+                        _ => return close(Some(f)),
+                    }
+                }
+                if f.regular { f.seek(0, libc::SEEK_SET); }
+                self.at = 0;
+                close(self.file.replace(f));
+            }
+        }
+    }
+}
 
 pub fn tail(args: &[&'static [u8]]) -> i32 {
     let (mut lines, mut n, mut plus, mut show, mut end) = (true, 10, false, None, b'\n');
@@ -94,7 +140,7 @@ pub fn tail(args: &[&'static [u8]]) -> i32 {
         }
     }
     let f = opts::read(args, "c:n:fFqs:vz0123456789", &[("bytes", 1, 'c' as i32), ("follow", 2, L), ("lines", 1, 'n' as i32), ("max-unchanged-stats", 1, L + 1), ("pid", 1, L + 2), ("quiet", 0, 'q' as i32), ("retry", 0, L + 3),
-        ("silent", 0, 'q' as i32), ("sleep-interval", 1, 's' as i32), ("verbose", 0, 'v' as i32), ("zero-terminated", 0, 'z' as i32)], 1);
+        ("silent", 0, 'q' as i32), ("sleep-interval", 1, 's' as i32), ("verbose", 0, 'v' as i32), ("zero-terminated", 0, 'z' as i32), ("-disable-inotify", 0, L + 4), ("-presume-input-pipe", 0, L + 4)], 1);
     for (o, v) in f.opts {
         match o {
             99 | 110 => {
@@ -114,81 +160,89 @@ pub fn tail(args: &[&'static [u8]]) -> i32 {
         }
     }
     if retry && !follow { warn("warning: --retry ignored; --retry is useful only when following") }
+    if retry && follow && !by_name { warn("warning: --retry only effective for the initial open") }
     if !pid.is_empty() && !follow { warn("warning: PID ignored; --pid=PID is useful only when following") }
     let names = if f.rest.is_empty() { vec![&b"-"[..]] } else { f.rest };
     if by_name && names.contains(&&b"-"[..]) { die(1, "cannot follow '-' by name") }
     if n == 0 && !follow && !plus { return 0 }
     let titles = show.unwrap_or(names.len() > 1);
     let (mut out, mut code, mut first) = (Out::new(1), 0, true);
+    if follow && names.contains(&&b"-"[..]) && (names.len() > 1 || !pid.is_empty()) && unsafe { libc::isatty(0) } == 1 { warn("warning: following standard input indefinitely is ineffective") }
+    // (Asked before a file gets the number of an output that is closed.)
+    if follow && let Err(e) = stat_of(1) { die(1, format!("standard output: {}", error_text(e))) }
     let mut open = Vec::new();
+    // One file alone may keep this waiting.
+    let wait = !follow || (names.len() == 1 && pid.is_empty());
     for &name in &names {
         let title: &[u8] = if name == b"-" { b"standard input" } else { name };
-        let f = match input(name) {
+        let f = match if wait { input(name) } else { input_at_once(name) } {
             Ok(f) => f,
             Err(e) => {
-                out.warn([b"cannot open ", &quoted(title)[..], b" for reading: ", error_text(e).as_bytes()].concat());
+                let t = error_text(e);
+                if name == b"-" {
+                    if titles { heading(&mut out, name, &mut first) }
+                    out.warn(format!("cannot fstat 'standard input': {t}"));
+                    if follow { out.warn(format!("error reading 'standard input': {t}")) }
+                } else { out.warn([b"cannot open ", &quoted(title)[..], b" for reading: ", t.as_bytes()].concat()) }
                 code = 1;
-                if follow && retry { open.push(Followed { name, file: None, at: 0, gone: true }) }
+                open.push(Followed { name, file: None, at: 0, there: !retry, err: e, given_up: !retry });
                 continue;
             }
         };
         if titles { heading(&mut out, name, &mut first) }
-        if let Err(e) = last(&f, lines, n, plus, end, &mut out) {
+        let r = last(&f, lines, n, plus, end, &mut out).or_else(|e| if follow && e == libc::EAGAIN { Ok(()) } else { Err(e) });
+        if let Err(e) = r {
             out.warn([b"error reading ", &quoted(title)[..], b": ", error_text(e).as_bytes()].concat());
             code = 1;
-            if follow { out.warn([&quoted_if(title)[..], b": cannot follow end of this type of file; giving up on this name"].concat()) }
-            continue;
         }
+        if follow && f.dir { out.warn([&quoted_if(title)[..], b": cannot follow end of this type of file", if retry { b"" } else { b"; giving up on this name" }].concat()) }
         let at = f.seek(0, libc::SEEK_CUR);
-        open.push(Followed { name, file: Some(f), at, gone: false });
+        let ok = r.is_ok();
+        if !ok && f.fd > 0 { unsafe { libc::close(f.fd) }; }
+        let dir = f.dir;
+        open.push(Followed { name, file: ok.then_some(f), at, there: !dir, err: -(!ok as i32), given_up: !ok && !retry });
     }
     out.flush();
     if !follow { return code }
     // A pipe has ended when its end was read.
-    open.retain(|f| f.name != b"-" || f.file.as_ref().is_some_and(|f| f.regular));
-    if open.is_empty() { if code != 0 { warn("no files remaining") } return code }
+    open.retain(|f| f.name != b"-" || f.file.as_ref().is_none_or(|f| f.regular || !stat_of(f.fd).is_ok_and(|s| is(&s, libc::S_IFIFO))));
+    if open.is_empty() { return code }
     let mut shown = open.last().map(|f| f.name);
     let step = if pause > 0.0 { (pause * 1000.0).clamp(1.0, 100.0) as i32 } else { 10 };
     let mut buf = Vec::new();
     loop {
         let alive = pid.is_empty() || pid.iter().any(|p| unsafe { libc::kill(*p, 0) } == 0 || errno() == libc::EPERM);
         for f in &mut open {
-            if by_name {
-                let now = input(f.name);
-                match now {
-                    Err(e) => {
-                        if !f.gone { warn([&quoted(f.name)[..], b" has become inaccessible: ", error_text(e).as_bytes()].concat()); f.gone = true; f.file = None }
-                        continue;
-                    }
-                    Ok(g) => if f.file.as_ref().is_none_or(|o| o.ino != g.ino) {
-                        warn([&quoted(f.name)[..], if f.gone { b" has appeared;  following new file" } else { b" has been replaced;  following new file" }].concat());
-                        f.gone = false;
-                        f.at = 0;
-                        f.file = Some(g);
-                    }
+            if f.given_up { continue }
+            if f.file.is_none() { out.flush(); f.again(by_name, retry) }
+            let title = if f.name == b"-" { b"standard input" } else { f.name };
+            // What was still written to the old file comes before the new one.
+            for look in [by_name, false] {
+                let Some(file) = &f.file else { break };
+                if file.regular && stat_of(file.fd).is_ok_and(|s| (s.st_size as i64) < f.at) {
+                    out.warn([&quoted_if(title)[..], b": file truncated"].concat());
+                    file.seek(0, libc::SEEK_SET);
+                    f.at = 0;
                 }
-            } else if f.file.is_none() {
-                if let Ok(g) = input(f.name) { warn([&quoted(f.name)[..], b" has appeared;  following new file"].concat()); f.gone = false; f.file = Some(g) } else { continue }
-            }
-            let Some(file) = &f.file else { continue };
-            if file.regular && stat_of(file.fd).is_ok_and(|s| (s.st_size as i64) < f.at) {
-                warn([&quoted_if(f.name)[..], b": file truncated"].concat());
-                file.seek(0, libc::SEEK_SET);
-                f.at = 0;
-            }
-            loop {
-                buf.clear();
-                match file.read(&mut buf, 1 << 16) { Ok(n) if n > 0 => f.at += n as i64, _ => break }
-                if titles && shown != Some(f.name) { heading(&mut out, f.name, &mut first); shown = Some(f.name) }
-                out.put(&buf);
+                loop {
+                    buf.clear();
+                    match file.read(&mut buf, 1 << 16) { Ok(n) if n > 0 => f.at += n as i64, _ => break }
+                    if titles && shown != Some(f.name) { heading(&mut out, f.name, &mut first); shown = Some(f.name) }
+                    out.put(&buf);
+                    if !file.regular { out.flush() }
+                }
+                if !look || crate::walk::stat(f.name).is_ok_and(|s| (s.st_dev as u64, s.st_ino as u64) == file.ino) { break }
+                out.flush();
+                f.again(by_name, retry);
             }
         }
         out.flush();
+        if !(retry && by_name) && !open.iter().any(|f| f.file.is_some() || (!f.given_up && retry)) { warn("no files remaining"); return 1 }
         if !alive { return code }
         // Ends with whoever reads this.
         let mut p = libc::pollfd { fd: 1, events: 0, revents: 0 };
         if unsafe { libc::poll(&mut p, 1, step) } > 0 {
-            if p.revents & (libc::POLLERR | libc::POLLHUP) != 0 { return code }
+            if p.revents & (libc::POLLERR | libc::POLLHUP) != 0 { unsafe { libc::raise(libc::SIGPIPE) }; return 1 }
             unsafe { libc::usleep(step as u32 * 1000) };
         }
     }

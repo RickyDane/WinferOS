@@ -378,7 +378,7 @@ impl Re {
         if set.is_some() { return Err("missing terminating ] for character class".into()) }
         if remarks { t.push('\n') }
         let o = Opts { multi: false, ..o };
-        if !slow && let Some(f) = fast(&t, whole, differs, &o) { return Ok(Re { kind: Kind::Fast(Box::new(f)), groups: 0, plain: false, lines: o.lines, warnings: Vec::new() }) }
+        if !slow && let Some(f) = fast(&t, whole, differs, &o) { return Ok(Re { kind: Kind::Fast(Box::new(f)), groups: 0, plain: false, counted: false, lines: o.lines, warnings: Vec::new() }) }
         let hint = if remarks || some_all && o.lines { None } else { hint(&t, &o) };
         // Nothing fits a byte that isn't text.
         let broken = if o.utf8 { r"\x{10ff80}-\x{10ffff}" } else { "" };
@@ -386,6 +386,6 @@ impl Re {
         let t = t.replace(EDGE, &format!("(?:(?<=[{WORD}])(?![{WORD}])|(?<![{WORD}])(?=[{WORD}]))")).replace(NO_EDGE, &format!("(?:(?<=[{WORD}])(?=[{WORD}])|(?<![{WORD}])(?![{WORD}]))"))
             .replace(BROKEN, broken).replace(DOT, &dot);
         let t = match whole { Whole::Word => format!("(?<![{WORD}])(?:{t})(?![{WORD}])"), Whole::Line => format!("^(?:{t})$"), Whole::No => t };
-        Ok(Re { kind: Kind::Back(vec![Self::back(&t, &o)?], if o.utf8 { RAW } else { 0 }, hint), groups: 0, plain: false, lines: o.lines, warnings: Vec::new() })
+        Ok(Re { kind: Kind::Back(vec![Self::back(&t, &o)?], if o.utf8 { RAW } else { 0 }, hint), groups: 0, plain: false, counted: false, lines: o.lines, warnings: Vec::new() })
     }
 }

@@ -19,10 +19,16 @@ impl Colors {
         let c = |s: &str| s.as_bytes().to_vec();
         let mut k = Colors { on, selected: c(""), context: c(""), hit: c("01;31"), context_hit: c("01;31"), name: c("35"), line: c("32"), byte: c("32"), sep: c("36"), reverse: false, no_erase: false };
         if !on { return k }
+        // The old name for the colour of what fits.
+        let old = var("GREP_COLOR").filter(|v| v.iter().all(|b| b.is_ascii_digit() || *b == b';'));
+        let (mut hit, mut context) = (old.is_some(), old.is_some());
+        if let Some(v) = old { (k.hit, k.context_hit) = (v.to_vec(), v.to_vec()) }
         for part in var("GREP_COLORS").unwrap_or(b"").split(|b| *b == b':') {
             let (name, v) = part.split_at(memchr(b'=', part).unwrap_or(part.len()));
             let v = v.get(1..).unwrap_or(b"").to_vec();
             if !v.iter().all(|b| b.is_ascii_digit() || *b == b';') { break }
+            hit &= !matches!(name, b"mt" | b"ms");
+            context &= !matches!(name, b"mt" | b"mc");
             match name {
                 b"mt" => { k.hit = v.clone(); k.context_hit = v }
                 b"ms" => k.hit = v, b"mc" => k.context_hit = v, b"sl" => k.selected = v, b"cx" => k.context = v,
@@ -30,6 +36,7 @@ impl Colors {
                 b"rv" => k.reverse = true, b"ne" => k.no_erase = true, _ => {}
             }
         }
+        if let Some(v) = old && (hit || context) { let v = String::from_utf8_lossy(v); warn(format!("warning: GREP_COLOR='{v}' is deprecated; use GREP_COLORS='mt={v}'")) }
         k
     }
     fn start(&self, c: &[u8], out: &mut Vec<u8>) {
@@ -682,7 +689,7 @@ pub fn grep(args: &[&'static [u8]], kind: Option<u8>) -> i32 {
     j.follow = follow;
     walk::set_locale();
     let whole = if whole_line { Whole::Line } else if word { Whole::Word } else { Whole::No };
-    if (j.most == 0 || (list.len() == 1 && list[0].is_empty() && j.invert && whole == Whole::No)) && j.list != List::Without { return 1 }
+    if (j.most == 0 || (list.is_empty() && !j.invert) || (list.len() == 1 && list[0].is_empty() && j.invert && whole == Whole::No)) && j.list != List::Without { return 1 }
     o.lines = j.eol == b'\n';
     o.extended = kind == b'E';
     let spans = (j.only || color) && !j.count && j.list == List::No && !j.quiet;
@@ -724,7 +731,8 @@ pub fn grep(args: &[&'static [u8]], kind: Option<u8>) -> i32 {
         for w in words {
             let mut p = Piece::default();
             let name = if w == b"-" { j.label } else { w };
-            match input(w) {
+            // To leave out a named pipe, it must not wait for who writes into it.
+            match if devices == Some(true) { input_at_once(w) } else { input(w) } {
                 Ok(f) => {
                     if w != b"-" && !f.dir && left_out(&j.files, w, true) { continue }
                     if w != b"-" && (f.dir && (dirs == b's' || j.exclude_dir.iter().any(|g| fits(g, w, true)))) || w != b"-" && (devices == Some(true) && !f.dir && !f.regular) { continue }

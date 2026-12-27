@@ -1,6 +1,7 @@
 use crate::opts::{self, L};
 use crate::util::*;
 use crate::walk::{self, Glob, join};
+use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -41,10 +42,15 @@ struct Set {
     mark: u8,
     blocks_in: Unit, sizes_in: Unit, unit_text: String,
     width: usize, tab: usize, colors: Option<Colors>, links: bool, eol: u8, when: (Vec<u8>, Vec<u8>), hide: Vec<Glob>, ignore: Vec<Glob>, now: (i64, i64),
+    dired: Option<RefCell<Places>>,
 }
 
-/// LS_COLORS: what kinds of files look like, and endings.
-struct Colors { kinds: HashMap<[u8; 2], Vec<u8>>, ends: Vec<(Vec<u8>, Vec<u8>)>, used: std::cell::Cell<bool> }
+/// For `--dired`: where names and folders stand in the output, and how much of it came before the text at hand.
+#[derive(Default)]
+struct Places { names: Vec<usize>, folders: Vec<usize>, before: usize }
+
+/// LS_COLORS: what kinds of files look like, and endings (with whether capital letters matter).
+struct Colors { kinds: HashMap<[u8; 2], Vec<u8>>, ends: Vec<(Vec<u8>, Vec<u8>, bool)>, used: Cell<bool>, bytes: Cell<usize> }
 
 impl Colors {
     fn new() -> Colors {
@@ -55,10 +61,25 @@ impl Colors {
         for p in var("LS_COLORS").unwrap_or(b"").split(|b| *b == b':') {
             let Some(e) = p.iter().rposition(|b| *b == b'=') else { continue };
             let (k, v) = (&p[..e], &p[e + 1..]);
-            if let Some(end) = k.strip_prefix(b"*") { ends.push((end.to_ascii_lowercase(), v.to_vec())) } else if let Ok(k) = k.try_into() { kinds.insert(k, v.to_vec()); }
+            if let Some(end) = k.strip_prefix(b"*") { ends.push((end.to_vec(), v.to_vec(), false)) } else if let Ok(k) = k.try_into() { kinds.insert(k, v.to_vec()); }
         }
+        // The last one counts. Two that differ in capital letters only, and in their colours, are taken as they are.
         ends.reverse();
-        Colors { kinds, ends, used: std::cell::Cell::new(false) }
+        let mut gone = vec![false; ends.len()];
+        for i in 0..ends.len() {
+            let mut same = false;
+            for k in i + 1..ends.len() {
+                if gone[k] || !ends[i].0.eq_ignore_ascii_case(&ends[k].0) { continue }
+                if ends[i].0 == ends[k].0 || same { gone[k] = true } else if ends[i].1 == ends[k].1 { gone[k] = true; same = true } else { ends[i].2 = true; ends[k].2 = true }
+            }
+        }
+        let mut gone = gone.into_iter();
+        ends.retain(|_| !gone.next().unwrap());
+        Colors { kinds, ends, used: Cell::new(false), bytes: Cell::new(0) }
+    }
+    /// Links look like what they lead to.
+    fn through(&self) -> bool {
+        self.kinds[b"ln"] == b"target"
     }
     fn kind(&self, k: &[u8; 2]) -> Option<&[u8]> {
         self.kinds.get(k).map(|v| &v[..]).filter(|v| !matches!(*v, b"" | b"0" | b"00"))
@@ -74,21 +95,44 @@ impl Colors {
                 if mode & libc::S_ISVTX != 0 && mode & 0o002 != 0 && self.kind(b"tw").is_some() { b"tw" } else if mode & 0o002 != 0 && self.kind(b"ow").is_some() { b"ow" }
                 else if mode & libc::S_ISVTX != 0 && self.kind(b"st").is_some() { b"st" } else { b"di" }
             }
-            libc::DT_LNK => if broken && self.kind(b"or").is_some() { b"or" } else { b"ln" },
-            libc::DT_FIFO => b"pi", libc::DT_SOCK => b"so", libc::DT_BLK => b"bd", libc::DT_CHR => b"cd", _ => if target { b"mi" } else { b"or" },
+            libc::DT_LNK => if broken && (self.through() || self.kind(b"or").is_some()) { b"or" } else { b"ln" },
+            libc::DT_FIFO => b"pi", libc::DT_SOCK => b"so", libc::DT_BLK => b"bd", libc::DT_CHR => b"cd", _ => if target && self.kind(b"mi").is_some() { b"mi" } else { b"or" },
         };
         if own == b"fi" {
-            let low = name.to_ascii_lowercase();
-            if let Some((_, v)) = self.ends.iter().find(|(e, _)| low.ends_with(e)) { return Some(v) }
+            let fits = |e: &[u8], exact: bool| name.len() >= e.len() && if exact { name.ends_with(e) } else { name[name.len() - e.len()..].eq_ignore_ascii_case(e) };
+            if let Some((_, v, _)) = self.ends.iter().find(|(e, _, exact)| fits(e, *exact)) { return Some(v) }
         }
-        self.kind(own)
+        self.kinds.get(own).map(|v| &v[..])
     }
-    fn put(&self, c: Option<&[u8]>, t: &[u8], out: &mut Vec<u8>) {
-        let Some(c) = c else { return out.extend_from_slice(t) };
-        let (l, r) = (&self.kinds[b"lc"], &self.kinds[b"rc"]);
+    /// A code for the terminal; it doesn't count for `--dired`.
+    fn code(&self, t: &[u8], out: &mut Vec<u8>) {
         // Once at the start: whatever was on before goes off.
-        if !self.used.replace(true) { out.extend([&l[..], &self.kinds[b"rs"], r].concat()) }
-        out.extend([&l[..], c, r, t, l, &self.kinds[b"rs"], r].concat());
+        if !self.used.replace(true) { self.end(out) }
+        out.extend_from_slice(t);
+        self.bytes.set(self.bytes.get() + t.len());
+    }
+    fn end(&self, out: &mut Vec<u8>) {
+        match self.kinds.get(b"ec") { Some(e) => self.code(e, out), None => self.code(&[&self.kinds[b"lc"][..], &self.kinds[b"rs"], &self.kinds[b"rc"]].concat(), out) }
+    }
+    fn start(&self, c: &[u8], out: &mut Vec<u8>) {
+        self.code(&[&self.kinds[b"lc"][..], c, &self.kinds[b"rc"]].concat(), out)
+    }
+    /// The colour of text that has none of its own.
+    fn normal(&self, out: &mut Vec<u8>) {
+        if let Some(c) = self.kind(b"no") { self.start(c, out) }
+    }
+    /// `wraps`: the text may go on in the next line of the screen, so the rest of that is cleared.
+    fn put(&self, c: Option<&[u8]>, t: &[u8], wraps: bool, out: &mut Vec<u8>) {
+        let normal = self.kind(b"no").is_some();
+        if let Some(c) = c {
+            if normal { self.start(b"", out) }
+            self.start(c, out);
+        }
+        out.extend_from_slice(t);
+        if c.is_some() || normal {
+            self.end(out);
+            if wraps { self.code(self.kinds.get(b"cl").map_or(b"\x1b[K", |c| c), out) }
+        }
     }
 }
 
@@ -308,18 +352,30 @@ impl Set {
             _ => None,
         }
     }
-    /// A name with quotes, colour and mark; `pad`: whether others in the list have quotes, so that names line up.
-    fn name(&self, f: &File, pad: bool, out: &mut Vec<u8>) {
+    /// Whether where links lead to has to be looked at.
+    fn looks(&self) -> bool {
+        let on = |k| self.colors.as_ref().is_some_and(|c| c.kind(k).is_some());
+        self.folders_first || on(b"or") || (on(b"ex") && self.colors.as_ref().unwrap().through()) || (on(b"mi") && self.format == Format::Long)
+    }
+    /// The place in the whole output, for `--dired`.
+    fn place(&self, out: &[u8]) -> usize {
+        self.dired.as_ref().map_or(0, |d| d.borrow().before) + out.len() - self.colors.as_ref().map_or(0, |c| c.bytes.get())
+    }
+    /// A name with quotes, colour and mark; `pad`: whether others in the list have quotes, so that names line up. `at`: its column.
+    fn name(&self, f: &File, pad: bool, at: usize, out: &mut Vec<u8>) {
         let q = self.quote(&f.name);
+        let wide = q.len() + (pad && !matches!(q.first(), Some(b'\'' | b'"'))) as usize;
+        let wraps = |at: usize, n: usize| self.width > 0 && at / self.width != (at + n).saturating_sub(1) / self.width;
         if pad && !matches!(q.first(), Some(b'\'' | b'"')) { out.push(b' ') }
         let link = |t: &[u8]| if self.links { hyperlink(&f.path, t) } else { t.to_vec() };
         // The quotes that names are lined up by stay outside of the link.
         let q_link = |t: &[u8]| if self.links && pad && t.len() > 1 && matches!(t[0], b'\'' | b'"') { [&t[..1], &link(&t[1..t.len() - 1]), &t[t.len() - 1..]].concat() } else { link(t) };
+        if let Some(d) = &self.dired { let p = self.place(out); d.borrow_mut().names.extend([p, p + q.len()]) }
         match &self.colors {
             Some(c) => {
                 let broken = f.kind == libc::DT_LNK && f.to.is_none();
-                let color = if f.kind == libc::DT_LNK && !broken && c.kinds[b"ln"] == b"target" { c.of(&f.name, walk::kind(f.to.as_ref().unwrap()), f.to.as_ref(), false, false) } else { c.of(&f.name, f.kind, f.st.as_ref(), broken, false) };
-                c.put(color, &q_link(&q), out);
+                let color = if f.kind == libc::DT_LNK && !broken && c.through() { c.of(&f.name, walk::kind(f.to.as_ref().unwrap()), f.to.as_ref(), false, false) } else { c.of(&f.name, f.kind, f.st.as_ref(), broken, false) };
+                c.put(color, &q_link(&q), wraps(at, wide), out);
             }
             None => out.extend(q_link(&q)),
         }
@@ -327,16 +383,19 @@ impl Set {
             if f.link.is_empty() { return }
             out.extend_from_slice(b" -> ");
             let q = self.quote(&f.link);
-            // Where a link leads is only looked at if something needs it.
-            let always = self.mark > 1 || self.folders_first;
-            let looked = |c: &Colors| always || c.kind(b"or").is_some() || c.kind(b"mi").is_some() || (c.kinds[b"ln"] == b"target" && c.kind(b"ex").is_some());
-            match &self.colors { Some(c) if !looked(c) => c.put(None, &link(&q), out), Some(c) => c.put(c.of(&f.link, f.to.as_ref().map_or(0, walk::kind), f.to.as_ref(), false, true), &link(&q), out), None => out.extend(link(&q)) }
-            if self.mark > 0 && (always || self.colors.as_ref().is_some_and(looked)) && let Some(t) = &f.to { out.extend(self.mark(walk::kind(t), Some(t))) }
+            match &self.colors {
+                Some(c) => {
+                    let color = c.of(&f.link, f.to.as_ref().map_or(0, walk::kind), f.to.as_ref(), false, true);
+                    c.put(color, &link(&q), wraps(at + wide + 4, q.len()), out);
+                }
+                None => out.extend(link(&q)),
+            }
+            if self.mark > 0 && let Some(t) = &f.to { out.extend(self.mark(walk::kind(t), Some(t))) }
         } else if self.mark > 0 { out.extend(self.mark(f.kind, f.st.as_ref())) }
     }
 
-    /// `also`: folders that count for the columns; `quoted`: so do quotes of names that aren't there.
-    fn list(&self, files: &[File], also: &[File], quoted: bool, who: &mut Names, out: &mut Vec<u8>) {
+    /// `inside`: they are what is in one folder. `also`: folders that count for the columns; `quoted`: so do quotes of names that aren't there.
+    fn list(&self, files: &[File], also: &[File], quoted: bool, inside: bool, who: &mut Names, out: &mut Vec<u8>) {
         if files.is_empty() { return }
         // In a list or in columns, quotes stand in front of the names, so that these line up.
         let pad = (self.width > 0 || self.format == Format::Long) && matches!(self.style, Style::Shell | Style::ShellEscape | Style::CMaybe) && !matches!(self.format, Format::Commas | Format::One)
@@ -347,14 +406,20 @@ impl Set {
         let left = |out: &mut Vec<u8>, t: &[u8], w: usize| { out.extend_from_slice(t); out.resize(out.len() + w.saturating_sub(columns(t)), b' ') };
         let ino = |f: &File| f.st.as_ref().map_or("?".into(), |s| s.st_ino.to_string());
         let blocks = |f: &File| f.st.as_ref().map_or("?".into(), |s| self.count(s.st_blocks as u64 * 512, self.blocks_in));
-        let (wi, wb) = (if self.inode { widest(&|f| ino(f).len()) } else { 0 }, if self.blocks { widest(&|f| blocks(f).len()) } else { 0 });
+        // (A folder's names one per line in no order: GNU's writes each at once, not lined up.)
+        let loose = inside && self.format == Format::One && self.sort == Sort::None && !self.blocks && !self.deep;
+        let (wi, wb) = (if self.inode && !loose { widest(&|f| ino(f).len()) } else { 0 }, if self.blocks { widest(&|f| blocks(f).len()) } else { 0 });
         let front = |f: &File, out: &mut Vec<u8>, line_up: bool| {
+            if let Some(c) = &self.colors { c.normal(out) }
+            if self.dired.is_some() { out.extend_from_slice(b"  ") }
+            let start = out.len();
             if self.inode { right(out, ino(f).as_bytes(), if line_up { wi } else { 0 }); out.push(b' ') }
             if self.blocks { right(out, blocks(f).as_bytes(), if line_up { wb } else { 0 }); out.push(b' ') }
             if self.context && self.format != Format::Long { out.extend_from_slice(b"? ") }
+            start
         };
         match self.format {
-            Format::One => for f in files { front(f, out, true); self.name(f, pad, out); out.push(self.eol) },
+            Format::One => for f in files { front(f, out, true); self.name(f, pad, 0, out); out.push(self.eol) },
             Format::Long => {
                 let mut user = |id: u32| if self.numeric { None } else { who.user(id) }.unwrap_or_else(|| id.to_string().into_bytes());
                 let users: Vec<Vec<u8>> = all().map(|f| f.st.as_ref().map_or(b"?".to_vec(), |s| user(s.st_uid))).collect();
@@ -369,7 +434,7 @@ impl Set {
                 let ws = widest(&|f| if f.st.as_ref().is_some_and(device) { 0 } else { size(f).len() }).max(if wa > 0 { wa + 2 + wi2 } else { 0 });
                 let marks = all().any(|f| f.mark != b' ');
                 for (i, f) in files.iter().enumerate() {
-                    front(f, out, true);
+                    let mut start = front(f, out, true);
                     match &f.st {
                         Some(s) => out.extend_from_slice(&mode(s.st_mode)),
                         None => { out.push(match f.kind { libc::DT_DIR => b'd', libc::DT_LNK => b'l', libc::DT_FIFO => b'p', libc::DT_SOCK => b's', libc::DT_CHR => b'c', libc::DT_BLK => b'b', _ => b'-' }); out.extend_from_slice(b"?????????") }
@@ -382,6 +447,8 @@ impl Set {
                     if self.group { left(out, &groups[i], wg); out.push(b' ') }
                     if self.author { left(out, &users[i], wu); out.push(b' ') }
                     if self.context { out.extend_from_slice(b"? ") }
+                    // GNU's counts the columns of a name from here.
+                    if self.owner || self.group || self.author || self.context { start = out.len() }
                     match f.st.as_ref().filter(|s| device(s)) {
                         Some(s) => { right(out, major(s).as_bytes(), ws - 2 - wi2); out.extend_from_slice(b", "); right(out, minor(s).as_bytes(), wi2) }
                         None => right(out, size(f).as_bytes(), ws),
@@ -396,7 +463,7 @@ impl Set {
                         None => right(out, b"?", columns(&stamp(&self.when.0, (0, 0)))),
                     }
                     out.push(b' ');
-                    self.name(f, pad, out);
+                    self.name(f, pad, out.len() - start, out);
                     out.push(self.eol);
                 }
             }
@@ -408,7 +475,7 @@ impl Set {
                         if self.width == 0 || (at.wrapping_add(w).wrapping_add(2) < self.width && at <= usize::MAX.wrapping_sub(w).wrapping_sub(2)) { out.extend_from_slice(b", "); at = at.wrapping_add(2) } else { out.push(b','); out.push(self.eol); at = 0 }
                     }
                     front(f, out, false);
-                    self.name(f, false, out);
+                    self.name(f, false, at, out);
                     at = at.wrapping_add(w);
                 }
                 out.push(self.eol);
@@ -422,7 +489,7 @@ impl Set {
                         let i = if self.format == Format::Columns { c * rows + r } else { r * widths.len() + c };
                         let Some(f) = files.get(i) else { break };
                         front(f, out, true);
-                        self.name(f, pad, out);
+                        self.name(f, pad, at, out);
                         let more = if self.format == Format::Columns { i + rows < files.len() } else { c + 1 < widths.len() && i + 1 < files.len() };
                         if !more { break }
                         if self.width == 0 { out.extend(b"  "); continue }
@@ -470,8 +537,9 @@ impl Set {
     fn file(&self, name: Vec<u8>, path: Vec<u8>, kind: u8, given: bool, failed: &mut i32) -> Option<File> {
         let mut f = File { name, path, kind, st: None, link: Vec::new(), to: None, mark: b' ', born: None, lost: false };
         // Colours and marks need to know who may run it.
-        let look = given || self.needs_stat() || self.inode || kind == libc::DT_UNKNOWN || (kind == libc::DT_REG && (self.mark == 3 || self.colors.is_some())) || (kind == libc::DT_DIR && self.colors.is_some())
-            || (kind == libc::DT_LNK && (self.colors.is_some() || self.folders_first || self.follow == Follow::All && (self.mark > 0 || self.deep || self.links)));
+        let on = |of: &[&[u8; 2]]| self.colors.as_ref().is_some_and(|c| of.iter().any(|k| c.kind(k).is_some()));
+        let look = given || self.needs_stat() || self.inode || kind == libc::DT_UNKNOWN || (kind == libc::DT_REG && (self.mark == 3 || on(&[b"ex", b"su", b"sg"]))) || (kind == libc::DT_DIR && on(&[b"ow", b"st", b"tw"]))
+            || (kind == libc::DT_LNK && (self.looks() || self.colors.as_ref().is_some_and(Colors::through) || self.follow == Follow::All && (self.mark > 0 || self.deep || self.links || self.colors.is_some())));
         if !look { return Some(f) }
         let follow = self.follow == Follow::All || (given && (self.follow == Follow::Given || self.follow == Follow::Folders));
         let mut st = if follow { walk::stat(&f.path) } else { walk::lstat(&f.path) };
@@ -492,14 +560,14 @@ impl Set {
             }
         }
         let long = self.format == Format::Long;
-        if f.kind == libc::DT_LNK && (long || self.colors.is_some() || self.folders_first) {
+        if f.kind == libc::DT_LNK && (long || self.looks()) {
             if long {
                 match std::fs::read_link(std::ffi::OsStr::from_bytes(&f.path)) {
                     Ok(l) => f.link = l.into_os_string().into_vec(),
                     Err(e) => self.fail(&f.path, e.raw_os_error().unwrap_or(0), b"cannot read symbolic link ", 1, failed),
                 }
             }
-            if self.colors.is_some() || self.folders_first || self.mark > 0 { f.to = walk::stat(&f.path).ok() }
+            if self.looks() || self.mark > 1 { f.to = walk::stat(&f.path).ok() }
         }
         if long && f.kind != libc::DT_LNK {
             let mut x = [0u8; 4096];
@@ -551,6 +619,14 @@ const STYLES: &[(&str, Style)] = &[("literal", Style::Literal), ("shell", Style:
     ("c", Style::C), ("c-maybe", Style::CMaybe), ("escape", Style::Escape), ("locale", Style::Locale), ("clocale", Style::Locale)];
 const WHEN: &[(&str, u8)] = &[("always", 2), ("yes", 2), ("force", 2), ("never", 0), ("no", 0), ("none", 0), ("auto", 1), ("tty", 1), ("if-tty", 1)];
 
+/// A width as C has numbers: `0x10` and `010` too. What is too large becomes 0, which is no limit.
+fn any_base(v: &[u8]) -> Option<usize> {
+    let (d, base) = match v { [b'0', b'x' | b'X', d @ ..] => (d, 16), [b'0', d @ ..] if !d.is_empty() => (d, 8), d => (d, 10) };
+    if d.is_empty() || !d.iter().all(|b| (*b as char).is_digit(base)) { return None }
+    let n = d.iter().fold(0u64, |n, b| n.saturating_mul(base as u64).saturating_add((*b as char).to_digit(base).unwrap() as u64));
+    Some(if n > i64::MAX as u64 { 0 } else { n as usize })
+}
+
 /// `as_`: 0 for `ls`, 1 for `dir`, 2 for `vdir`.
 pub fn ls(args: &[&'static [u8]], as_: u8) -> i32 {
     let tty = unsafe { libc::isatty(1) } == 1;
@@ -559,7 +635,7 @@ pub fn ls(args: &[&'static [u8]], as_: u8) -> i32 {
         format: match as_ { 1 => Format::Columns, 2 => Format::Long, _ if tty => Format::Columns, _ => Format::One }, sort: Sort::Name, reverse: false, time: Time::Modified,
         style: if as_ > 0 { Style::Escape } else if tty { Style::ShellEscape } else { Style::Literal }, hide_control: tty && as_ == 0, follow: Follow::Folders,
         all: 0, dirs: false, folders_first: false, inode: false, blocks: false, deep: false, owner: true, group: true, author: false, numeric: false, context: false, mark: 0,
-        blocks_in: Unit::Size(1024), sizes_in: Unit::Size(1), unit_text: String::new(), width: 80, tab: 8, colors: None, links: false, eol: b'\n', when: (Vec::new(), Vec::new()), hide: Vec::new(), ignore: Vec::new(), now: now(),
+        blocks_in: Unit::Size(1024), sizes_in: Unit::Size(1), unit_text: String::new(), width: 80, tab: 8, colors: None, links: false, eol: b'\n', when: (Vec::new(), Vec::new()), hide: Vec::new(), ignore: Vec::new(), now: now(), dired: None,
     };
     if let Some(v) = var("QUOTING_STYLE") {
         match STYLES.iter().find(|x| x.0.as_bytes() == v) { Some(x) => s.style = x.1, None => warn([b"ignoring invalid value of environment variable QUOTING_STYLE: ", &quote(v)[..]].concat()) }
@@ -569,8 +645,8 @@ pub fn ls(args: &[&'static [u8]], as_: u8) -> i32 {
         let mut w = unsafe { std::mem::zeroed::<libc::winsize>() };
         if unsafe { libc::ioctl(1, libc::TIOCGWINSZ as _, &mut w) } == 0 && w.ws_col > 0 { asked = Some(w.ws_col as usize) }
     }
-    if let Some(n) = var("COLUMNS").and_then(parse) { asked = Some(n as usize) }
-    if let Some(n) = var("TABSIZE").and_then(parse) { s.tab = n as usize }
+    if let Some(n) = var("COLUMNS").and_then(any_base) { asked = Some(n) }
+    if let Some(n) = var("TABSIZE").and_then(any_base) { s.tab = n }
     if var("POSIXLY_CORRECT").is_some() { s.blocks_in = Unit::Size(512) }
     for v in ["LS_BLOCK_SIZE", "BLOCK_SIZE", "BLOCKSIZE"] {
         if let Some((u, t)) = var(v).and_then(unit) { if v != "BLOCKSIZE" { s.sizes_in = u } s.blocks_in = u; s.unit_text = t; break }
@@ -600,20 +676,22 @@ pub fn ls(args: &[&'static [u8]], as_: u8) -> i32 {
             18 => { s.eol = 0; if s.format != Format::Long { s.format = Format::One } s.colors = None; s.style = Style::Literal; s.hide_control = false }
             _ => match c as u8 {
                 b'a' => s.all = 2, b'A' => s.all = 1, b'b' => s.style = Style::Escape, b'B' => { s.ignore.push(Glob::new(b"*~")); s.ignore.push(Glob::new(b".*~")) }
-                b'c' => { s.time = Time::Changed; time_set = true } b'C' => s.format = Format::Columns, b'd' => s.dirs = true, b'D' => {}
+                b'c' => { s.time = Time::Changed; time_set = true } b'C' => s.format = Format::Columns, b'd' => s.dirs = true, b'D' => { s.format = Format::Long; s.links = false; s.dired = Some(RefCell::default()) }
                 b'f' => { s.all = 2; sort = Some(Sort::None) } b'F' => s.mark = 3, b'g' => { s.format = Format::Long; s.owner = false } b'G' => s.group = false,
                 b'h' => { s.sizes_in = Unit::Human(1024); s.blocks_in = Unit::Human(1024); sized = true } b'H' => follow = Some(Follow::Given), b'i' => s.inode = true, b'I' => s.ignore.push(Glob::new(v.unwrap())),
                 b'k' => k = true, b'l' => s.format = Format::Long, b'L' => follow = Some(Follow::All), b'm' => s.format = Format::Commas, b'n' => { s.numeric = true; s.format = Format::Long }
                 b'N' => s.style = Style::Literal, b'o' => { s.format = Format::Long; s.group = false } b'p' => s.mark = 1, b'q' => s.hide_control = true, b'Q' => s.style = Style::C,
                 b'r' => s.reverse = true, b'R' => s.deep = true, b's' => s.blocks = true, b'S' => sort = Some(Sort::Size), b't' => sort = Some(Sort::Time),
-                b'T' => s.tab = parse(v.unwrap()).unwrap_or_else(|| die(2, [b"invalid tab size: ", &quoted(v.unwrap())[..]].concat())) as usize,
+                b'T' => s.tab = any_base(v.unwrap()).unwrap_or_else(|| die(2, [b"invalid tab size: ", &quote(v.unwrap())[..]].concat())),
                 b'u' => { s.time = Time::Used; time_set = true } b'U' => sort = Some(Sort::None), b'v' => sort = Some(Sort::Version),
-                b'w' => asked = Some(parse(v.unwrap()).unwrap_or_else(|| die(2, [b"invalid line width: ", &quoted(v.unwrap())[..]].concat())) as usize),
+                b'w' => asked = Some(any_base(v.unwrap()).unwrap_or_else(|| die(2, [b"invalid line width: ", &quote(v.unwrap())[..]].concat()))),
                 b'x' => s.format = Format::Across, b'X' => sort = Some(Sort::Extension), b'Z' => s.context = true, b'1' => if s.format != Format::Long { s.format = Format::One }, _ => {}
             },
         }
     }
     if var("LS_COLORS").is_none() && !known_terminal() { s.colors = None }
+    if s.format != Format::Long || s.links { s.dired = None }
+    if s.dired.is_some() && s.eol == 0 { die(2, "--dired and --zero are incompatible") }
     if k && !sized { s.blocks_in = Unit::Size(1024) }
     if let Some(w) = asked { s.width = w }
     // A time alone means sorting by it, unless it is shown.
@@ -651,7 +729,7 @@ pub fn ls(args: &[&'static [u8]], as_: u8) -> i32 {
     s.order(&mut dirs);
     let mut text = Vec::new();
     let quoted = names.iter().any(|n| matches!(s.quote(n).first(), Some(b'\'' | b'"')));
-    s.list(&files, &dirs, quoted, &mut who, &mut text);
+    s.list(&files, &dirs, quoted, false, &mut who, &mut text);
     let headings = given > 1 || s.deep || (failed > 0 && given > 0 && given > 1);
     let mut first = files.is_empty();
     // The next one is at the end.
@@ -659,18 +737,26 @@ pub fn ls(args: &[&'static [u8]], as_: u8) -> i32 {
     let mut space = Vec::new();
     let mut code = failed;
     while let Some((d, mut above)) = todo.pop() {
+        if let Some(d) = &s.dired { d.borrow_mut().before += text.len() }
         out.put(&text);
         text.clear();
         let found = match walk::entries_all(&d.path, &mut space) {
             Ok(f) => f,
             Err(e) => { out.flush(); s.fail(&d.path, e, b"cannot open directory ", if above.is_empty() { 2 } else { 1 }, &mut code); continue }
         };
-        let own = walk::stat(&d.path).map(|s| walk::id(&s)).unwrap_or_default();
-        if above.contains(&own) { out.flush(); warn([&quoted_if(&d.path)[..], b": not listing already-listed directory"].concat()); code = 2; continue }
-        above.push(own);
+        if s.deep {
+            let own = walk::stat(&d.path).map(|s| walk::id(&s)).unwrap_or_default();
+            if above.contains(&own) { out.flush(); warn([&quoted_if(&d.path)[..], b": not listing already-listed directory"].concat()); code = 2; continue }
+            above.push(own);
+        }
         if headings {
             if !first { text.push(b'\n') }
             let q = s.heading(&d.name);
+            if let Some(d) = &s.dired {
+                text.extend_from_slice(b"  ");
+                let p = s.place(&text);
+                d.borrow_mut().folders.extend([p, p + q.len()]);
+            }
             text.extend(if s.links { hyperlink(&d.path, &q) } else { q });
             text.extend_from_slice(b":\n");
         }
@@ -688,10 +774,11 @@ pub fn ls(args: &[&'static [u8]], as_: u8) -> i32 {
         s.order(&mut inside);
         if s.format == Format::Long || s.blocks {
             let blocks: u64 = inside.iter().filter_map(|f| f.st.as_ref()).map(|s| s.st_blocks as u64).sum();
+            if s.dired.is_some() { text.extend_from_slice(b"  ") }
             text.extend_from_slice(format!("total {}", s.count(blocks * 512, s.blocks_in)).as_bytes());
             text.push(s.eol);
         }
-        s.list(&inside, &[], false, &mut who, &mut text);
+        s.list(&inside, &[], false, true, &mut who, &mut text);
         if s.deep {
             for f in inside.into_iter().rev() {
                 if f.kind != libc::DT_DIR || matches!(&f.name[..], b"." | b"..") { continue }
@@ -699,6 +786,15 @@ pub fn ls(args: &[&'static [u8]], as_: u8) -> i32 {
                 todo.push((File { name: join(&d.name, &f.name), path, ..f }, above.clone()));
             }
         }
+    }
+    // Whatever starts and ends a colour here, the last word is that there is none.
+    if let Some(c) = s.colors.as_ref().filter(|c| c.used.get() && (c.kinds[b"lc"] != b"\x1b[" || c.kinds[b"rc"] != b"m")) { c.start(b"", &mut text) }
+    if let Some(d) = &s.dired {
+        let d = d.borrow();
+        for (what, places) in [("//DIRED//", &d.names), ("//SUBDIRED//", &d.folders)] {
+            if !places.is_empty() { text.extend_from_slice(format!("{what}{}\n", places.iter().map(|p| format!(" {p}")).collect::<String>()).as_bytes()) }
+        }
+        text.extend_from_slice(format!("//DIRED-OPTIONS// --quoting-style={}\n", STYLES.iter().find(|x| x.1 == s.style).unwrap().0).as_bytes());
     }
     out.put(&text);
     out.flush();

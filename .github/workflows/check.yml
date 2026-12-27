@@ -22,7 +22,36 @@ jobs:
       - run: test/scripts.sh
       - run: test/winfer-check.sh
 
+  tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+          - { arch: amd64, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: tools/build.sh ${{ matrix.arch }}
+      - name: Compare them with GNU's
+        # Debian 13's, which they replace. As a user, as root may read everything.
+        run: |
+          docker run --rm --tmpfs /dev/shm:rw,noatime,mode=1777,size=1g -v "$PWD:/src:ro" debian:13 sh -c '
+            set -e
+            apt-get -qq update
+            apt-get -qq install -y --no-install-recommends python3 tzdata >/dev/null
+            useradd -m tester
+            runuser -u tester -- /src/tools/test/run.sh /src/os/tools/${{ matrix.arch }}/agent-tools "$1"' sh "$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tools-${{ matrix.arch }}
+          path: os/tools
+          retention-days: 3
+
   image:
+    needs: tools
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +62,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: tools-${{ matrix.arch }}
+          path: os/tools
       - name: Set the version
         if: inputs.version
         env:

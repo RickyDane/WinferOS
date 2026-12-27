@@ -11,11 +11,24 @@ const VERSIONS: [(&str, &str); 12] = [
 pub fn version() -> ! {
     let name = String::from_utf8_lossy(base(prog())).into_owned();
     let v = VERSIONS.iter().find(|v| v.0 == name).map_or("GNU)", |v| v.1);
-    let _ = write_all(1, format!("{name} (does what {v}\nWinferOS's own, written in Rust: https://github.com/RickyDane/WinferOS\n").as_bytes());
-    exit(0)
+    print(&format!("{name} (does what {v}\nWinferOS's own, written in Rust: https://github.com/RickyDane/WinferOS\n"))
 }
 
 pub fn help() -> ! {
+    print(&text())
+}
+
+fn print(t: &str) -> ! {
+    let Err(e) = write_all(1, t.as_bytes()) else { exit(0) };
+    let (code, what) = match base(prog()) {
+        b"sed" => (4, "couldn't flush stdout"),
+        b"grep" | b"egrep" | b"fgrep" | b"sort" | b"ls" | b"dir" | b"vdir" => (2, "write error"),
+        _ => (1, "write error"),
+    };
+    die(code, format!("{what}: {}", error_text(e)))
+}
+
+pub fn text() -> String {
     let name = String::from_utf8_lossy(base(prog())).into_owned();
     let (call, options) = match name.as_str() {
         "cat" => ("[OPTION]... [FILE]...", "-A -b -e -E -n -s -t -T -u -v"),
@@ -31,6 +44,5 @@ pub fn help() -> ! {
         "uniq" => ("[OPTION]... [INPUT [OUTPUT]]", "-c -d -D  -f N  --all-repeated[=METHOD] --group[=METHOD]  -i -s N -u -z -w N"),
         _ => ("[OPTION]... [FILE]...", "-c -m -l -L -w  --files0-from=F  --total=WHEN"),
     };
-    let _ = write_all(1, format!("Usage: {name} {call}\nWorks as GNU's {name}. Options:\n  {options}\n  --help --version\n").as_bytes());
-    exit(0)
+    format!("Usage: {name} {call}\nWorks as GNU's {name}. Options:\n  {options}\n  --help --version\n")
 }

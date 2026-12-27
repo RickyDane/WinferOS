@@ -200,6 +200,7 @@ fn all_but(f: &In, n: u64, lines: bool, end: u8, out: &mut Out) -> Result<(), i3
     // Ends of the lines that may still be among the last ones.
     let mut ends = std::collections::VecDeque::new();
     let mut gone = 0u64;
+    let start = if f.fd == 0 && f.regular { f.seek(0, libc::SEEK_CUR) } else { -1 };
     loop {
         let old = buf.len();
         let got = f.read(&mut buf, CHUNK)?;
@@ -216,7 +217,11 @@ fn all_but(f: &In, n: u64, lines: bool, end: u8, out: &mut Out) -> Result<(), i3
         out.put(&buf[..upto]);
         buf.drain(..upto);
         gone += upto as u64;
-        if got == 0 { return Ok(()) }
+        if got == 0 {
+            // The next command goes on behind what was printed.
+            if start >= 0 { f.seek(start + gone as i64, libc::SEEK_SET); }
+            return Ok(());
+        }
     }
 }
 
@@ -252,12 +257,15 @@ pub fn wc(args: &[&'static [u8]]) -> i32 {
     let wide = {
         // As wide as the sizes of all files together need; what has no size may be anything.
         let st: Vec<_> = names.iter().map(|n| if *n == b"-" { stat_of(0) } else { stat(n) }).collect();
-        if total == 2 || (names.len() == 1 && columns == 1) { 1 } else {
-            let sum = st.iter().flatten().filter(|s| is(s, libc::S_IFREG)).map(|s| s.st_size as u64).sum();
+        // (Names from a pipe aren't looked at before they are counted.)
+        let piped = from.is_some_and(|v| input(v).is_ok_and(|f| !f.regular));
+        if total == 2 || piped || (names.len() == 1 && columns == 1) { 1 } else {
+            let sum = st.iter().flatten().filter(|s| is(s, libc::S_IFREG)).fold(0u64, |a, s| a.saturating_add(s.st_size as u64));
             digits(sum).max(if st.iter().flatten().all(|s| is(s, libc::S_IFREG)) { 1 } else { 7 })
         }
     };
     let (mut out, mut code, mut sum) = (Out::new(1), 0, Counts::default());
+    let mut over = [false; 4];
     let print = |out: &mut Out, n: &Counts, name: Option<&[u8]>| {
         let mut first = true;
         for (on, v) in [(l, n.lines), (w, n.words), (m, n.chars), (c, n.bytes), (long, n.longest)] {
@@ -275,10 +283,19 @@ pub fn wc(args: &[&'static [u8]]) -> i32 {
         let f = match input(name) { Ok(f) => f, Err(e) => { out.warn(failure(name, e)); code = 1; continue } };
         let mut n = Counts::default();
         match counted(&f, l, w || m || long, long, &mut n) { Ok(()) => {} Err(e) => { out.warn(failure(name, e)); code = 1 } }
-        sum.lines += n.lines; sum.words += n.words; sum.chars += n.chars; sum.bytes += n.bytes; sum.longest = sum.longest.max(n.longest);
+        for (i, (all, n)) in [(&mut sum.lines, n.lines), (&mut sum.words, n.words), (&mut sum.chars, n.chars), (&mut sum.bytes, n.bytes)].into_iter().enumerate() {
+            over[i] |= all.checked_add(n).is_none();
+            *all = all.saturating_add(n);
+        }
+        sum.longest = sum.longest.max(n.longest);
         if total != 2 { print(&mut out, &n, if named { Some(name) } else { None }) }
     }
-    if total == 1 || total == 2 || (total == 0 && names.len() > 1) { print(&mut out, &sum, if total == 2 { None } else { Some(b"total") }) }
+    if total == 1 || total == 2 || (total == 0 && names.len() > 1) {
+        for (over, all, what) in [(over[0], &mut sum.lines, "lines"), (over[1], &mut sum.words, "words"), (over[2], &mut sum.chars, "characters"), (over[3], &mut sum.bytes, "bytes")] {
+            if over { *all = u64::MAX; out.warn(format!("total {what}: {}", error_text(libc::EOVERFLOW))); code = 1 }
+        }
+        print(&mut out, &sum, if total == 2 { None } else { Some(b"total") });
+    }
     out.flush();
     code
 }
@@ -289,9 +306,14 @@ fn stat(name: &[u8]) -> Result<libc::stat, i32> {
 }
 
 fn counted(f: &In, lines: bool, text: bool, long: bool, n: &mut Counts) -> Result<(), i32> {
-    if !lines && !text && f.regular && f.size % 4096 != 0 {
+    if !lines && !text && f.regular {
+        // Files in /proc and /sys have no size or a whole page: the end is always read.
+        let to = if f.size % 4096 != 0 { f.size } else { f.size - f.size % (CHUNK as u64 + 1) } as i64;
         let at = f.seek(0, libc::SEEK_CUR);
-        if at >= 0 { n.bytes = f.size.saturating_sub(at as u64); return Ok(()) }
+        if at >= 0 && at < to && f.seek(to, libc::SEEK_SET) == to {
+            n.bytes = (to - at) as u64;
+            if f.size % 4096 != 0 { return Ok(()) }
+        }
     }
     let (mut buf, mut inside, mut width) = (Vec::new(), false, 0u64);
     if long { unsafe { libc::setlocale(libc::LC_CTYPE, c"C.UTF-8".as_ptr()) }; }
@@ -468,9 +490,11 @@ pub fn nl(args: &[&'static [u8]]) -> i32 {
     let mut wrong = false;
     let int = |v: &[u8], what: &str, least: i64| {
         let why = match parse_signed(v) {
-            Some(n) if n >= least && n.unsigned_abs() < i64::MAX as u64 => return n,
-            Some(n) if n.unsigned_abs() == i64::MAX as u64 => ": Value too large for defined data type",
-            Some(_) => ": Numerical result out of range",
+            Some(_) => match std::str::from_utf8(v).ok().and_then(|s| s.parse::<i128>().ok()).and_then(|n| i64::try_from(n).ok()) {
+                None => ": Value too large for defined data type",
+                Some(n) if n >= least => return n,
+                Some(_) => ": Numerical result out of range",
+            },
             None => "",
         };
         die(1, [format!("invalid {what}: ").as_bytes(), &quote(v), why.as_bytes()].concat())
@@ -514,7 +538,7 @@ pub fn nl(args: &[&'static [u8]]) -> i32 {
             Style::Re(re) => { re.new_text(); re.find(l, 0, l.len()).is_some() }
         };
         if wanted {
-            if over { die(1, "line number overflow") }
+            if over { out.warn("line number overflow"); exit(1) }
             if out.buf.len() > 60000 { out.flush() }
             if n >= 0 && format == b'r' { number(&mut out.buf, n as u64, width as usize) } else {
                 let w = width as usize;

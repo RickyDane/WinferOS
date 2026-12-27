@@ -48,6 +48,11 @@ jobs:
           pattern: image-*
           path: assets
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: tools-*
+          path: os/tools
+          merge-multiple: true
       - run: image/release.sh "v$VERSION" assets
       - name: Publish it as the newest
         run: |

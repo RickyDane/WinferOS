@@ -42,6 +42,15 @@ if [ -e /etc/systemd/system/winfer-seed.service ]; then
   ok "the running kernel has a boot entry" bash -c 'ls /boot/efi/loader/entries/*"$(uname -r)"*.conf'
 fi
 
+echo "--- text tools"
+TOOLS="cat cut dir egrep fgrep find grep head ls nl sed sort tail uniq vdir wc"
+ours() { for n in $TOOLS; do is "$(readlink -f "$(command -v "$n")")" /usr/bin/agent-tools || return 1; done; }
+ok "they are WinferOS's own" ours
+ok "and know GNU's options" is "$(printf 'b 2\na 10\n' | sort -k2,2nr | sed -E 's/(.) (.*)/\2\1/;w /dev/stderr' 2>/dev/null | grep -oP '\d+(?=a)')" 10
+ok "Debian's updates leave them alone" bash -c 'DEBIAN_FRONTEND=noninteractive apt-get -qq -y install --reinstall coreutils findutils grep sed && dpkg --audit'
+ok "and they're still there afterwards" ours
+ok "without leftovers" is "$(find /usr/bin -name '*.new' -o -name '*.gnu' -o -name '*.dpkg-*')" ""
+
 echo "--- agents' surroundings"
 ok "a login shell has the settings" has "$(agent env)" PAGER=cat
 ok "winferd's processes have them" bash -c "tr '\0' '\n' < /proc/$(runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="$RUNTIME" systemctl --user show winferd -P MainPID)/environ | grep -qx PAGER=cat"

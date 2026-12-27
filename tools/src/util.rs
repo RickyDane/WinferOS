@@ -42,18 +42,23 @@ pub fn var(name: &str) -> Option<&'static [u8]> {
     if p.is_null() { None } else { Some(unsafe { CStr::from_ptr(p) }.to_bytes()).filter(|v| !v.is_empty()) }
 }
 
+/// Whether the system has a locale of this name.
+pub fn installed(v: &[u8]) -> bool {
+    let low = v.to_ascii_lowercase();
+    if matches!(v, b"C" | b"POSIX") || matches!(&low[..], b"c.utf-8" | b"c.utf8") { return true }
+    // The archive has the names in this form.
+    let name = if low.ends_with(b".utf-8") { [&v[..v.len() - 6], b".utf8"].concat() } else if low.ends_with(b".utf8") { [&v[..v.len() - 5], b".utf8"].concat() } else { v.to_vec() };
+    std::fs::read("/usr/lib/locale/locale-archive").is_ok_and(|a| memchr::memmem::find(&a, &name).is_some())
+        || std::fs::metadata(format!("/usr/lib/locale/{}", String::from_utf8_lossy(&name))).is_ok()
+}
+
 /// Whether text is UTF-8. A locale that isn't installed counts as "C", as everywhere.
 pub fn utf8_locale() -> bool {
     static IS: OnceLock<bool> = OnceLock::new();
     *IS.get_or_init(|| {
         let Some(v) = ["LC_ALL", "LC_CTYPE", "LANG"].iter().find_map(|n| var(n)) else { return false };
         let low = v.to_ascii_lowercase();
-        if matches!(&low[..], b"c.utf-8" | b"c.utf8") { return true }
-        if !(low.ends_with(b".utf-8") || low.ends_with(b".utf8")) { return false }
-        // The archive has the names in this form.
-        let name = [&v[..v.iter().rposition(|b| *b == b'.').unwrap()], b".utf8"].concat();
-        std::fs::read("/usr/lib/locale/locale-archive").is_ok_and(|a| memchr::memmem::find(&a, &name).is_some())
-            || std::fs::metadata(format!("/usr/lib/locale/{}", String::from_utf8_lossy(&name))).is_ok()
+        (low.ends_with(b".utf-8") || low.ends_with(b".utf8")) && installed(v)
     })
 }
 
@@ -74,6 +79,7 @@ pub fn error_text(e: i32) -> String {
         libc::ENOTEMPTY => "Directory not empty".into(),
         libc::EXDEV => "Invalid cross-device link".into(),
         libc::EINVAL => "Invalid argument".into(),
+        libc::EOVERFLOW => "Value too large for defined data type".into(),
         libc::ESRCH => "No such process".into(),
         libc::ENOMEM => "Cannot allocate memory".into(),
         libc::EOPNOTSUPP => "Operation not supported".into(),
@@ -183,6 +189,8 @@ pub struct Out {
     pub fd: i32,
     /// The exit code if it can't be written.
     code: i32,
+    /// `stdbuf -oL` and `-o0`: nothing waits here longer than to the end of its line.
+    eager: bool,
 }
 
 const FULL: usize = 1 << 16;
@@ -192,7 +200,7 @@ impl Out {
         Out::to(1, code)
     }
     pub fn to(fd: i32, code: i32) -> Out {
-        Out { buf: Vec::with_capacity(FULL + 4096), fd, code }
+        Out { buf: Vec::with_capacity(FULL + 4096), fd, code, eager: fd == 1 && matches!(var("_STDBUF_O"), Some(b"L" | b"0")) }
     }
     #[inline]
     pub fn put(&mut self, b: &[u8]) {
@@ -201,6 +209,7 @@ impl Out {
             if b.len() >= FULL { return self.direct(b) }
         }
         self.buf.extend_from_slice(b);
+        if self.eager && b.last() == Some(&b'\n') { self.flush() }
     }
     #[inline]
     pub fn byte(&mut self, b: u8) {
@@ -299,7 +308,17 @@ pub fn create(name: &[u8]) -> Result<i32, i32> {
 
 /// Opens a file; `-` is standard input.
 pub fn input(name: &'static [u8]) -> Result<In, i32> {
-    let fd = if name == b"-" { 0 } else { open(name)? };
+    file_of(if name == b"-" { 0 } else { open(name)? })
+}
+
+/// The same without waiting for the other end of a named pipe.
+pub fn input_at_once(name: &'static [u8]) -> Result<In, i32> {
+    if name == b"-" { return file_of(0) }
+    let fd = unsafe { libc::open(cstr(name).as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NONBLOCK) };
+    if fd < 0 { Err(errno()) } else { file_of(fd) }
+}
+
+fn file_of(fd: i32) -> Result<In, i32> {
     let st = stat_of(fd)?;
     Ok(In { fd, regular: is(&st, libc::S_IFREG), dir: is(&st, libc::S_IFDIR), size: st.st_size as u64, ino: (st.st_dev as u64, st.st_ino as u64) })
 }

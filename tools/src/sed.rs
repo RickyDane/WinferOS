@@ -53,6 +53,8 @@ enum Do {
     /// With the exit code, and whether the line is printed.
     Quit(i32, bool),
     Read(Vec<u8>),
+    /// `0r`: the file comes in front of the line.
+    ReadNow(Vec<u8>),
     ReadLine(usize),
     Write(Dest),
     WriteFirst(Dest),
@@ -91,7 +93,10 @@ struct Parser {
     /// Its number for `-e`, or the file.
     from: Result<usize, &'static [u8]>,
     o: Opts,
+    /// `--posix`: nothing that is GNU's own.
     posix: bool,
+    /// That, or POSIXLY_CORRECT: only what POSIX wants otherwise is different.
+    strict: bool,
     sandbox: bool,
     silent: bool,
     spans: bool,
@@ -186,8 +191,7 @@ impl Parser {
             if c == b'\\' {
                 c = self.get()?;
                 if c == b'n' && regex && by != b'n' { c = b'\n' } else if c == by && regex {
-                    // The separator stands for itself, also where it would be an operator without the backslash.
-                    if special(c, self.o.extended) { t.extend([b'[', c]); c = b']' }
+                    // Only the backslash goes: `s|a\|b|x|` with `-E` has two alternatives.
                 } else if c != b'\n' && (c != by || c == b'&') { t.push(b'\\') }
             }
             t.push(c);
@@ -223,7 +227,7 @@ impl Parser {
             return None;
         }
         match Re::new(&[p], false, Whole::No, spans || self.spans, Opts { icase, multi, ..self.o }) {
-            Ok(re) => self.res.push(re),
+            Ok(mut re) => { re.counted = spans; self.res.push(re) }
             Err(e) if e == crate::re::CLASS => stop(4, e),
             Err(e) => self.error(e),
         }
@@ -255,12 +259,11 @@ impl Parser {
             _ => return None,
         })
     }
-    /// `jump`: a comment may follow.
-    fn word(&mut self, jump: bool) -> Vec<u8> {
+    fn word(&mut self) -> Vec<u8> {
         let mut c = self.nonblank();
         let mut w = Vec::new();
         while let Some(b) = c {
-            if space(b) || matches!(b, b';' | b'}') || (jump && b == b'#') { self.back(c); break }
+            if space(b) || matches!(b, b';' | b'}' | b'#') { self.back(c); break }
             w.push(b);
             c = self.get();
         }
@@ -278,7 +281,7 @@ impl Parser {
     }
     fn output(&mut self) -> Dest {
         let name = self.file_name();
-        if name == b"/dev/stdout" { return None }
+        if name == b"/dev/stdout" && !self.strict { return None }
         if let Some(i) = self.outs.iter().position(|o| o.0 == name) { return Some(i) }
         let (fd, own) = if name == b"/dev/stderr" { (2, false) } else {
             (create(&name).unwrap_or_else(|e| die(4, [b"couldn't open file ", &name[..], b": ", error_text(e).as_bytes()].concat())), true)
@@ -300,13 +303,21 @@ impl Parser {
         }
         true
     }
+    /// As `escape_code`, with what may stand behind `\c`.
+    fn escape(&self, s: &[u8]) -> Option<(u8, usize)> {
+        match s {
+            [b'c', b'\\', b'\\', ..] => Some((0x1c, 3)),
+            [b'c', b'\\', ..] => self.error("recursive escaping after \\c not allowed"),
+            s => escape_code(s),
+        }
+    }
     /// Takes the backslashes out.
-    fn plain_text(t: &[u8], end: u8) -> Vec<u8> {
+    fn plain_text(&self, t: &[u8], end: u8) -> Vec<u8> {
         let (mut v, mut i) = (Vec::new(), 0);
         while i < t.len() {
             if t[i] == b'\\' && i + 1 < t.len() {
                 if t[i + 1] == b'n' && i > 0 { v.push(b'\n'); i += 2; continue }
-                if let Some((c, n)) = escape_code(&t[i + 1..]) { v.push(c); i += 1 + n; continue }
+                if let Some((c, n)) = self.escape(&t[i + 1..]) { v.push(c); i += 1 + n; continue }
                 i += 1;
             }
             v.push(t[i]);
@@ -318,7 +329,7 @@ impl Parser {
     fn set_text(&mut self, t: &[u8]) {
         // With `-z` the text of `i` and `c` ends as lines do, that of `a` doesn't.
         let end = if matches!(self.cmds.last().unwrap().act, Do::Insert(_) | Do::Change(_)) { self.eol } else { b'\n' };
-        let v = Self::plain_text(t, end);
+        let v = self.plain_text(t, end);
         match &mut self.cmds.last_mut().unwrap().act { Do::Append(x) | Do::Insert(x) | Do::Change(x) | Do::Execute(x) => *x = v, _ => {} }
     }
     fn replace(&mut self) -> Replace {
@@ -341,8 +352,9 @@ impl Parser {
                         b'U' => Part::Case(Case::Upper), b'L' => Part::Case(Case::Lower), b'E' => Part::Case(Case::AsIs),
                         b'u' => Part::One(Case::Upper), b'l' => Part::One(Case::Lower),
                         b'n' => { text.push(b'\n'); continue }
+                        b'c' if i == w.len() => { text.push(b'\\'); continue }
                         _ => {
-                            if let Some((c, n)) = escape_code(&w[i - 1..]) { text.push(c); i += n - 1 } else { text.push(n) }
+                            if let Some((c, n)) = self.escape(&w[i - 1..]) { text.push(c); i += n - 1 } else { text.push(n) }
                             continue;
                         }
                     }
@@ -354,13 +366,13 @@ impl Parser {
             with.push(part);
         }
         if !text.is_empty() { with.push(Part::Text(text)) }
-        let mut r = Replace { re: None, with, most, posix: self.posix, all: false, nth: 0, print: 0, run: false, file: None };
+        let mut r = Replace { re: None, with, most, posix: self.strict, all: false, nth: 0, print: 0, run: false, file: None };
         let (mut icase, mut multi) = (false, false);
         loop {
             match self.get() {
                 Some(b'i' | b'I') if !self.posix => icase = true,
                 Some(b'm' | b'M') if !self.posix => multi = true,
-                Some(b'e') if !self.posix => { if self.sandbox { self.error("e/r/w commands disabled in sandbox mode") } r.run = true }
+                Some(b'e') if !self.posix => r.run = true,
                 Some(b'p') => { if r.print > 0 { self.error("multiple `p' options to `s' command") } r.print = 1 + r.run as u8 }
                 Some(b'g') => { if r.all { self.error("multiple `g' options to `s' command") } r.all = true }
                 Some(b'w') => { r.file = Some(self.output()); break }
@@ -372,12 +384,13 @@ impl Parser {
                 c @ Some(b'}' | b'#') => { self.back(c); break }
                 None | Some(b'\n' | b';') => break,
                 Some(b' ' | b'\t') => {}
-                Some(b'\r') if matches!(self.s.get(self.i), None | Some(b'\n')) => {}
+                Some(b'\r') if self.get() == Some(b'\n') => break,
                 _ => self.error("unknown option to `s'"),
             }
         }
         r.re = self.pattern(&p, icase, multi, true);
-        if !self.posix && let Some(re) = r.re && most > self.res[re].groups { self.error(format!("invalid reference \\{most} on `s' command's RHS")) }
+        if !self.strict && let Some(re) = r.re && most > self.res[re].groups { self.error(format!("invalid reference \\{most} on `s' command's RHS")) }
+        if r.run && self.sandbox { self.error("e/r/w commands disabled in sandbox mode") }
         r.nth = r.nth.max(1);
         r
     }
@@ -393,7 +406,7 @@ impl Parser {
                     match t[i + 1] {
                         b'\\' => { v.push(b"\\".to_vec()); i += 2; continue }
                         b'n' => { v.push(b"\n".to_vec()); i += 2; continue }
-                        _ => if let Some((c, n)) = escape_code(&t[i + 1..]) { v.push(vec![c]); i += 1 + n; continue } else { v.push(b"\\".to_vec()); i += 1; continue },
+                        _ => if let Some((c, n)) = self.escape(&t[i + 1..]) { v.push(vec![c]); i += 1 + n; continue } else { v.push(b"\\".to_vec()); i += 1; continue },
                     }
                 }
                 let n = char_len(t, i);
@@ -428,7 +441,7 @@ impl Parser {
             let c = loop { match self.get() { Some(b) if b == b';' || space(b) => {} c => break c } };
             let Some(_) = c else { return };
             let mut c = c;
-            let from = self.addr(c);
+            let mut from = self.addr(c);
             let mut to = None;
             if let Some(a) = &from {
                 if matches!(a, Addr::Plus(_) | Addr::Multiple(_)) { self.error("invalid usage of +N or ~N as first address") }
@@ -439,7 +452,8 @@ impl Parser {
                     if to.is_none() { self.error("unexpected `,'") }
                     c = self.nonblank();
                 }
-                if matches!(from, Some(Addr::Line(0))) && (!matches!(to, Some(Addr::Re(_))) || self.posix) { self.error("invalid usage of line address 0") }
+                let zero = match &to { None => c == Some(b'r'), Some(to) => matches!(to, Addr::Re(_)) };
+                if matches!(from, Some(Addr::Line(0))) && (!zero || self.posix) { self.error("invalid usage of line address 0") }
             }
             let mut not = false;
             if c == Some(b'!') {
@@ -461,7 +475,11 @@ impl Parser {
                     if first && start == 1 && self.s[1..].starts_with(b"n") { self.silent = true }
                     continue;
                 }
-                b'v' => { self.word(false); continue }
+                b'v' => {
+                    if newer(&self.word()) { self.error("expected newer version of sed") }
+                    (self.strict, self.o.strict) = (false, false);
+                    continue;
+                }
                 b'{' => { self.blocks.push((at, self.from)); Do::Block(0) }
                 b'}' => {
                     let Some((b, _)) = self.blocks.pop() else { self.error("unexpected `}'") };
@@ -470,7 +488,8 @@ impl Parser {
                     self.cmds[b].act = Do::Block(at + 1);
                     Do::Nothing
                 }
-                b'e' if { let c = self.nonblank(); let none = matches!(c, None | Some(b'\n')); if self.sandbox { self.error("e/r/w commands disabled in sandbox mode") } if !none { self.back(c) } none } => Do::Execute(Vec::new()),
+                b'e' if self.sandbox => self.error("e/r/w commands disabled in sandbox mode"),
+                b'e' if { let c = self.nonblank(); let none = matches!(c, None | Some(b'\n')); if !none { self.back(c) } none } => Do::Execute(Vec::new()),
                 b'a' | b'i' | b'c' | b'e' => {
                     let mut t = Vec::new();
                     let mut more = false;
@@ -498,13 +517,13 @@ impl Parser {
                 }
                 b':' => {
                     if from.is_some() { self.error(": doesn't want any addresses") }
-                    let w = self.word(false);
+                    let w = self.word();
                     if w.is_empty() { self.error("\":\" lacks a label") }
                     self.labels.insert(w, at);
                     Do::Nothing
                 }
                 b'b' | b't' | b'T' => {
-                    let w = self.word(true);
+                    let w = self.word();
                     self.jumps.push((at, w));
                     match c { b'b' => Do::Jump(0), b't' => Do::IfReplaced(0), _ => Do::IfNot(0) }
                 }
@@ -515,6 +534,8 @@ impl Parser {
                     self.end();
                     match c { b'l' => Do::List(n.map(|n| n as usize)), _ => Do::Quit(n.unwrap_or(0) as i32, c == b'q') }
                 }
+                // In front of the first line.
+                b'r' if to.is_none() && matches!(from, Some(Addr::Line(0))) => { from = Some(Addr::Line(1)); Do::ReadNow(self.file_name()) }
                 b'r' => Do::Read(self.file_name()),
                 b'R' => {
                     let name = self.file_name();
@@ -559,9 +580,27 @@ impl Parser {
     }
 }
 
-/// Characters that a pattern would take for an operator if they stood there alone.
-fn special(c: u8, extended: bool) -> bool {
-    matches!(c, b'.' | b'*' | b'$') || (extended && matches!(c, b'+' | b'?' | b'|' | b'(' | b')' | b'{' | b'}'))
+/// Whether a script wants more than sed 4.9.
+fn newer(version: &[u8]) -> bool {
+    let numbers = |v: &[u8]| v.split(|b| *b == b'.').map(|n| String::from_utf8_lossy(n).parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    numbers(version) > vec![4, 9]
+}
+
+/// The file that a symbolic link leads to in the end. Only the last part of the name is replaced.
+fn follow_links(name: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
+    let mut at = name.to_vec();
+    for _ in 0..40 {
+        let mut b = [0u8; 4096];
+        let n = unsafe { libc::readlink(cstr(&at).as_ptr(), b.as_mut_ptr().cast(), b.len()) };
+        if n < 0 {
+            if errno() == libc::EINVAL { return Ok(at) }
+            return Err([b"couldn't readlink ", &at[..], b": ", error_text(errno()).as_bytes()].concat());
+        }
+        let to = &b[..n as usize];
+        if to.starts_with(b"/") { at.clear() } else { at.truncate(at.len() - base(&at).len()) }
+        at.extend_from_slice(to);
+    }
+    Err([b"couldn't follow symlink ", name, b": ", error_text(libc::ELOOP).as_bytes()].concat())
 }
 
 /// `\t`, `\x41` and so on: the byte, and how many were read behind the backslash.
@@ -594,6 +633,9 @@ struct Input {
     separate: bool,
     slow: bool,
     tty: bool,
+    follow: bool,
+    /// The files are changed: `-` is one of them.
+    edit: bool,
     failed: i32,
 }
 
@@ -619,12 +661,15 @@ impl Input {
         while self.next < self.files.len() {
             let name = self.files[self.next];
             self.next += 1;
-            match input(name) {
+            let real = if self.follow && (self.edit || name != b"-") {
+                follow_links(name).unwrap_or_else(|e| { out.out.flush(); stop(4, e) }).leak()
+            } else { name };
+            match input(if self.edit && name == b"-" { b"./-" } else { name }) {
                 Ok(f) => {
                     // GNU's says nothing about a folder if it only looks whether there are more lines.
                     let skip = f.dir && peek;
                     self.f = Some(f);
-                    self.name = name;
+                    self.name = real;
                     self.buf.clear();
                     self.at = 0;
                     self.ended = skip;
@@ -777,14 +822,15 @@ impl Machine {
             match l {
                 Later::Text(t) => self.main.put(t),
                 Later::Line(mut t, whole) => { if whole { t.push(self.eol) } self.main.put(&t) }
-                Later::File(name) => {
-                    self.main.put(b"");
-                    let mut b = Vec::new();
-                    let name: &'static [u8] = if name == b"/dev/stdin" { b"-" } else { name.to_vec().leak() };
-                    if let Ok(f) = input(name) && f.read_all(&mut b).is_ok() && !b.is_empty() { self.main.put(&b) }
-                }
+                Later::File(name) => self.file(name),
             }
         }
+    }
+    fn file(&mut self, name: &[u8]) {
+        self.main.put(b"");
+        let mut b = Vec::new();
+        let name: &'static [u8] = if name == b"/dev/stdin" { b"-" } else { name.to_vec().leak() };
+        if let Ok(f) = input(name) && f.read_all(&mut b).is_ok() && !b.is_empty() { self.main.put(&b) }
     }
     /// Files on their own don't share what was put aside.
     fn forget(&mut self) {
@@ -852,6 +898,7 @@ impl Machine {
                         let line = std::mem::take(&mut self.line);
                         self.line = self.shell(&line);
                         if self.line.last() == Some(&self.eol) { self.line.pop(); }
+                        self.whole = true;
                     } else {
                         let t = self.shell(cmd);
                         self.main.put(&t);
@@ -890,6 +937,7 @@ impl Machine {
                     break;
                 }
                 Do::Read(name) => queue.push(Later::File(text(name))),
+                Do::ReadNow(name) => self.file(name),
                 Do::ReadLine(i) => if let Some(r) = &mut ins[*i].1 {
                     loop {
                         if let Some(e) = memchr(self.eol, &r.buf[r.at..]) { queue.push(Later::Line(r.buf[r.at..r.at + e].to_vec(), true)); r.at += e + 1; break }
@@ -944,7 +992,11 @@ impl Machine {
 fn replace(r: &Replace, l: &[u8], res: &mut [Re], last_re: &mut Option<usize>, out: &mut Vec<u8>) -> bool {
     let Some(mut m) = find(r.re, l, 0, res, last_re) else { return false };
     let re = &mut res[last_re.unwrap()];
-    if r.most > re.groups && !r.posix { late(format!("invalid reference \\{} on `s' command's RHS", r.most)) }
+    // As GNU's, this looks at the groups of a pattern from elsewhere only when it is used for replacing the first time.
+    if !re.counted {
+        if r.most > re.groups && !r.posix { late(format!("-e expression #{}, char 0: invalid reference \\{} on `s' command's RHS", EXPRESSIONS.load(std::sync::atomic::Ordering::Relaxed), r.most)) }
+        re.counted = true;
+    }
     let mut spans = Vec::new();
     let (mut copied, mut count, mut did) = (0, 0, false);
     out.clear();
@@ -1053,14 +1105,15 @@ pub fn sed(args: &[&'static [u8]]) -> i32 {
     let f = opts::read(args, "bsnrzuEe:f:l:i::", LONG, 1);
     let o = Opts { utf8: utf8_locale(), sed: true, ..Opts::default() };
     let mut p = Parser {
-        s: Vec::new(), i: 0, from: Ok(1), o, posix: var("POSIXLY_CORRECT").is_some(), sandbox: false, silent: false, spans: false, eol: b'\n', cmds: Vec::new(), res: Vec::new(), blocks: Vec::new(),
+        s: Vec::new(), i: 0, from: Ok(1), o, posix: false, strict: std::env::var_os("POSIXLY_CORRECT").is_some(), sandbox: false, silent: false, spans: false, eol: b'\n', cmds: Vec::new(), res: Vec::new(), blocks: Vec::new(),
         labels: HashMap::new(), jumps: Vec::new(), open_text: None, outs: Vec::new(), ins: Vec::new(),
     };
-    let (mut scripts, mut width, mut in_place, mut separate, mut slow, mut eol, mut follow) = (Vec::new(), 70, None, false, false, b'\n', false);
+    let columns = var("COLS").map_or(0, |v| v.trim_ascii_start().iter().take_while(|b| b.is_ascii_digit()).fold(0usize, |n, b| n.saturating_mul(10).saturating_add((b - b'0') as usize)));
+    let (mut scripts, mut width, mut in_place, mut separate, mut slow, mut eol, mut follow) = (Vec::new(), if columns > 1 { columns - 1 } else { 70 }, None, false, false, b'\n', false);
     for (c, v) in f.opts {
         match c {
             L => {}
-            x if x == L + 1 => p.posix = true,
+            x if x == L + 1 => (p.posix, p.strict) = (true, true),
             x if x == L + 2 => p.sandbox = true,
             x if x == L + 3 => follow = true,
             _ => match c as u8 {
@@ -1075,7 +1128,7 @@ pub fn sed(args: &[&'static [u8]]) -> i32 {
     let mut files = f.rest;
     if scripts.is_empty() {
         if files.is_empty() {
-            say(b"Usage: sed [OPTION]... {script-only-if-no-other-script} [input-file]...\n\nTry 'sed --help' for more information.\n");
+            say(crate::help::text().as_bytes());
             return 1;
         }
         scripts.push((files.remove(0), false));
@@ -1087,7 +1140,7 @@ pub fn sed(args: &[&'static [u8]]) -> i32 {
         (b, true, s)
     }).collect();
     p.eol = eol;
-    p.o.posix = p.posix;
+    (p.o.posix, p.o.strict) = (p.posix, p.strict);
     // An empty pattern may use any other one for replacing.
     p.spans = texts.iter().any(|t| memchr::memmem::find(&t.0, b"s//").is_some() || t.0.windows(3).any(|w| w[0] == b's' && w[1] == w[2]));
     let mut n = 0;
@@ -1099,7 +1152,7 @@ pub fn sed(args: &[&'static [u8]]) -> i32 {
     EXPRESSIONS.store(n, std::sync::atomic::Ordering::Relaxed);
     if files.is_empty() { if in_place.is_some() { die(4, "no input files") } files.push(b"-") }
     let mut main = Output { out: Out::new(4), missing: false, own: false, eol };
-    if p.silent && files.len() == 1 && in_place.is_none() && eol == b'\n' && !slow {
+    if p.silent && files.len() == 1 && in_place.is_none() && eol == b'\n' && !slow && !follow {
         if let Some(r) = ranges(&p.cmds) && let Ok(f) = input(files[0]) && !f.dir {
             if let Err(e) = print_ranges(&f, &r, &mut main.out) { die(4, [b"read error on ", files[0], b": ", error_text(e).as_bytes()].concat()) }
             main.out.flush();
@@ -1107,10 +1160,10 @@ pub fn sed(args: &[&'static [u8]]) -> i32 {
         }
     }
     let tty = unsafe { libc::isatty(1) == 1 };
-    let mut input = Input { files, next: 0, f: None, name: b"-", buf: Vec::new(), at: 0, ended: true, line: 0, eol, separate, slow, tty, failed: 0 };
+    let mut input = Input { files, next: 0, f: None, name: b"-", buf: Vec::new(), at: 0, ended: true, line: 0, eol, separate, slow, tty, follow, edit: in_place.is_some(), failed: 0 };
     let mut m = Machine {
         line: Vec::new(), whole: true, hold: Vec::new(), hold_whole: true, aside: false, replaced: false, last_re: None, main, real: Output { out: Out::new(4), missing: false, own: false, eol },
-        in_place: in_place.is_some(), eol, silent: p.silent, width, posix: p.posix, slow,
+        in_place: in_place.is_some(), eol, silent: p.silent, width, posix: p.strict, slow,
     };
     let mut spare = Vec::new();
     let mut code = 0;
@@ -1118,8 +1171,7 @@ pub fn sed(args: &[&'static [u8]]) -> i32 {
     let Parser { mut cmds, mut res, mut outs, mut ins, .. } = p;
     if let Some(suffix) = in_place {
         while input.next < input.files.len() {
-            let name = input.files[input.next];
-            let Some(edit) = Edit::start(name, follow, &mut input, &mut m) else { continue };
+            let Some(edit) = Edit::start(&mut input, &mut m) else { continue };
             start_file(&mut input, &mut cmds, &mut ins);
             m.forget();
             let quit = lines(&mut m, &mut cmds, &mut res, &mut input, &mut outs, &mut ins, &mut spare);
@@ -1169,22 +1221,14 @@ fn start_file(input: &mut Input, cmds: &mut [Cmd], ins: &mut [(Vec<u8>, Option<R
 struct Edit { target: Vec<u8>, temp: Vec<u8>, st: libc::stat }
 
 impl Edit {
-    fn start(name: &'static [u8], follow: bool, input: &mut Input, m: &mut Machine) -> Option<Edit> {
-        use std::os::unix::ffi::{OsStrExt, OsStringExt};
-        if name == b"-" {
-            warn("can't read -: No such file or directory");
-            input.failed = 2;
-            input.next += 1;
-            return None;
-        }
+    fn start(input: &mut Input, m: &mut Machine) -> Option<Edit> {
         if !input.open_edit(&mut m.main) { return None }
+        let target = input.name.to_vec();
         let f = input.f.as_ref().unwrap();
         if !f.regular {
-            stop(4, [b"couldn't edit ", name, b": not a regular file"].concat());
+            stop(4, [b"couldn't edit ", &target[..], b": not a regular file"].concat());
         }
         let st = stat_of(f.fd).unwrap_or_else(|e| die(4, error_text(e)));
-        let mut target = name.to_vec();
-        if follow && let Ok(p) = std::fs::canonicalize(std::ffi::OsStr::from_bytes(name)) { target = p.into_os_string().into_vec() }
         let dir = target.iter().rposition(|b| *b == b'/').map_or(&b"."[..], |i| &target[..i.max(1)]);
         let mut temp = [dir, if dir == b"/" { b"" } else { b"/" }, b"sedXXXXXX\0"].concat();
         let old = unsafe { libc::umask(0o77) };
@@ -1209,12 +1253,9 @@ impl Edit {
         let rename = |a: &[u8], b: &[u8]| {
             if unsafe { libc::rename(cstr(a).as_ptr(), cstr(b).as_ptr()) } < 0 { stop(4, [b"cannot rename ", a, b": ", error_text(errno()).as_bytes()].concat()) }
         };
-        if !suffix.is_empty() {
-            let name = base(&self.target);
-            let dir = &self.target[..self.target.len() - name.len()];
-            // `*` stands for the name.
-            let new = if suffix.contains(&b'*') { suffix.split(|b| *b == b'*').collect::<Vec<_>>().join(name) } else { [name, suffix].concat() };
-            let to = if new.contains(&b'/') { new } else { [dir, &new[..]].concat() };
+        if !suffix.is_empty() && suffix != b"*" {
+            // `*` stands for the name, with its folder.
+            let to = if suffix.contains(&b'*') { suffix.split(|b| *b == b'*').collect::<Vec<_>>().join(&self.target[..]) } else { [&self.target[..], suffix].concat() };
             unsafe { libc::unlink(cstr(&to).as_ptr()) };
             if unsafe { libc::link(cstr(&self.target).as_ptr(), cstr(&to).as_ptr()) } < 0 { rename(&self.target, &to) }
         }

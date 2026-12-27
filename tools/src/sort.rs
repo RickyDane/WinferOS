@@ -74,7 +74,7 @@ const KINDS: [u8; 6] = *b"nghMRV";
 
 /// `-k 2.3,4.5n`: fields and characters from 0; the end is excluded.
 #[derive(Clone, Copy, Default)]
-struct Key { from: usize, from_char: usize, to: Option<(usize, usize)>, how: How }
+struct Key { from: usize, from_char: usize, to: Option<(usize, usize)>, how: How, old: bool }
 
 impl Key {
     fn of<'a>(&self, l: &'a [u8], sep: Option<u8>) -> &'a [u8] {
@@ -262,7 +262,7 @@ fn key(v: &'static [u8]) -> Key {
 /// The old way to name a key: `+1.2n -3`. None if it isn't one.
 fn old_key(a: &'static [u8], z: Option<&'static [u8]>) -> Option<Key> {
     let int = |v: &[u8], i: &mut usize| { let from = *i; while v.get(*i).is_some_and(u8::is_ascii_digit) { *i += 1 } parse(&v[from..*i]).map(|n| n as usize) };
-    let mut k = Key::default();
+    let mut k = Key { old: true, ..Key::default() };
     let mut i = 1;
     k.from = int(a, &mut i)?;
     if a.get(i) == Some(&b'.') { i += 1; k.from_char = int(a, &mut i)? }
@@ -278,6 +278,94 @@ fn old_key(a: &'static [u8], z: Option<&'static [u8]>) -> Option<Key> {
     Some(k)
 }
 
+/// For `--debug`: what may not be meant like this. `once`: equal lines aren't compared as a whole; `only`: the key stands for the options.
+fn warnings(keys: &[Key], all: &How, sep: Option<u8>, once: bool, only: bool) {
+    let numeric = |h: &How| h.all & 7 != 0;
+    let ignores = |h: &How| if h.dictionary { 2 } else { h.printing as u8 };
+    let (mut rest, mut rest_ignores) = (*all, ignores(all));
+    let (mut any, mut spans, mut general) = (false, false, false);
+    for (n, k) in keys.iter().enumerate() {
+        let n = n + 1;
+        any |= numeric(&k.how);
+        let from = if k.from == 0 && k.from_char == 0 { usize::MAX } else { k.from };
+        let (to, to_char) = k.to.unwrap_or((usize::MAX, 0));
+        if k.old {
+            let (mut a, mut b) = (format!("+{}", k.from), format!("-k {}", k.from + 1));
+            if k.to.is_some() { a += &format!(" -{}", to + 1); b += &format!(",{}", to + 1) }
+            warn([&b"obsolescent key "[..], &quote(a.as_bytes()), b" used; consider ", &quote(b.as_bytes()), b" instead"].concat());
+        }
+        let empty = from != usize::MAX && to < from;
+        if empty { warn(format!("key {n} has zero width and will be ignored")) }
+        let h = &k.how;
+        let skips = numeric(h) || h.all & 8 != 0;
+        if !empty && !only && sep.is_none() && !(to == 0 && to_char != 0) && ((!h.blanks && !skips) || (!h.blanks && k.from_char > 0) || (!h.end_blanks && to_char > 0)) {
+            warn(format!("leading blanks are significant in key {n}; consider also specifying 'b'"));
+        }
+        if !only && numeric(h) && (k.to.is_none() || k.from < to) {
+            warn(format!("key {n} is numeric and spans multiple fields"));
+            spans = true;
+            general |= h.all & 2 != 0;
+        }
+        if rest_ignores == ignores(h) { rest_ignores = 0 }
+        rest = How { blanks: rest.blanks && !h.blanks, end_blanks: rest.end_blanks && !h.end_blanks, fold: rest.fold && !h.fold, reverse: rest.reverse && !h.reverse, all: rest.all & !h.all, ..rest };
+    }
+    let mut said = false;
+    if spans && let Some(s) = sep {
+        let what = match s { b'.' => { said = true; "decimal point" } b'-' => "minus sign", b'+' if general => "plus sign", _ => "" };
+        if !what.is_empty() { warn([b"field separator ", &quote(&[s])[..], format!(" is treated as a {what} in numbers").as_bytes()].concat()) }
+    }
+    if any && !said { warn([b"numbers use ", &quote(b".")[..], b" as a decimal point in this locale"].concat()) }
+    let has = |c: char| match c {
+        'b' => rest.blanks || rest.end_blanks, 'd' => rest_ignores == 2, 'i' => rest_ignores == 1, 'f' => rest.fold, 'r' => rest.reverse && once,
+        c => rest.all >> KINDS.iter().position(|k| *k == c as u8).unwrap() & 1 != 0,
+    };
+    let left: String = "bdfghiMnRrV".chars().filter(|c| has(*c)).collect();
+    if !left.is_empty() && !(left == "r" && keys.is_empty()) { warn(format!("option{} '-{left}' {} ignored", if left.len() > 1 { "s" } else { "" }, if left.len() > 1 { "are" } else { "is" })) }
+    if rest.reverse && !once && !keys.is_empty() { warn("option '-r' only applies to last-resort comparison") }
+}
+
+/// How wide a text is on the screen, with one column for a tab.
+fn wide(t: &[u8]) -> usize {
+    unsafe extern "C" { fn wcwidth(c: i32) -> i32; }
+    let (mut n, mut i) = (0, 0);
+    while i < t.len() {
+        let k = char_len(t, i);
+        // A character that is cut off at the end counts once.
+        if t[i] >= 0x80 && std::str::from_utf8(&t[i..]).is_err_and(|e| e.valid_up_to() == 0 && e.error_len().is_none()) { return n + 1 }
+        n += match std::str::from_utf8(&t[i..i + k]).ok().and_then(|s| s.chars().next()) {
+            Some(c) if k > 1 => { let w = unsafe { wcwidth(c as i32) }; if w < 0 { 1 } else { w as usize } }
+            _ => (t[i] == b'\t' || t[i] >= 0x80 || (0x20..0x7f).contains(&t[i])) as usize,
+        };
+        i += k;
+    }
+    n
+}
+
+/// For `--debug`: the part of the line that a key compares, as a line below it.
+fn underline(l: &[u8], k: Option<&Key>, sep: Option<u8>, out: &mut Out) {
+    let mut part = k.map_or(l, |k| k.of(l, sep));
+    if let Some(k) = k && (k.how.all & 15 != 0 || (k.how.blanks && k.from == 0 && k.from_char == 0)) {
+        part = skip_blanks(part);
+        let n = match k.how.kind {
+            b'M' => if month(part) > 0 { 3 } else { 0 },
+            b'g' => { let c = cstr(part); let mut end = std::ptr::null_mut(); unsafe { libc::strtod(c.as_ptr(), &mut end) }; end as usize - c.as_ptr() as usize }
+            b'n' | b'h' => {
+                let mut i = part.starts_with(b"-") as usize;
+                let from = i;
+                while part.get(i).is_some_and(u8::is_ascii_digit) { i += 1 }
+                let mut any = i > from;
+                if part.get(i) == Some(&b'.') { i += 1; while part.get(i).is_some_and(u8::is_ascii_digit) { i += 1; any = true } }
+                if any { i + (k.how.kind == b'h' && unit(&part[i..]) > 0) as usize } else { 0 }
+            }
+            _ => part.len(),
+        };
+        part = &part[..n];
+    }
+    let at = part.as_ptr() as usize - l.as_ptr() as usize;
+    out.put(&vec![b' '; wide(&l[..at])]);
+    match wide(part) { 0 => out.put(b"^ no match for key\n"), n => { out.put(&vec![b'_'; n]); out.byte(b'\n') } }
+}
+
 pub fn sort(args: &[&'static [u8]]) -> i32 {
     let f = opts::read(args, "-+bcCdfghik:mMno:rRsS:t:T:uVy:z", &[("ignore-leading-blanks", 0, 'b' as i32), ("check", 2, L), ("compress-program", 1, L + 1), ("debug", 0, L + 2), ("dictionary-order", 0, 'd' as i32),
         ("ignore-case", 0, 'f' as i32), ("files0-from", 1, L + 3), ("general-numeric-sort", 0, 'g' as i32), ("ignore-nonprinting", 0, 'i' as i32), ("key", 1, 'k' as i32), ("merge", 0, 'm' as i32), ("month-sort", 0, 'M' as i32),
@@ -285,7 +373,7 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
         ("reverse", 0, 'r' as i32), ("stable", 0, 's' as i32), ("batch-size", 1, L + 6), ("buffer-size", 1, 'S' as i32), ("field-separator", 1, 't' as i32), ("temporary-directory", 1, 'T' as i32), ("unique", 0, 'u' as i32),
         ("zero-terminated", 0, 'z' as i32), ("parallel", 1, L + 7)], 2);
     let (mut all, mut keys, mut check, mut unique, mut stable, mut sep, mut end, mut to, mut from, mut salt) = (How::default(), Vec::new(), None, false, false, None, b'\n', None, None, now().1 as u64 ^ std::process::id() as u64);
-    let (mut merge, mut names, mut old) = (false, Vec::new(), None);
+    let (mut merge, mut names, mut old, mut debug) = (false, Vec::new(), None, false);
     let mut opts = f.opts.peekable();
     while let Some((o, v)) = opts.next() {
         match o {
@@ -320,6 +408,7 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
                 if check.is_some_and(|c| c != q) { die(2, "options '-cC' are incompatible") }
                 check = Some(q);
             }
+            o if o == L + 2 => debug = true,
             o if o == L + 3 => from = v,
             o if o == L + 4 => { let mut b = Vec::new(); if let Err(e) = input(v.unwrap()).and_then(|f| f.read(&mut b, 4096)) { die(2, [b"open failed: ", &quoted_if(v.unwrap())[..], b": ", error_text(e).as_bytes()].concat()) } salt = scramble(&b, 1) }
             o if o == L + 5 => { all.set(opts::word("--sort", v.unwrap(), &[("general-numeric", b'g'), ("human-numeric", b'h'), ("month", b'M'), ("numeric", b'n'), ("random", b'R'), ("version", b'V')], 1)); }
@@ -329,7 +418,8 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
     }
     // A key without letters of its own takes the ones for all.
     for k in &mut keys { if k.how.is_default() { k.how = all } }
-    if keys.is_empty() && !(How { reverse: false, ..all }).is_default() { keys.push(Key { how: all, ..Key::default() }) }
+    let only = keys.is_empty();
+    if only && !(How { reverse: false, ..all }).is_default() { keys.push(Key { how: all, ..Key::default() }) }
     names.extend(f.rest);
     let names = match from {
         Some(v) => {
@@ -343,6 +433,12 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
     for k in &keys { k.how.check() }
     if check.is_some() && names.len() > 1 { die(2, [b"extra operand ", &quoted(names[1])[..], format!(" not allowed with -{}", if check == Some(true) { 'C' } else { 'c' }).as_bytes()].concat()) }
     if let Some(q) = check && to.is_some() { die(2, format!("options '-{}o' are incompatible", if q { 'C' } else { 'c' })) }
+    if debug {
+        if check.is_some() || to.is_some() { die(2, format!("options '-{} --debug' are incompatible", match check { Some(true) => 'C', Some(false) => 'c', None => 'o' })) }
+        if ["LC_ALL", "LC_COLLATE", "LANG"].iter().find_map(|n| var(n)).is_some_and(|v| !installed(v)) { warn("failed to set locale") }
+        warn("text ordering performed using simple byte comparison");
+        warnings(&keys, &all, sep, unique || stable, only);
+    }
     let reverse = all.reverse;
     let mut buf = Vec::new();
     if check.is_none() {
@@ -388,7 +484,13 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
     if let Some(fd) = to { unsafe { libc::ftruncate(fd, 0) }; out = Out::to(fd, 2) }
     if buf.is_empty() { return 0 }
     let lines = Lines(&buf, end);
-    let mut put = |l: &[u8]| { out.put(l); out.byte(end) };
+    let mut put = |l: &[u8]| {
+        if !debug { out.put(l); return out.byte(end) }
+        out.put(&l.iter().map(|b| if *b == b'\t' { b'>' } else { *b }).collect::<Vec<_>>());
+        out.byte(b'\n');
+        for k in &keys { underline(l, Some(k), sep, &mut out) }
+        if keys.is_empty() || !(unique || stable) { underline(l, None, sep, &mut out) }
+    };
     if merge {
         let mut at = 0;
         let mut files: Vec<_> = ends.iter().map(|e| { let l = Lines(&buf[at..*e], end); at = *e; l.peekable() }).collect();

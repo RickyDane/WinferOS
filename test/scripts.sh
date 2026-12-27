@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-mapfile -t scripts < <(grep -rlE '^#!/bin/(ba)?sh' install.sh os image test)
+mapfile -t scripts < <(grep -rlE '^#!/bin/(ba)?sh' install.sh os image test tools/build.sh tools/test)
 shellcheck -x -S warning "${scripts[@]}"
 echo "ok      ${#scripts[@]} scripts pass shellcheck"
 

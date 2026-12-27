@@ -14,5 +14,6 @@ cp "$1" "$work/agent-tools"
 for t in cat head tail wc cut nl uniq sort grep egrep fgrep sed ls dir vdir find; do ln -s agent-tools "$work/$t"; done
 failed=0
 TOOLS="$work/" python3 "$here/compare.py" all "$seed" "${CASES:-5000}" || failed=1
+TOOLS="$work/" python3 "$here/looks.py" "$seed" || failed=1
 "$here/perl.sh" "$work" || failed=1
 [ "$failed" = 0 ] && echo "ok" || { echo "FAILED"; exit 1; }

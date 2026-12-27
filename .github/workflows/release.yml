@@ -25,6 +25,11 @@ jobs:
           pattern: image-*
           path: assets
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: tools-*
+          path: os/tools
+          merge-multiple: true
       - run: |
           grep -qx "OS_VERSION=\"${TAG#v}\"" os/base.sh || { echo "::error::$TAG isn't OS_VERSION in os/base.sh"; exit 1; }
           image/release.sh "$TAG" assets

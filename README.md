@@ -129,6 +129,11 @@ project's own beside it, and goes on with the native one only if both found the 
 linked by mold: building winferd again after an edit takes 0.7 s instead of 3.9 s. A project that sets its
 own linker keeps it.
 
+**`grep`, `sed`, `ls` and the like are new.** `cat`, `cut`, `find`, `grep`, `head`, `ls`, `nl`, `sed`, `sort`, `tail`,
+`uniq` and `wc` are one program of ours, written in Rust, instead of GNU's. They have all of GNU's options and give
+the same output, and take a third to a half of the time for a small file; `grep -r` in a large `node_modules` takes
+0.04 s instead of 0.45 s. [tools/](tools/) has the numbers, what is known to differ, and the tests.
+
 **Set for Apple's chips.** The arm64 image has a kernel with 16 KB memory pages, as macOS has. Type checks
 take about 15% less time than with 4 KB.
 
@@ -201,6 +206,7 @@ There's no Docker in it.
 | --- | --- |
 | `install.sh` | The installer. Everything it needs from here comes from the same release |
 | `os/base.sh` | Turns a Debian 13 into WinferOS, a running one or the image's |
+| `tools/` | The text tools. `tools/build.sh` builds them into `os/tools/`, which the image and a server's installation need |
 | `os/rootfs/` | The files it puts there. `usr/local/lib/winfer-os/on-demand.list` says which command comes from which package; `setup` in the same folder makes a machine somebody's |
 | `image/` | Builds the VM's disk image: `image/build.sh <output folder>` as root on Debian 13, on WinferOS too. It needs the packages that `.github/workflows/check.yml` installs |
 | `image/release.sh` | Puts together what a release has besides the images. For the workflows |
@@ -211,7 +217,7 @@ There's no Docker in it.
 | `test/on-demand.sh` | Really installs all 77 lines of the list, about 4 GB |
 
 A checkout's `install.sh` takes the files next to it; add `--image` for an image you built. For winfer to use
-it, start winfer with `WINFER_OS_INSTALLER=<path to install.sh>`.
+it, start winfer with `WINFER_OS_INSTALLER=<path to install.sh>`. Run `tools/build.sh` before that, on Linux.
 
 Every push to `main` that passes the checks is a Nebula build, `v` plus the next version and a number, like
 `v2.1-17`. The last three are kept.

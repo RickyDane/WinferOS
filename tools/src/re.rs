@@ -18,6 +18,8 @@ pub struct Opts {
     pub sed: bool,
     /// `sed --posix`: without GNU's own operators.
     pub posix: bool,
+    /// That, or POSIXLY_CORRECT: a backslash in `[...]` is one.
+    pub strict: bool,
     /// The text is many lines, and a match lies in one of them (grep).
     pub lines: bool,
     /// `^` and `$` are the ends of every line in the text, not just of all of it.
@@ -122,7 +124,15 @@ fn literal(p: &mut Both, c: char, o: &Opts, seen: &mut Seen) {
 const BRACKET: &str = "Unmatched [, [^, [:, [., or [=";
 
 /// `\t`, `\x41` and so on in sed: the character and how many were read behind the backslash.
-fn sed_escape(s: &[char]) -> Option<(char, usize)> {
+fn sed_escape(s: &[char]) -> Result<Option<(char, usize)>, String> {
+    match s {
+        ['c', '\\', '\\', ..] => Ok(Some(('\x1c', 3))),
+        ['c', '\\', _, ..] => Err("recursive escaping after \\c not allowed".into()),
+        s => Ok(sed_code(s)),
+    }
+}
+
+fn sed_code(s: &[char]) -> Option<(char, usize)> {
     let code = |from: usize, most: usize, radix: u32| {
         let n = s[from.min(s.len())..].iter().take(most).take_while(|c| c.is_digit(radix)).count();
         if n == 0 { return None }
@@ -174,7 +184,7 @@ fn bracket_at(s: &[char], i: &mut usize, p: &mut Both, o: &Opts, seen: &mut Seen
             *i = end + 2;
             return if inner.len() == 1 { Ok(inner[0]) } else { Err("Invalid collation character".into()) };
         }
-        if c == '\\' && o.sed && let Some((c, n)) = sed_escape(&s[*i..]) { *i += n; return Ok(c) }
+        if c == '\\' && o.sed && !o.strict && let Some((c, n)) = sed_escape(&s[*i..])? { *i += n; return Ok(c) }
         Ok(c)
     };
     loop {
@@ -198,6 +208,7 @@ fn bracket_at(s: &[char], i: &mut usize, p: &mut Both, o: &Opts, seen: &mut Seen
             *i += 1;
             if s[*i] == '[' && s.get(*i + 1) == Some(&':') { return Err("Invalid range end".into()) }
             let to = one(i)?;
+            classes += 1;
             let value = |c: char| raw(c).map_or(c as u32, |b| b as u32);
             let (from, to) = (value(c), value(to));
             if from > to { return Err("Invalid range end".into()) }
@@ -225,7 +236,7 @@ fn bracket_at(s: &[char], i: &mut usize, p: &mut Both, o: &Opts, seen: &mut Seen
         }
     }
     let inner = &s[begin..*i - 1];
-    if classes == 0 && inner.len() > 2 && inner[0] == ':' && inner[inner.len() - 1] == ':' {
+    if classes == 0 && inner.len() > 2 && inner[0] == ':' && inner[inner.len() - 1] == ':' && inner.iter().any(|c| *c != ':') {
         return Err(CLASS.into());
     }
     if not {
@@ -238,6 +249,14 @@ fn bracket_at(s: &[char], i: &mut usize, p: &mut Both, o: &Opts, seen: &mut Seen
         if w.is_empty() { p.wide.push_str(r"[^\x{0}-\x{10ffff}]") } else { p.wide.push_str(&format!("[{w}]")) }
     }
     Ok(())
+}
+
+/// Whether this goes on with `n,m}` where n is the larger one.
+fn backwards(s: &[char]) -> bool {
+    let Some(end) = s.iter().position(|c| *c == '}') else { return false };
+    let t: String = s[..end].iter().collect();
+    let number = |t: &str| t.bytes().all(|b| b.is_ascii_digit()).then(|| t.parse::<u32>().ok()).flatten();
+    t.split_once(',').is_some_and(|(a, b)| matches!((number(a), number(b)), (Some(a), Some(b)) if a > b))
 }
 
 /// `{n,m}` from just behind the brace: the text for Rust. None if it isn't one and `lenient`, else that is an error.
@@ -256,16 +275,19 @@ fn interval(s: &[char], i: &mut usize, extended: bool, lenient: bool) -> Result<
             match c.to_digit(10) { Some(d) if !pair => n = Some((n.unwrap_or(0) * 10 + d).min(100_000)), _ => good = false }
         }
     };
-    let wrong = |at: Option<char>| if lenient { Ok(None) } else { Err(if at.is_none() { "Unmatched \\{" } else { "Invalid content of \\{\\}" }.to_string()) };
+    const CONTENT: &str = "Invalid content of \\{\\}";
+    let wrong = |at: Option<char>| if lenient { Ok(None) } else { Err(if at.is_none() { "Unmatched \\{" } else { CONTENT }.to_string()) };
     let (a, mut good, mut at) = num();
     let comma = at == Some(',');
-    if good && a.is_none() && !comma { return wrong(at) }
+    // Even grep doesn't take these two as they are.
+    if good && a.is_none() && at == Some('}') { return Err(CONTENT.into()) }
     let mut b = a;
     if good && comma { (b, good, at) = num() }
+    if good && comma && at == Some(',') { return Err(CONTENT.into()) }
     if !good || at != Some('}') { return wrong(at) }
     if a.is_none() && b.is_none() { *i = k; return Ok(Some("*".into())) }
     let low = a.unwrap_or(0);
-    if b.is_some_and(|b| low > b) { return Err("Invalid content of \\{\\}".into()) }
+    if b.is_some_and(|b| low > b) { return Err(CONTENT.into()) }
     if low.max(b.unwrap_or(0)) > 32767 { return Err("Regular expression too big".into()) }
     *i = k;
     Ok(Some(if !comma { format!("{{{low}}}") } else { b.map_or(format!("{{{low},}}"), |b| format!("{{{low},{b}}}")) }))
@@ -310,7 +332,7 @@ fn translate(s: &[char], o: &Opts, p: &mut Both, seen: &mut Seen) -> Result<(), 
             continue;
         }
         // An ordinary character for grep -E if nothing is open, and behind an operator that has nothing to repeat.
-        if op && c == ')' && !(o.extended && !o.sed && (open.is_empty() || was_skipped)) {
+        if op && c == ')' && !(o.extended && (!o.sed || o.strict) && (open.is_empty() || was_skipped)) {
             let (at, n) = open.pop().ok_or("Unmatched ) or \\)")?;
             seen.closed.extend(frames.pop().unwrap().1);
             seen.closed.push(n);
@@ -332,9 +354,13 @@ fn translate(s: &[char], o: &Opts, p: &mut Both, seen: &mut Seen) -> Result<(), 
         }
         if (op && matches!(c, '+' | '?' | '{')) || (!escaped && c == '*') {
             let start = i;
+            // With nothing in front, grep takes `{}` as it is.
+            let empty = c == '{' && !o.sed && s.get(i) == Some(&'}');
             let Some(a) = &atom else {
+                // Of `{3,1}` with nothing in front, grep -E looks for `3,1}`.
+                if c == '{' && o.extended && !o.sed && backwards(&s[i..]) { start_of = false; continue }
                 // grep takes an interval for an anchor, too; not so the other operators.
-                if let Some(at) = was_anchor && c == '{' && !o.sed && (o.extended || !start_of) && let Some(q) = interval(s, &mut i, o.extended, o.extended)? {
+                if let Some(at) = was_anchor && c == '{' && !o.sed && !empty && (o.extended || !start_of) && let Some(q) = interval(s, &mut i, o.extended, o.extended)? {
                     if start_of { seen.warnings.push("{...} at start of expression".into()) }
                     start_of = false;
                     p.wrap(at);
@@ -351,7 +377,7 @@ fn translate(s: &[char], o: &Opts, p: &mut Both, seen: &mut Seen) -> Result<(), 
                     continue;
                 }
                 if o.sed { return Err("Invalid preceding regular expression".into()) }
-                if c == '{' && interval(s, &mut i, true, true)?.is_none() {
+                if empty || (c == '{' && interval(s, &mut i, true, true)?.is_none()) {
                     i = start;
                     literal(p, c, o, seen);
                     atom = new;
@@ -421,7 +447,7 @@ fn translate(s: &[char], o: &Opts, p: &mut Both, seen: &mut Seen) -> Result<(), 
             seen.back = true;
             atom = new;
         } else {
-            let c = if escaped && o.sed && let Some((c, n)) = sed_escape(&s[i - 1..]) { i += n - 1; c } else { c };
+            let c = if escaped && o.sed && let Some((c, n)) = sed_escape(&s[i - 1..])? { i += n - 1; c } else { c };
             literal(p, c, o, seen);
             atom = new;
         }
@@ -444,6 +470,8 @@ pub struct Re {
     pub groups: usize,
     /// Just characters: neither lines nor zero bytes matter.
     pub plain: bool,
+    /// sed: whether its groups were compared with what a replacement wants.
+    pub counted: bool,
     lines: bool,
     /// What grep says about a pattern.
     pub warnings: Vec<String>,
@@ -476,7 +504,7 @@ pub const CLASS: &str = "character class syntax is [[:space:]], not [:space:]";
 const BIG: &str = "Regular expression too big";
 
 fn syntax(unicode: bool, icase: bool, multi: bool) -> syntax::Config {
-    syntax::Config::new().unicode(unicode).utf8(false).multi_line(multi).case_insensitive(icase)
+    syntax::Config::new().unicode(unicode).utf8(false).multi_line(multi).case_insensitive(icase).nest_limit(12_000)
 }
 
 fn build(p: &str, unicode: bool, icase: bool, multi: bool) -> Result<meta::Regex, String> {
@@ -495,7 +523,7 @@ fn build_longest(p: &str, unicode: bool, icase: bool, multi: bool) -> Option<Lon
 impl Clone for Re {
     /// For another thread; the engines keep their working memory per copy.
     fn clone(&self) -> Re {
-        Re { kind: self.kind.clone(), groups: self.groups, plain: self.plain, lines: self.lines, warnings: Vec::new() }
+        Re { kind: self.kind.clone(), groups: self.groups, plain: self.plain, counted: self.counted, lines: self.lines, warnings: Vec::new() }
     }
 }
 
@@ -542,7 +570,7 @@ impl Re {
                 if parts.len() == 1 && !text.contains(r"\x{10ff") { hint = perl::hint(&text, &o) }
                 list.push(Self::back(&match whole { Whole::Word => format!(r"(?<!\w)(?:{text})(?!\w)"), Whole::Line => format!("^(?:{text})$"), Whole::No => text }, &o)?);
             }
-            return Ok(Re { kind: Kind::Back(list, RAW, hint), groups: seen.groups, plain: false, lines: o.lines, warnings: seen.warnings });
+            return Ok(Re { kind: Kind::Back(list, RAW, hint), groups: seen.groups, plain: false, counted: false, lines: o.lines, warnings: seen.warnings });
         }
         if whole != Whole::No {
             seen.differs |= whole == Whole::Word;
@@ -557,6 +585,7 @@ impl Re {
         let two = o.utf8 && seen.differs;
         let multi = o.lines || o.multi;
         Ok(Re {
+            counted: false,
             kind: Kind::Fast(Box::new(Fast {
                 ascii: build(&p.ascii, false, o.icase, multi)?,
                 longest: if longest { build_longest(&p.ascii, false, o.icase, multi) } else { None },

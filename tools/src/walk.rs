@@ -38,7 +38,8 @@ fn read(path: &[u8], space: &mut Vec<u8>, all: bool) -> Result<Vec<Entry>, i32> 
     let mut found = Vec::new();
     let end = loop {
         let n = unsafe { libc::syscall(libc::SYS_getdents64, fd, space.as_mut_ptr(), space.len()) };
-        if n <= 0 { break if n < 0 { Err(errno()) } else { Ok(()) } }
+        // (ENOENT: the folder was removed, so it is empty.)
+        if n <= 0 { break if n < 0 && errno() != libc::ENOENT { Err(errno()) } else { Ok(()) } }
         let mut at = 0;
         while at < n as usize {
             // u64 inode, i64 offset, u16 length, u8 kind, name with a zero at its end

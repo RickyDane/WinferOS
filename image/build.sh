@@ -2,6 +2,7 @@
 # Builds WinferOS's disk image for VMs, as root on Debian 13 of the same architecture:
 #
 #   apt-get install mmdebstrap dosfstools xfsprogs fdisk qemu-utils binutils
+#   tools/build.sh   (needs rustup)
 #   sh image/build.sh <output folder>
 #
 # Makes winfer-os-<arm64|amd64>.qcow2 and a list of the packages in it. The arm64 one is for VMs on
@@ -18,6 +19,7 @@ case "$ARCH" in
   amd64) KERNEL=linux-image-cloud-amd64 EFI=x64 BOOT=BOOTX64.EFI ;;
   *) echo "no image for $ARCH" >&2; exit 1 ;;
 esac
+[ -f "os/tools/$ARCH/agent-tools" ] || { echo "no os/tools/$ARCH/agent-tools: run tools/build.sh first" >&2; exit 1; }
 # What the disk looks as large as; it takes only what's used. A larger one grows at the first start.
 DISK=32G
 ESP_MIB=512

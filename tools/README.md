@@ -32,7 +32,10 @@ Claude Code brings its own `grep` and `find` as shell functions, so its calls of
 - A repeated anchor (`^*`, `\b{2}`) with `grep -E`: GNU's reads it in two ways, depending on the locale; here it's always the way of the C locale.
 - Word boundaries right next to bytes that aren't UTF-8.
 - `find` when an action deletes a file and a later test asks for it.
-- Messages of `grep -P` about wrong patterns, and of `sed --help` and the like.
+- `sort` keeps everything in memory and never writes temporary files, so `--compress-program` has nothing to do.
+- `tail -f` looks for new text at intervals instead of waiting for messages of the kernel (inotify).
+- Patterns that GNU's `grep` gives up on ("stack overflow", "exceeded PCRE's backtracking limit") get an answer.
+- Messages of `grep -P` about wrong patterns, and the text of `--help`.
 - GNU's programs translate their messages; these speak English only.
 
 ## Build and test
@@ -40,4 +43,4 @@ Claude Code brings its own `grep` and `find` as shell functions, so its calls of
     tools/build.sh              # for this machine, into os/tools/<arm64|amd64>
     tools/test/run.sh os/tools/arm64/agent-tools 1
 
-`test/run.sh` makes random calls with all options (`compare.py`) and `grep -P` calls (`perl.sh`), and compares what comes out, and what became of the files, with GNU's. It needs a Debian 13 that still has GNU's, not a WinferOS.
+`test/run.sh` makes random calls with all options (`compare.py`), with colours and `sort --debug` (`looks.py`) and `grep -P` calls (`perl.sh`), and compares what comes out, and what became of the files, with GNU's. It needs a Debian 13 that still has GNU's, not a WinferOS.
