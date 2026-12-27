@@ -116,6 +116,16 @@ agent "cd $dir/other && $LIB/warm-worktree" >/dev/null
 ok "but not with another lock file" fails test -e "$dir/other/node_modules"
 rm -rf -- "$dir"
 
+echo "--- updating WinferOS"
+# It says it's newer than any, so that nothing is installed here.
+version() { sed -i --follow-symlinks "s/^IMAGE_VERSION=.*/IMAGE_VERSION=$1/" /etc/os-release; }
+real="$(. /etc/os-release && echo "$IMAGE_VERSION")"
+version 999.0
+ok "there's nothing to do on the newest" is "$(winfer-os update --json 2>/dev/null)" '{"ok":true,"updated":false,"version":"999.0"}'
+ok "agents may ask for it" agent 'winfer-os update --channel stable --json'
+ok "but only for that" fails agent 'winfer-os update --channel beta'
+version "$real"
+
 echo "--- settings"
 before="$(cat /etc/winfer-os.conf; winfer-os | jq -r .name)"
 started="$(runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="$RUNTIME" systemctl --user show winferd -P MainPID)"

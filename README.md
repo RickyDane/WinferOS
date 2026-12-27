@@ -47,6 +47,18 @@ In a terminal it asks what it needs. For scripts:
 - Exit codes: 0 done, 1 failed, 2 wrong options, 3 needs `--yes`.
 - Running it again is safe, also after a failure. It updates WinferOS on that machine.
 
+### Updating
+
+In winfer: a paired machine with an older WinferOS shows up in the updates dialog, and "Update all" takes it along.
+On the machine itself, also as an agent:
+
+```sh
+winfer-os update                    # or --channel nebula, --channel stable
+```
+
+It only ever goes to a newer version, keeps what was chosen for the machine, and leaves winferd and its terminals
+alone. Machines from before 2.1-4 don't have the command: run the installer again there.
+
 Signing in to Claude Code and Codex stays with you: log in with the `ssh` line it prints and run `claude`
 or `codex`, or send your sign-ins from winfer (Settings → Accounts).
 

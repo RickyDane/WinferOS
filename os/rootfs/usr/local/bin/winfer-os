@@ -1,7 +1,12 @@
 #!/bin/sh
 # winfer-os: what this machine is and whether it's ready, as one line of JSON.
 # Exit code: 0 ready, 1 winferd isn't running or the machine isn't set up.
+#   winfer-os update [--channel stable|nebula] [--json]   puts the newest WinferOS on it
 set -u
+if [ "${1:-}" = update ]; then
+  shift
+  exec sh /usr/local/lib/winfer-os/upgrade "$@"
+fi
 # shellcheck disable=SC1091
 version="$(. /etc/os-release && echo "${IMAGE_VERSION:-}")"
 USER_NAME="" CHANNEL=stable

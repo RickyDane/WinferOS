@@ -15,7 +15,6 @@
 set -eu
 
 LIB=/usr/local/lib/winfer-os
-# Not winfer.danehub.com/install.sh, which may install a Nebula build unasked.
 WINFER=https://github.com/RickyDane/winfer/releases
 CONF=/etc/winfer-os.conf
 USER_NAME=agent CHANNEL=stable AGENTS="claude,codex" BROWSER=1 LAN=0 SUDO="" NOPASSWD=""
@@ -110,8 +109,12 @@ if [ "$SUDO" = 1 ]; then
   step "$USER_NAME can become root without a password (--no-passwordless-sudo turns that off)"
   may="(ALL:ALL) NOPASSWD: ALL"
 else
-  step "$USER_NAME can install packages and nothing else as root (--passwordless-sudo lets agents become root)"
+  step "$USER_NAME can install packages, update WinferOS and nothing else as root (--passwordless-sudo lets agents become root)"
   may="(root) NOPASSWD: $LIB/install-packages"
+  # Word for word, as sudo's wildcards would let more through.
+  for options in "" " --json" " --channel stable" " --channel nebula" " --channel stable --json" " --channel nebula --json"; do
+    may="$may, /usr/local/bin/winfer-os update$options"
+  done
 fi
 printf '%s ALL=%s\n' "$USER_NAME" "$may" > "$sudoers.new"
 chmod 0440 "$sudoers.new"
