@@ -5,4 +5,6 @@ APT::Install-Suggests "false";
 Acquire::Languages "none";
 Acquire::GzipIndexes "true";
 Dir::Cache::pkgcache "";
+// Agents install side by side: the second waits for the first instead of failing.
+DPkg::Lock::Timeout "600";
 Dpkg::Options { "--force-confdef"; "--force-confold"; };

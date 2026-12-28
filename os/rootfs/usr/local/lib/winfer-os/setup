@@ -121,8 +121,28 @@ chmod 0440 "$sudoers.new"
 visudo -cqf "$sudoers.new" || { rm -f "$sudoers.new"; die "sudo refused the rule for $USER_NAME"; }
 mv -f "$sudoers.new" "$sudoers"
 
-browser=/usr/games/chromium-headless-shell
-if [ "$BROWSER" = 1 ]; then ln -sf "$LIB/on-demand" "$browser"; else rm -f "$browser"; fi
+for browser in chromium-headless-shell chromium; do
+  if [ "$BROWSER" = 1 ]; then ln -sf "$LIB/on-demand" "/usr/games/$browser"; else rm -f "/usr/games/$browser"; fi
+done
+
+# `ssh <machine> winferd …` runs no login shell, which is what adds the user's own programs to PATH. Only for
+# this user: root shouldn't run what agents may have put there.
+path=/etc/ssh/sshd_config.d/10-winfer-os-user.conf
+mkdir -p /run/sshd
+[ ! -e "$path" ] || mv -f "$path" "$path.old"
+# sshd takes the first SetEnv only, so ours would end one the server has.
+if sshd -T -C "user=$USER_NAME,host=localhost,addr=127.0.0.1" 2>/dev/null | grep -qi '^setenv '; then
+  step "sshd has its own SetEnv here: commands over SSH won't find what's in $HOME_DIR/.local/bin"
+  : > "$path.new"
+else
+  printf '# WinferOS: commands over SSH find what a login finds.\nMatch User %s\n  SetEnv PATH=%s\n' "$USER_NAME" \
+    "$HOME_DIR/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin:/usr/games" > "$path.new"
+fi
+chmod 0644 "$path.new"
+if [ -s "$path.new" ]; then mv -f "$path.new" "$path"; else rm -f "$path.new"; fi
+sshd -t || { rm -f "$path"; die "sshd refused the PATH for $USER_NAME"; }
+cmp -s "$path" "$path.old" || systemctl try-reload-or-restart ssh
+rm -f "$path.old"
 
 lan=/etc/nftables.d/51-winfer-os-lan.nft
 if [ "$LAN" = 1 ]; then

@@ -84,3 +84,8 @@ libxml2-utils: xmllint
 tesseract-ocr: tesseract
 # winfer's browser. Without DejaVu, Debian shows sans-serif as monospace; Liberation is Arial & co.
 chromium-headless-shell fonts-dejavu-core fonts-liberation fonts-noto-color-emoji: chromium-headless-shell
+# Screens for programs with windows (`winferd screen`), and a browser to show on one
+xvfb xauth: xvfb-run Xvfb
+openbox fonts-dejavu-core fonts-liberation: openbox
+chromium fonts-dejavu-core fonts-liberation fonts-noto-color-emoji: chromium
+xdotool: xdotool

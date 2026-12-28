@@ -7,6 +7,8 @@
 #
 # Running it again is safe, and is how a server gets a newer WinferOS.
 set -eu
+# What it writes is for everyone on the machine to read, also where root's own files aren't.
+umask 022
 
 OS_VERSION="2.1"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -136,6 +138,12 @@ done
 touch /etc/environment
 sed -n 's/^\([A-Za-z_]*\)=.*/&/p' /etc/environment.d/90-winfer-os.conf | while IFS= read -r line; do
   grep -q "^${line%%=*}=" /etc/environment || printf '%s\n' "$line" >> /etc/environment
+done
+
+# Git leaves it to the kernel when a commit reaches the disk. On XFS a crash within half a minute then leaves
+# empty objects, and with them a repository that can't be read; 2 ms more for each commit prevent that.
+for setting in "core.fsync all" "core.fsyncMethod batch"; do
+  git config --system --get "${setting% *}" >/dev/null || git config --system "${setting% *}" "${setting#* }"
 done
 
 # The guide for agents; one that somebody else put there stays.

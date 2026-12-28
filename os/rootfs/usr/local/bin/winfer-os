@@ -19,6 +19,16 @@ as_user() {
   else return 1; fi
 }
 
+# What a machine nobody looks at should tell: commands ended for lack of memory since it started, services
+# that failed (its own and the user's), and whether the clock is right, without which logins fail.
+oom_kills="$(awk '$1 == "oom_kill" { print $2 }' /proc/vmstat)"
+failed="$({
+  systemctl --failed --plain --no-legend 2>/dev/null
+  [ -z "$USER_NAME" ] || as_user XDG_RUNTIME_DIR="/run/user/$(id -u "$USER_NAME")" systemctl --user --failed --plain --no-legend 2>/dev/null
+} | cut -d' ' -f1)"
+clock=false
+if [ -e /run/systemd/timesync/synchronized ] || [ "$(timedatectl show -P NTPSynchronized 2>/dev/null)" = yes ]; then clock=true; fi
+
 name="" winferd=unknown paired="" agents=""
 if [ -z "$USER_NAME" ]; then winferd=missing
 elif out="$(as_user "$home/.local/bin/winferd" status 2>/dev/null)" || [ -n "$out" ]; then
@@ -39,11 +49,12 @@ jq -cn --arg version "$version" --arg channel "$CHANNEL" --arg name "${name:-$(h
   --argjson memoryMB "$(awk '/^MemTotal/ { printf "%d", $2 / 1024 }' /proc/meminfo)" \
   --argjson memoryFreeMB "$(awk '/^MemAvailable/ { printf "%d", $2 / 1024 }' /proc/meminfo)" \
   --argjson diskFreeGB "$(df --output=avail -k / | awk 'END { printf "%d", $1 / 1048576 }')" \
+  --argjson oomKills "${oom_kills:-0}" --arg failed "$failed" --argjson clockSynced "$clock" \
   --arg winferd "$winferd" --arg paired "$paired" --arg agents "$agents" \
   --argjson restartNeeded "$([ -e /run/winfer-os-reboot ] && echo true || echo false)" \
   --argjson updateFailed "$(systemctl -q is-failed winfer-os-update.service && echo true || echo false)" \
   '{os: "WinferOS", $version, $channel, $name, $debian, $kernel, $user, $cpus, $memoryMB, $memoryFreeMB, $diskFreeGB, $winferd,
     paired: ($paired | split("\n") | map(select(. != ""))),
     agents: ($agents | split("\n") | map(select(. != "") | split(":") | {(.[0]): .[1]}) | add // {}),
-    $restartNeeded, $updateFailed}'
+    $restartNeeded, $updateFailed, $oomKills, failedServices: ($failed | split("\n") | map(select(. != ""))), $clockSynced}'
 [ "$winferd" = running ] || [ "$winferd" = unknown ]

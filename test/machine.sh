@@ -42,6 +42,12 @@ if [ -e /etc/systemd/system/winfer-seed.service ]; then
   ok "the running kernel has a boot entry" bash -c 'ls /boot/efi/loader/entries/*"$(uname -r)"*.conf'
 fi
 
+ok "it starts again after a kernel panic" is "$(cat /proc/sys/kernel/panic)" 10
+ok "winfer-os tells what went wrong" bash -c 'winfer-os | jq -e ".oomKills >= 0 and (.failedServices | type) == \"array\" and (.clockSynced | type) == \"boolean\""'
+ok "git writes commits to the disk" is "$(agent 'git config core.fsync; git config core.fsyncMethod')" $'all\nbatch'
+ok "commands over SSH find the user's programs" has "$(sshd -T -C "user=$USER_NAME,host=x,addr=192.0.2.1" | grep -i '^setenv')" "PATH=$AGENT_HOME/.local/bin:"
+ok "but root's don't" fails grep -qi '^setenv.*/.local/bin' <<< "$(sshd -T -C user=root,host=x,addr=192.0.2.1)"
+
 echo "--- text tools"
 TOOLS="cat cut dir egrep fgrep find grep head ls nl sed sort tail uniq vdir wc"
 ours() { for n in $TOOLS; do is "$(readlink -f "$(command -v "$n")")" /usr/bin/agent-tools || return 1; done; }
@@ -84,6 +90,10 @@ ok "a missing command installs itself and answers" is "$(agent 'echo 6*7 | bc' 2
 ok "then it's Debian's own" is "$(agent 'command -v bc')" /usr/bin/bc
 ok "an unknown command stays unknown" bash -c "! runuser -u $USER_NAME -- bash -lc nosuchcommand 2>/dev/null"
 if [ "$SUDO" = 1 ]; then ok "agents can become root" is "$(agent 'sudo -n id -u')" 0; else ok "it's no way to become root" fails agent 'sudo -n true'; fi
+DEBIAN_FRONTEND=noninteractive apt-get -qq purge -y tree dos2unix >/dev/null 2>&1
+DEBIAN_FRONTEND=noninteractive apt-get -qq -y install tree >/dev/null 2>&1 & first=$!
+ok "two installs at once both work" bash -c 'DEBIAN_FRONTEND=noninteractive apt-get -qq -y install dos2unix'
+ok "also the first one" wait "$first"
 agent 'winfer-install rsync redis-server' >/dev/null 2>&1
 ok "a service in a package stays off, also at the next boot" is "$(systemctl is-enabled redis-server.service 2>&1; systemctl is-active redis-server.service)" $'disabled\ninactive'
 for name in "" - -o --help 'a b' ../x ./x.deb /tmp/x.deb bash=1 bash/sid 'ba*' 'ba.h' BASH; do

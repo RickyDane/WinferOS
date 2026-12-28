@@ -5,7 +5,7 @@ packages and 488 MB, run by [`winferd`](https://github.com/RickyDane/winfer) and
 desktop: in a VM on your Mac, or on a server. No desktop, no login prompt, nothing that waits for a person.
 
 What an agent needs beyond the basics installs itself the moment it's called: `gcc`, `cargo`, `go`,
-`java`, `uv`, `psql`, `ffmpeg`, a headless browser, 77 sets of tools in all.
+`java`, `uv`, `psql`, `ffmpeg`, a headless browser, 81 sets of tools in all.
 
 ## Install
 
@@ -106,7 +106,7 @@ on that server.
 ## What's different from a normal system
 
 **Little is there, everything is at hand.** On the disk: git, Node 24 with npm, pnpm and yarn, Python,
-`rg`, `fd`, `jq`, `curl` and the like. 119 further commands are links to a small program that installs
+`rg`, `fd`, `jq`, `curl` and the like. 124 further commands are links to a small program that installs
 the package and then runs what was asked, so the agent gets its answer instead of "command not found" and a
 detour. They come from Debian, but for `uv` (PyPI), `bun` and `deno` (npm). For libraries there's
 `winfer-install libssl-dev`. Services in packages don't start.
@@ -130,6 +130,15 @@ what agents mean. Of 25,700 commands from real sessions, played again with stand
 0.1% wrong and dash 1.9%, most of them without a word (`{a,b}`). With zsh, the shell of macOS, 3.8% of
 Claude Code's calls in those sessions had a part that didn't run, nearly always for a pattern like
 `--include=*.ts`.
+
+**A screen for each agent that needs one.** (Nebula) There is no desktop, but `winferd screen run <program>` starts a
+program with windows, such as an Electron app or a visible browser, on a virtual screen of that agent's own. It clicks and
+types there and looks at pictures of it, without getting in another agent's way; you can watch and join in from winfer's
+device panel. A screen with a browser takes about 500 MB of memory, and ends by itself when nobody uses it.
+
+**A crash costs no repository.** (Nebula) Git writes each commit to the disk at once, which takes 2 ms more. Without that, a
+crash right after a few commits left the whole repository unreadable, 2 of 2 times; with it, at most the last commit was
+gone. (Files that weren't committed, and a repository made in the seconds before, can still be lost.) After a kernel panic the machine starts again by itself.
 
 **One agent can't take the others down.** When memory runs out, the kernel ends the command that used it
 up; winferd and the other agents go on. Memory is compressed before that, so a type check of a middle-sized
@@ -163,7 +172,8 @@ the same output, and take a third to a half of the time for a small file; `grep 
 take about 15% less time than with 4 KB.
 
 It keeps itself up to date: Debian's fixes come once a day, a new kernel is used from the next restart on
-(`winfer-os` says `restartNeeded`, and `updateFailed` if one didn't work). winferd and the agents update themselves.
+(`winfer-os` says `restartNeeded`, and `updateFailed` if one didn't work; on Nebula also `oomKills` since the last start,
+`failedServices` and whether the clock is right, `clockSynced`). winferd and the agents update themselves.
 
 ## Measured
 
@@ -240,7 +250,7 @@ There's no Docker in it.
 | `test/winfer-check.sh` | Whether `winfer-check` finds what a project's own commands find |
 | `test/image.sh <image>` | Starts an image in QEMU, sets it up and runs the next one |
 | `test/machine.sh` | Checks a machine from the inside |
-| `test/on-demand.sh` | Really installs all 77 lines of the list, about 4 GB |
+| `test/on-demand.sh` | Really installs all 81 lines of the list, about 4 GB |
 
 A checkout's `install.sh` takes the files next to it; add `--image` for an image you built. For winfer to use
 it, start winfer with `WINFER_OS_INSTALLER=<path to install.sh>`. Run `tools/build.sh` before that, on Linux.
