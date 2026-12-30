@@ -10,7 +10,7 @@ set -eu
 # What it writes is for everyone on the machine to read, also where root's own files aren't.
 umask 022
 
-OS_VERSION="2.1"
+OS_VERSION="2.2"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 IMAGE=0
 [ "${1:-}" != --image ] || IMAGE=1

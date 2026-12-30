@@ -136,7 +136,7 @@ program with windows, such as an Electron app or a visible browser, on a virtual
 types there and looks at pictures of it, without getting in another agent's way; you can watch and join in from winfer's
 device panel. A screen with a browser takes about 500 MB of memory, and ends by itself when nobody uses it.
 
-**A crash costs no repository.** (Nebula) Git writes each commit to the disk at once, which takes 2 ms more. Without that, a
+**A crash costs no repository.** Git writes each commit to the disk at once, which takes 2 ms more. Without that, a
 crash right after a few commits left the whole repository unreadable, 2 of 2 times; with it, at most the last commit was
 gone. (Files that weren't committed, and a repository made in the seconds before, can still be lost.) After a kernel panic the machine starts again by itself.
 
@@ -172,7 +172,7 @@ the same output, and take a third to a half of the time for a small file; `grep 
 take about 15% less time than with 4 KB.
 
 It keeps itself up to date: Debian's fixes come once a day, a new kernel is used from the next restart on
-(`winfer-os` says `restartNeeded`, and `updateFailed` if one didn't work; on Nebula also `oomKills` since the last start,
+(`winfer-os` says `restartNeeded`, and `updateFailed` if one didn't work, `oomKills` since the last start,
 `failedServices` and whether the clock is right, `clockSynced`). winferd and the agents update themselves.
 
 ## Measured
