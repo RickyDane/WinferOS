@@ -28,11 +28,14 @@ port="$(free)"
 # QEMU starts this for each connection to the service.
 cat > "$work/service" <<EOF
 #!/bin/bash
+[ ! -e "$work/down" ] || sleep 60
 while IFS= read -r line && [ "\${line%\$'\r'}" != "" ]; do :; done
 printf 'HTTP/1.1 200 OK\r\nContent-Length: %s\r\nConnection: close\r\n\r\n' "\$(stat -c %s "$work/v1.json")"
 cat "$work/v1.json"
 EOF
 chmod +x "$work/service"
+# While this file exists the service is silent (requests stall), as it is in an outage.
+touch "$work/down"
 
 case "$image" in
   *arm64*)
@@ -47,13 +50,26 @@ if [ "$(uname -m)" = "$native" ] && [ -w /dev/kvm ]; then accel=(-accel kvm -cpu
 cp "$vars" "$work/vars.fd"
 cp --sparse=always "$image" "$work/disk.raw"
 truncate -s 25G "$work/disk.raw"
-"${machine[@]}" "${accel[@]}" -smp 4 -m 2048 -display none -monitor "${MONITOR:-none}" -smbios type=1,manufacturer=Vultr,product=VC2 \
+"${machine[@]}" "${accel[@]}" -smp 4 -m 2048 -display none -monitor "${MONITOR:-none}" -smbios type=1,manufacturer=Vultr,product=VC2 -uuid 6f1c2a0e-3b7d-4e55-9a10-2d4c8e7f1b93 \
   -drive "if=pflash,format=raw,readonly=on,file=$firmware" -drive "if=pflash,format=raw,file=$work/vars.fd" \
   -drive "if=virtio,format=raw,file=$work/disk.raw" -device virtio-net-pci,netdev=n0 \
   -netdev "user,id=n0,net=169.254.169.0/24,hostfwd=tcp:127.0.0.1:$port-:22,guestfwd=tcp:169.254.169.254:80-cmd:$work/service" \
   -device virtio-rng-pci -serial "file:$work/console" &
 qemu=$!
 pids+=("$qemu")
+answers() { [ -n "$(ssh-keyscan -T 2 -p "$port" 127.0.0.1 2>/dev/null)" ]; }
+# Sshd has to answer while the service is silent; then the service answers, and the keys come.
+silent_then_answer() { # <when>
+  local started="$SECONDS"
+  until answers; do
+    kill -0 "$qemu" 2>/dev/null || fail "QEMU stopped"
+    [ $((SECONDS - started)) -lt "${WAIT:-600}" ] || fail "SSH waited for the metadata service $1"
+    sleep 1
+  done
+  ok "SSH answers while the metadata service is silent $1, after $((SECONDS - started)) s"
+  rm -f "$work/down"
+}
+silent_then_answer "at the first start"
 
 echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 "$work/host.pub")" > "$work/known"
 # Only the host key that was passed along counts.
@@ -88,3 +104,11 @@ on key "systemctl restart ssh"
 echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 <<< "$new")" > "$work/known"
 on key true || fail "no login at the copy"
 ok "a copy gets a host key of its own"
+# A server that is set up answers while the service is silent: its owner needs nothing from the service to get in.
+touch "$work/down"
+on key 'systemctl reboot' < /dev/null || true
+started="$SECONDS"
+until ! answers; do [ $((SECONDS - started)) -lt 120 ] || fail "no reboot"; sleep 1; done
+silent_then_answer "after a reboot"
+on key true || fail "no login after the reboot"
+ok "a set-up server logs its owner in with the service silent"

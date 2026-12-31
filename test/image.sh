@@ -61,3 +61,21 @@ on 'test -e /run/lima-boot-done && test "$(hostname)" = image-test' < /dev/null 
 # A Nebula build with the winferd it will have.
 on "case \$(. /etc/os-release; echo \$IMAGE_VERSION) in *-*) c=nebula ;; *) c=stable ;; esac; sudo /usr/local/lib/winfer-os/setup --channel \$c --name image-test --agents none --ssh-key '$(cat "$work/key.pub")'" < /dev/null || fail "setup"
 on sudo bash -s < "$here/machine.sh"
+# A start without the disk that Lima attaches (a QEMU/KVM host, say) answers over SSH too. Only that it answers is
+# checked here: without the disk there's no user to log in as.
+kill "$qemu" 2>/dev/null || true
+cp "$vars" "$work/vars2.fd"
+port=$((20000 + RANDOM % 10000))
+"${machine[@]}" "${accel[@]}" -smp 4 -m 3072 -display none -monitor none \
+  -drive "if=pflash,format=raw,readonly=on,file=$firmware" -drive "if=pflash,format=raw,file=$work/vars2.fd" \
+  -drive "if=virtio,format=qcow2,file=$image,snapshot=on" \
+  -device "virtio-net-pci,netdev=n0,mac=$mac" -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$port-:22" \
+  -device virtio-rng-pci -serial null &
+qemu=$!
+started="$(date +%s)"
+until [ -n "$(ssh-keyscan -T 2 -p "$port" 127.0.0.1 2>/dev/null)" ]; do
+  kill -0 "$qemu" 2>/dev/null || fail "QEMU stopped without the cidata disk"
+  [ $(($(date +%s) - started)) -lt 600 ] || fail "no answer over SSH without the cidata disk after 10 minutes"
+  sleep 2
+done
+echo "SSH without the cidata disk after $(($(date +%s) - started)) s"
