@@ -50,7 +50,7 @@ if [ "$(uname -m)" = "$native" ] && [ -w /dev/kvm ]; then accel=(-accel kvm -cpu
 cp "$vars" "$work/vars.fd"
 cp --sparse=always "$image" "$work/disk.raw"
 truncate -s 25G "$work/disk.raw"
-"${machine[@]}" "${accel[@]}" -smp 4 -m 2048 -display none -monitor "${MONITOR:-none}" -smbios type=1,manufacturer=Vultr,product=VC2 -uuid 6f1c2a0e-3b7d-4e55-9a10-2d4c8e7f1b93 \
+"${machine[@]}" "${accel[@]}" -smp 4 -m 2048 -display none -monitor "${MONITOR:-none}" -smbios type=1,manufacturer=Vultr,product=VC2 \
   -drive "if=pflash,format=raw,readonly=on,file=$firmware" -drive "if=pflash,format=raw,file=$work/vars.fd" \
   -drive "if=virtio,format=raw,file=$work/disk.raw" -device virtio-net-pci,netdev=n0 \
   -netdev "user,id=n0,net=169.254.169.0/24,hostfwd=tcp:127.0.0.1:$port-:22,guestfwd=tcp:169.254.169.254:80-cmd:$work/service" \
@@ -64,17 +64,6 @@ sleep 30
 ! answers || fail "SSH answered before the metadata service did"
 rm -f "$work/down"
 ok "SSH waits for the metadata service at a first start"
-# Sshd has to answer while the service is silent for a server that is set up already; then the service answers.
-silent_then_answer() { # <when>
-  local started="$SECONDS"
-  until answers; do
-    kill -0 "$qemu" 2>/dev/null || fail "QEMU stopped"
-    [ $((SECONDS - started)) -lt "${WAIT:-600}" ] || fail "SSH waited for the metadata service $1"
-    sleep 1
-  done
-  ok "SSH answers while the metadata service is silent $1, after $((SECONDS - started)) s"
-  rm -f "$work/down"
-}
 
 echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 "$work/host.pub")" > "$work/known"
 # Only the host key that was passed along counts.
@@ -110,10 +99,9 @@ echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 <<< "$new")" > "$work/known"
 on key true || fail "no login at the copy"
 ok "a copy gets a host key of its own"
 # A key that the owner added by hand survives a restart while the service is silent: nothing is moved or removed
-# before the service has said which server this is. (The server has no UUID on record now, so it is not the one it was
-# set up as, and waits for the service.)
+# before the service has said which server this is.
 ssh-keygen -q -t ed25519 -N "" -C hand -f "$work/hand"
-on key "printf '%s\n' '$(cat "$work/hand.pub")' >> /root/.ssh/authorized_keys; rm -f /var/lib/winfer-os/instance-hw"
+on key "printf '%s\n' '$(cat "$work/hand.pub")' >> /root/.ssh/authorized_keys"
 touch "$work/down"
 on key 'systemctl reboot' < /dev/null || true
 sleep 60
@@ -122,11 +110,3 @@ rm -f "$work/down"
 on hand true || fail "the key the owner added by hand is gone"
 on key true || fail "the owner's key is gone"
 ok "a key added by hand survives a restart with the service silent"
-# A server that is set up answers while the service is silent: its owner needs nothing from the service to get in.
-touch "$work/down"
-on key 'systemctl reboot' < /dev/null || true
-started="$SECONDS"
-until ! answers; do [ $((SECONDS - started)) -lt 120 ] || fail "no reboot"; sleep 1; done
-silent_then_answer "after a reboot"
-on key true || fail "no login after the reboot"
-ok "a set-up server logs its owner in with the service silent"

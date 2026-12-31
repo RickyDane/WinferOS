@@ -2,16 +2,12 @@
 Description=This machine's SSH keys and name, from Vultr
 ConditionFirmware=smbios-field(sys_vendor = Vultr)
 After=systemd-networkd.service
-# So that nobody meets a host key that is about to go: sshd waits for READY, which seed-vultr sends when the service
-# has answered (or its tries are used up), and at once for the server that it was set up as.
+# So that nobody meets a host key that is about to go.
 Before=ssh.service
 
 [Service]
-# READY is sent by the script (a child process: NotifyAccess=all). The script can wait for minutes for the service,
-# which a notify unit's 90 s start timeout would stop.
-Type=notify
-NotifyAccess=all
-TimeoutStartSec=infinity
+Type=oneshot
+RemainAfterExit=yes
 ExecStart=/usr/local/lib/winfer-os/seed-vultr
 Restart=on-failure
 RestartSec=5
