@@ -373,7 +373,7 @@ function pack(list) {
 // its owner in it and renamed into place, so it has an owner or it isn't there. A part that can't use the folder (it can't be
 // made or read, or its owner is gone without the parts, or the owner is still going after WAIT) looks the prompt up by itself:
 // the same text, a little slower. Without a prompt_id, or a part number (Codex), each part looks up by itself.
-const WAIT = 13_000 // ms a part waits for a live owner: a hook is killed at 25 s, and the slowest look-up here takes 11.5 s
+const WAIT = 18_000 // ms a part waits for a live owner, as long as v2.2 did: a look-up alone takes up to 11.5 s on the slowest VM
 const OLD = 600_000 // ms: a folder nothing has touched for this long is left by a cancelled prompt
 
 const readIn = (...p) => { try { return fs.readFileSync(path.join(...p), 'utf8') } catch { return null } }
@@ -422,11 +422,10 @@ function shared(dir, folder, part, lookUp) {
     try { sweep(dir, folder) } catch {}
   } else {
     for (const until = performance.now() + WAIT; ;) {
-      const text = readIn(folder, 'parts.json')
-      if (text !== null) { parts = JSON.parse(text); break }
+      if (fs.existsSync(path.join(folder, 'parts.json'))) { parts = JSON.parse(readIn(folder, 'parts.json')); break }
       const owner = readIn(folder, 'owner')
       if (owner === null || !alive(owner) || performance.now() > until) return null
-      Atomics.wait(pause, 0, 0, 5)
+      Atomics.wait(pause, 0, 0, 10)
     }
   }
   if (!Array.isArray(parts)) return null

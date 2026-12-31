@@ -175,14 +175,14 @@ TURN=jump; for i in 1 2 3; do NODE_OPTIONS="--require $work/clock.js" part s-jum
 same s-jump "a clock that jumps an hour forward: the same text"
 [ -z "$(left)" ] || fail "a clock that jumps forward left something: $(left)"
 
-# An owner that is alive and never writes its parts: the others wait for it 13 s at most, then look up by themselves.
+# An owner that is alive and never writes its parts: the others wait for it 18 s at most, then look up by themselves.
 sleep 300 & silent=$!
 TURN=silent; mkdir -p "$(folder s-silent "$TURN")" && printf '%s %s' "$silent" "$(cut -d' ' -f22 "/proc/$silent/stat" 2>/dev/null || true)" > "$(folder s-silent "$TURN")/owner"
 start=$(date +%s)
 part s-silent 2 & a=$!; part s-silent 3 & b=$!; wait "$a" "$b"
-[ "$(( $(date +%s) - start ))" -lt 20 ] || fail "parts waited $(( $(date +%s) - start )) s for a silent owner"
+[ "$(( $(date +%s) - start ))" -lt 25 ] || fail "parts waited $(( $(date +%s) - start )) s for a silent owner"
 [ "$(text s-silent.2)" = "$(text "$REF.2")" ] && [ "$(text s-silent.3)" = "$(text "$REF.3")" ] || fail "parts of a silent owner differ from the reference"
-ok "a silent owner: the others look up by themselves after at most 13 s, with the same text"
+ok "a silent owner: the others look up by themselves after at most 18 s, with the same text"
 kill "$silent" 2>/dev/null || true; wait "$silent" 2>/dev/null || true
 rm -rf "$(folder s-silent "$TURN")"; TURN=ref
 
