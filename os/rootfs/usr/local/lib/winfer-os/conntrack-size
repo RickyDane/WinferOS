@@ -11,7 +11,7 @@ NF=/proc/sys/net/netfilter
 want=65536
 modprobe -q nf_conntrack 2>/dev/null || true
 [ -r "$NF/nf_conntrack_max" ] || { echo "no connection tracking on this machine: nothing to size"; exit 0; }
-if grep -qsE 'nf_conntrack_(max|buckets)' /etc/sysctl.conf /etc/sysctl.d/*.conf /run/sysctl.d/*.conf /usr/lib/sysctl.d/*.conf; then
+if grep -qsE '^[^#;]*nf_conntrack_(max|buckets)' /etc/sysctl.conf /etc/sysctl.d/*.conf /run/sysctl.d/*.conf /usr/lib/sysctl.d/*.conf; then
   sysctl -q --system --pattern 'net\.netfilter\.nf_conntrack_(max|buckets)$' >/dev/null || true
   echo "the connection table is set by an owner's file: applied as it says"; exit 0
 fi

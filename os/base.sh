@@ -188,10 +188,11 @@ mv -f /etc/os-release.new /etc/os-release # replaces the link; writing through i
 # --- Services ---
 
 grep -qxF 'include "/etc/nftables.d/*.nft"' /etc/nftables.conf || printf '\ninclude "/etc/nftables.d/*.nft"\n' >> /etc/nftables.conf
+systemctl enable -q winfer-os-conntrack.service # room for the connections that firewall tracks
 # Ours updates the system instead, once a day and without a Python process waiting for it.
 [ "$IMAGE" = 1 ] || systemctl stop apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
 systemctl mask -q apt-daily.timer apt-daily-upgrade.timer
-systemctl enable -q ssh nftables winfer-os-conntrack.service winfer-os-update.timer
+systemctl enable -q ssh nftables winfer-os-update.timer
 
 if [ "$IMAGE" = 0 ]; then
   systemctl daemon-reload
