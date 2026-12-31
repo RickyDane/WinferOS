@@ -401,6 +401,12 @@ const claim = (dir, turn, n) => {
     throw e
   }
 }
+// Renamed away first, so that a run killed while it removes one leaves no half of a folder under its name.
+const drop = (folder) => {
+  const gone = path.join(path.dirname(folder), `tmp-${process.pid}-${path.basename(folder)}`)
+  fs.renameSync(folder, gone)
+  fs.rmSync(gone, { recursive: true, force: true })
+}
 // The generations of a prompt, oldest first.
 const generations = (dir, turn) => {
   const base = path.basename(turn)
@@ -419,7 +425,7 @@ const sweep = (dir, session, turn) => {
   const mine = path.basename(turn)
   for (const e of fs.readdirSync(dir)) { // a folder that can't be read or removed is left for later
     const p = path.join(dir, e), earlier = session !== '' && e.startsWith(`${session}.`) && !e.startsWith(`${mine}.`) && e !== mine
-    try { if (!e.endsWith('.json') && (earlier || Date.now() - fs.statSync(p).mtimeMs > OLD)) fs.rmSync(p, { recursive: true, force: true }) } catch {}
+    try { if (!e.endsWith('.json') && (earlier || Date.now() - fs.statSync(p).mtimeMs > OLD)) drop(p) } catch {}
   }
 }
 // The last part to have its text removes the folder: the prompt may come again. A part that read an older generation
@@ -429,7 +435,7 @@ const finish = (dir, turn, n, part) => {
     if (g.n < n) continue
     try {
       fs.writeFileSync(path.join(g.path, `read-${part}`), '')
-      if (!part || Array.from({ length: PARTS }, (_, i) => fs.existsSync(path.join(g.path, `read-${i + 1}`))).every(Boolean)) fs.rmSync(g.path, { recursive: true, force: true })
+      if (!part || Array.from({ length: PARTS }, (_, i) => fs.existsSync(path.join(g.path, `read-${i + 1}`))).every(Boolean)) drop(g.path)
     } catch {} // the folder is gone already
   }
 }
@@ -462,11 +468,12 @@ function hook(part) {
       if (!known || !fs.existsSync(known.path)) known = generations(dir, turn).at(-1) ?? null
       const last = known, owner = last && readIn(last.path, 'owner')
       if (!last) { if (claim(dir, turn, 1)) { n = 1; known = { n, path: `${turn}.1` }; parts = gathers(known.path) } }
-      else if (owner !== null) {
-        const text = readIn(last.path, 'parts.json')
-        if (text !== null && !stale(last.path, part)) { n = last.n; parts = JSON.parse(text) }
-        else if ((text === null && alive(owner)) || owner === null) { /* its owner is still gathering, or it is going */ }
-        else if (claim(dir, turn, last.n + 1)) { fs.rmSync(last.path, { recursive: true, force: true }); n = last.n + 1; known = { n, path: `${turn}.${n}` }; parts = gathers(known.path) }
+      else if (owner !== null || fs.existsSync(last.path)) { // else it was removed just now
+        // Asked before looking for the text: an owner that is gone by now has written it, or never will.
+        const gathering = owner !== null && alive(owner), text = readIn(last.path, 'parts.json')
+        if (owner !== null && text !== null && !stale(last.path, part)) { n = last.n; parts = JSON.parse(text) }
+        else if (gathering && text === null) { /* not yet */ }
+        else if (claim(dir, turn, last.n + 1)) { try { drop(last.path) } catch {} n = last.n + 1; known = { n, path: `${turn}.${n}` }; parts = gathers(known.path) }
       }
       if (!parts) Atomics.wait(pause, 0, 0, 5)
     }

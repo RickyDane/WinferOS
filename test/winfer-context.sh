@@ -80,6 +80,13 @@ parts3 s-dead "a folder of a dead owner is taken over" 1 2 3
 [ "$(( $(date +%s) - start ))" -lt 10 ] || fail "a dead owner held the parts for $(( $(date +%s) - start )) s"
 same s-dead "a dead owner's folder: the same text"
 
+# A folder without an owner, as a removal that was cut short could leave: nobody waits for one.
+mkdir "$(turn s-bare "$prompt")"
+start=$(date +%s)
+parts3 s-bare "a folder without an owner is taken over" 1 2 3
+[ "$(( $(date +%s) - start ))" -lt 10 ] || fail "a folder without an owner held the parts for $(( $(date +%s) - start )) s"
+same s-bare "a folder without an owner: the same text"
+
 # A live owner killed while the others wait for it: they don't wait for the full time.
 if [ -r /proc/self/stat ]; then
   sleep 600 & owner=$!
