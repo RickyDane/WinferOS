@@ -412,19 +412,25 @@ const sweep = (dir, keep) => {
   }
 }
 // The parts of this prompt from its folder: the owner's, or null when this part has to look up by itself.
-function shared(dir, folder, part, lookUp) {
+function shared(dir, folder, part, lookUp, save) {
   const pause = new Int32Array(new SharedArrayBuffer(4))
   let parts = null
-  if (claim(dir, folder)) {
+  // The session is told what was given only when the parts are there for all: a part that starts later would find nothing left to give.
+  const give = () => {
     parts = lookUp()
-    fs.writeFileSync(path.join(folder, 'parts.tmp'), JSON.stringify(parts), { mode: 0o600 })
-    fs.renameSync(path.join(folder, 'parts.tmp'), path.join(folder, 'parts.json'))
+    const tmp = path.join(folder, `parts.${process.pid}`)
+    fs.writeFileSync(tmp, JSON.stringify(parts), { mode: 0o600 })
+    fs.renameSync(tmp, path.join(folder, 'parts.json'))
+    save()
+  }
+  if (claim(dir, folder)) {
+    give()
     try { sweep(dir, folder) } catch {}
   } else {
     for (const until = performance.now() + WAIT; ;) {
       if (fs.existsSync(path.join(folder, 'parts.json'))) { parts = JSON.parse(readIn(folder, 'parts.json')); break }
       const owner = readIn(folder, 'owner')
-      if (owner === null || !alive(owner) || performance.now() > until) return null
+      if (owner === null || !alive(owner) || performance.now() > until) { give(); break } // for the parts after this one, too
       Atomics.wait(pause, 0, 0, 10)
     }
   }
@@ -444,19 +450,21 @@ function hook(part) {
   const key = path.join(dir, crypto.createHash('sha256').update(id).digest('hex').slice(0, 16))
   let session = {} // read as the prompt came in, so that the parts that look up alone give the owner's text
   try { session = JSON.parse(fs.readFileSync(`${key}.json`, 'utf8')) } catch {}
+  let after = null
+  const save = () => { if (id && after) try { fs.writeFileSync(`${key}.json`, after, { mode: 0o600 }) } catch {} } // the text doesn't wait for it
   const lookUp = () => { // from the session as it was, every time: gather changes what it is given
     const mine = JSON.parse(JSON.stringify(session))
     let parts = []
     try { parts = pack(gather(prompt, cwd, mine)) } catch {}
-    if (id) try { fs.writeFileSync(`${key}.json`, JSON.stringify(mine), { mode: 0o600 }) } catch {} // the text doesn't wait for it
+    after = JSON.stringify(mine)
     return parts
   }
   let parts = null
   if (part && turn && id) try {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    parts = shared(dir, `${key}.${crypto.createHash('sha256').update(turn).digest('hex').slice(0, 16)}`, part, lookUp)
+    parts = shared(dir, `${key}.${crypto.createHash('sha256').update(turn).digest('hex').slice(0, 16)}`, part, lookUp, save)
   } catch {} // no folder to be had: the look-up alone, below
-  parts ??= lookUp()
+  if (!parts) { parts = lookUp(); save() }
   const text = part ? parts[part - 1] : parts.filter(Boolean).join('\n')
   if (text) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } }))
 }

@@ -118,6 +118,12 @@ for i in 1 2 3; do part s-dead "$i" & done; wait
 same s-dead "a dead owner's folder: the parts look up at once, with the same text"
 rm -rf "$(folder s-dead "$TURN")"; TURN=ref
 
+# The owner is dead, one part took over and is done, and only then the last one starts: it isn't left with nothing.
+TURN=late; mkdir -p "$(folder s-late "$TURN")" && printf '%s %s' "$dead" 1 > "$(folder s-late "$TURN")/owner"
+part s-late 1; part s-late 2; part s-late 3
+same s-late "parts that start one after the other after a dead owner have the reference's text"
+TURN=ref
+
 # A live owner killed while the others wait for it: they don't wait for the full time.
 if [ -r /proc/self/stat ]; then
   sleep 600 & owner=$!
