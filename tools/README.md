@@ -27,16 +27,17 @@ arm64 VM with 10 cores, median in ms. An empty program takes 0.07 ms.
 
 | | GNU 9.7 | here |
 |---|---|---|
-| 800 MB, default key | 6.14 | 2.33 |
-| 800 MB, `-k2,2n` | 9.36 | 5.88 |
-| 100 MB, default key | 0.60 | 0.14 |
+| 800 MB, default key | 6.05 | 1.87 |
+| 800 MB, `-k2,2n` | 9.60 | 4.83 |
+| 1.6 GB, default key | 15.68 | 4.86 |
+| 100 MB, default key | 0.47 | 0.13 |
 
 `sort` in memory on an arm64 VM with 8 CPUs and 8 GB of memory: median in ms (1 MB: 300 runs, 116 MB: 25 runs).
 
 | | GNU 9.7 | here |
 |---|---|---|
-| 1 MB, default key | 3.5 | 1.4 |
-| 116 MB, default key | 226 | 88 |
+| 1 MB, default key | 2.9 | 1.0 |
+| 116 MB, default key | 140 | 60 |
 
 Slower than GNU's: `grep -P` with a back reference (`\b(\w+)\s+\1\b` over all of winfer's source takes 3.7 instead of 0.4 s).
 
@@ -47,7 +48,7 @@ Claude Code brings its own `grep` and `find` as shell functions, so its calls of
 - A repeated anchor (`^*`, `\b{2}`) with `grep -E`: GNU's reads it in two ways, depending on the locale; here it's always the way of the C locale.
 - Word boundaries right next to bytes that aren't UTF-8.
 - `find` when an action deletes a file and a later test asks for it.
-- `sort` writes sorted runs to temporary files only when the input doesn't fit in half of the memory that is available (in the cgroup it is in, if it has a limit), and merges them. Input that fits is sorted in memory whatever `-S` says. When it does go to disk, `-S` sets the size of the runs, read as GNU's `sort` reads it (a bare number is KiB, `b` is bytes, `%` is a share of the memory), and a size under 16 MiB is raised to 16 MiB. For files of known size, `sort` checks before reading that the temporary folder has room for twice their size, and refuses at once if not. The temporary files are unlinked as they are made, and go to `-T`, `TMPDIR`, `/tmp`, or `/var/tmp` when `/tmp` is in memory.
+- `sort` writes sorted runs to temporary files only when the input doesn't fit in half of the memory that is available (in the cgroup it is in, if it has a limit), and merges them. Input that fits is sorted in memory whatever `-S` says. When it does go to disk, `-S` sets the size of the runs, read as GNU's `sort` reads it (a bare number is KiB, `b` is bytes, `%` is a share of the memory), and a size under 16 MiB is raised to 16 MiB. For files of known size, `sort` checks before reading that the temporary folder has room for three times their size, and refuses at once if not. The temporary files are unlinked as they are made, and go to `-T`, `TMPDIR`, `/tmp`, or `/var/tmp` when `/tmp` is in memory.
 - `sort -R` gives another random order than GNU's, also with `--random-source`; here the same salt gives the same order in memory and spilled to runs.
 - `tail -f` looks for new text at intervals instead of waiting for messages of the kernel (inotify).
 - Patterns that GNU's `grep` gives up on ("stack overflow", "exceeded PCRE's backtracking limit") get an answer.
