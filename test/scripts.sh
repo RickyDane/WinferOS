@@ -65,6 +65,44 @@ PY
   [ "$got" = 1 ] && [ $((SECONDS - start)) -lt 30 ] || { echo "FAILED  a stalled download isn't given up on in time: exit $got after $((SECONDS - start)) s"; exit 1; }
   jq -e '.ok == false and (.error | contains("download"))' <<< "$out" >/dev/null || { echo "FAILED  a stalled download isn't reported: $out"; exit 1; }
   echo "ok      a stalled download is given up on, and reported, in a bound"
+
+  # A connection reset once is tried again; an HTTP error is not. The server resets its first request, then answers the
+  # checksum with a fake one and anything else with 404.
+  cat > "$work/flaky.py" <<'PY'
+import socket, struct, sys
+s = socket.socket()
+s.bind(("127.0.0.1", 0))
+s.listen(8)
+print(s.getsockname()[1], flush=True)
+hits = 0
+while True:
+    c, _ = s.accept()
+    path = c.recv(65536).decode("latin1").split(" ")[1]
+    hits += 1
+    if hits == 1 and sys.argv[1] == "reset":
+        c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+    elif path.endswith(".sha256"):
+        body = b"0" * 64 + b"  file\n"
+        c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body) + body)
+    else:
+        c.sendall(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+    c.close()
+PY
+  for mode in reset 404; do
+    python3 "$work/flaky.py" $mode > "$work/port" &
+    flaky=$!
+    for _ in $(seq 50); do [ -s "$work/port" ] && break; sleep 0.1; done
+    start=$SECONDS got=0
+    out="$(WINFER_OS_BASE_URL="http://127.0.0.1:$(cat "$work/port")" timeout 60 sh install.sh --here --yes --json --ssh-key "$work/key.pub" 2>/dev/null < /dev/null)" || got=$?
+    kill "$flaky"; rm -f "$work/port"
+    [ "$got" = 1 ] || { echo "FAILED  a $mode download: exit $got: $out"; exit 1; }
+    if [ "$mode" = reset ]; then
+      jq -e '.error | contains("winfer-os.tar.gz")' <<< "$out" >/dev/null || { echo "FAILED  a reset download isn't tried again: $out"; exit 1; }
+    else
+      [ $((SECONDS - start)) -lt 5 ] || { echo "FAILED  an HTTP error is retried: $((SECONDS - start)) s"; exit 1; }
+    fi
+  done
+  echo "ok      a reset download is tried again, an HTTP error is not"
 fi
 
 # With stand-ins for the programs that would do something.

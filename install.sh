@@ -352,7 +352,15 @@ fi
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 # Gives up on a download that stalls or moves under 1 KB/s for 30 s, and tries again up to 3 times.
 curl_net() { curl -fsSL --connect-timeout 20 --speed-time 30 --speed-limit 1000 --retry 3 "$@"; }
-fetch() { curl_net --retry-all-errors "$1" -o "$2" || die "couldn't download $1"; }
+# A connection that breaks is tried again, twice; an HTTP error (curl's 22, with -f) is not: it wouldn't change.
+fetch() {
+  for try in 1 2 3; do
+    rc=0; curl_net "$1" -o "$2" || rc=$?
+    [ "$rc" = 0 ] && return 0
+    case "$rc" in 18 | 56) sleep 2 ;; *) break ;; esac
+  done
+  die "couldn't download $1"
+}
 published() { fetch "$base/$1.sha256" "$tmp/$1.sha256"; digest="$(cut -d' ' -f1 "$tmp/$1.sha256")"; } # sets digest
 
 # Puts WinferOS on a Debian that runs already, or a newer one over an older.
