@@ -142,7 +142,11 @@ done
 
 # Git leaves it to the kernel when a commit reaches the disk. On XFS a crash within half a minute then leaves
 # empty objects, and with them a repository that can't be read; 2 ms more for each commit prevent that.
-for setting in "core.fsync all" "core.fsyncMethod batch"; do
+# Git writes a checkout's files one after the other, and every agent's worktree is one. With 0 it writes them on
+# all cores: on 8 cores a worktree of vscode takes 1033 -> 415 ms (n=10), linux 3.8 -> 1.9 s (n=8), hono 22 -> 16 ms
+# (n=40). On one core it's no slower: linux 5.94 -> 5.92 s (n=8), hono 26.6 -> 26.6 ms (n=40). Git's manual calls
+# sequential the better one for few cores, so this is only a default: a value that somebody set stays.
+for setting in "core.fsync all" "core.fsyncMethod batch" "checkout.workers 0"; do
   git config --system --get "${setting% *}" >/dev/null || git config --system "${setting% *}" "${setting#* }"
 done
 
