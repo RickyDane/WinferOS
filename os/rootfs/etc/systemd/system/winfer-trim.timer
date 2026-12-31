@@ -1,0 +1,12 @@
+[Unit]
+Description=Give freed disk space back to the Mac
+# There, the disk is a file that keeps the size of what was deleted until a trim. Debian's weekly trim stays, everywhere.
+ConditionVirtualization=apple
+
+[Timer]
+OnCalendar=hourly
+AccuracySec=1min
+Unit=fstrim.service
+
+[Install]
+WantedBy=timers.target
