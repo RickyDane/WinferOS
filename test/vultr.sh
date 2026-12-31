@@ -107,6 +107,11 @@ on key 'systemctl reboot' < /dev/null || true
 sleep 60
 ! answers || fail "SSH answered while the service was silent after a restart"
 rm -f "$work/down"
-on hand true || fail "the key the owner added by hand is gone"
+# The service answers with the same instance id, so sshd starts after the seed, which takes a moment.
+started="$(date +%s)"
+until on hand true 2>"$work/ssh"; do
+  [ $(($(date +%s) - started)) -lt "${WAIT:-600}" ] || fail "no login with the key added by hand after ${WAIT:-600} s: $(tail -n 1 "$work/ssh")"
+  sleep 2
+done
 on key true || fail "the owner's key is gone"
 ok "a key added by hand survives a restart with the service silent"
