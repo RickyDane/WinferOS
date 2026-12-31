@@ -4,6 +4,7 @@
 # part waits for a fixed time, or for an owner that is gone, longer than a generous limit.
 # Needs Node, Git, ripgrep, jq and sha256sum.
 set -euo pipefail
+for tool in node git rg jq sha256sum; do command -v "$tool" >/dev/null || { echo "FAILED  this test needs $tool" >&2; exit 2; }; done
 script="$(cd "$(dirname "$0")/.." && pwd)/os/rootfs/usr/local/bin/winfer-context"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
