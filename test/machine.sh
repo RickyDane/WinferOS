@@ -142,6 +142,27 @@ agent "cd $dir/other && $LIB/warm-worktree" >/dev/null
 ok "but not with another lock file" fails test -e "$dir/other/node_modules"
 rm -rf -- "$dir"
 
+echo "--- warm Python worktrees"
+# uv on demand, as an agent's first use would have it. A project with a lock file and its own package.
+pdir="$(runuser -u "$USER_NAME" -- mktemp -d -p "$AGENT_HOME")"
+agent "export UV_LINK_MODE=copy; uv --version >/dev/null && cd $pdir && git init -q py && cd py && git config user.email t@t && git config user.name t &&
+  mkdir -p src/pkg && printf '[project]\nname = \"pkg\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\ndependencies = [\"six\"]\n[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"\n' > pyproject.toml &&
+  echo 'X = 1' > src/pkg/__init__.py && printf '.venv/\n__pycache__/\n' > .gitignore && uv lock -q && git add -A && git commit -qm 1 && uv sync -q && echo SECRET > .env &&
+  git worktree add -q ../same && git worktree add -q ../other && git worktree add -q ../nouv && echo 2 >> ../other/uv.lock && git -C ../other commit -qam 2 2>/dev/null" || echo 'the fixture failed'
+agent "cd $pdir/same && $LIB/warm-worktree" >/dev/null
+for _ in $(seq 100); do test -e "$pdir/same/.venv" && break; sleep 0.1; done
+ok "a Python worktree gets its sibling's environment, built beside it" test -x "$pdir/same/.venv/bin/python"
+ok "which imports its own code, not the sibling's" is "$(agent "cd $pdir/same && .venv/bin/python -c 'import pkg; print(pkg.__file__)'")" "$pdir/same/src/pkg/__init__.py"
+ok "and its scripts and activation point to it" is "$(agent "grep -rlF $pdir/py/.venv $pdir/same/.venv/bin | wc -l")" 0
+ok "no half environment is left" fails test -e "$pdir/same/.venv.warming"
+ok "and nothing of the sibling's files, such as .env" fails test -e "$pdir/same/.env"
+ok "git shows nothing for it" is "$(agent "git -C $pdir/same status --porcelain")" ""
+agent "cd $pdir/other && $LIB/warm-worktree" >/dev/null; sleep 2
+ok "another lock file, no environment" fails test -e "$pdir/other/.venv"
+agent "cd $pdir/nouv && env HOME=$pdir/nohome PATH=/usr/bin:/bin $LIB/warm-worktree" >/dev/null; sleep 2
+ok "without uv here, none, and nothing is installed" fails test -e "$pdir/nouv/.venv"
+rm -rf -- "$pdir"
+
 echo "--- updating WinferOS"
 # It says it's newer than any, so that nothing is installed here.
 version() { sed -i --follow-symlinks "s/^IMAGE_VERSION=.*/IMAGE_VERSION=$1/" /etc/os-release; }

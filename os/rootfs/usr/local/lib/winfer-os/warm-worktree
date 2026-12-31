@@ -87,3 +87,16 @@ EOF
   copied="$dir$(marker "$file" "$newest/$dir")"
   [ ! -e "$copied" ] || touch "$copied"
 done
+
+# Python: a folder with a .venv in a sibling and none here gets one built beside it, in the background, so the
+# hook returns at once. warm-python builds it only if the sibling's files and packages come out the same.
+# The search for them, and each build, run in the background with nothing held open, so the hook returns at once.
+lib="$(cd "$(dirname "$0")" && pwd)"
+(
+  for other in $siblings; do [ "$other" != "$here" ] || continue; (cd "$other" && find . \( -name .git -o -name node_modules -o -name target \) -prune -o -name .venv -type d -print -prune) 2>/dev/null | sed "s|^|$other |"; done |
+    awk '!seen[$2]++' | while read -r other venv; do
+      d="${venv#./}"; case "$d" in .venv) d= ;; *) d="${d%/.venv}" ;; esac
+      [ ! -e "$here${d:+/$d}/.venv" ] || continue
+      timeout 10 setsid "$lib/warm-python" "$other" "$d" </dev/null >/dev/null 2>&1
+    done
+) </dev/null >/dev/null 2>&1 &
