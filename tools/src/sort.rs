@@ -579,38 +579,11 @@ fn open_or_die(name: &'static [u8]) -> In {
     input(name).unwrap_or_else(|e| die(2, [b"open failed: ", &quoted_if(name)[..], b": ", error_text(e).as_bytes()].concat()))
 }
 
-/// A sorted input read a line at a time: a run, or a file for --merge, which is opened when its first line is needed.
-struct Reader { f: Option<In>, name: &'static [u8], end: u8, buf: Vec<u8>, at: usize, done: bool }
+/// A sorted input read a line at a time, with the line it has ready as its head: a run, or a file for --merge, which is opened when its
+/// first line is needed. With one plain numeric key, the number of the head is parsed once, not once for each comparison.
+struct Source { f: Option<In>, name: &'static [u8], end: u8, buf: Vec<u8>, at: usize, done: bool, head: Vec<u8>, live: bool, num: HeadNum }
 
-impl Reader {
-    fn run(f: In, end: u8) -> Reader { Reader { f: Some(f), name: b"temporary file", end, buf: Vec::new(), at: 0, done: false } }
-    fn file(name: &'static [u8], end: u8) -> Reader { Reader { f: None, name, end, buf: Vec::new(), at: 0, done: false } }
-    /// The next line into `line`, without its end; false at the end. A last line without one is still a line.
-    fn next(&mut self, line: &mut Vec<u8>) -> bool {
-        line.clear();
-        loop {
-            if let Some(p) = memchr(self.end, &self.buf[self.at..]) {
-                line.extend_from_slice(&self.buf[self.at..self.at + p]);
-                self.at += p + 1;
-                return true;
-            }
-            line.extend_from_slice(&self.buf[self.at..]);
-            self.buf.clear();
-            self.at = 0;
-            if self.done { return !line.is_empty() }
-            let name = self.name;
-            let f = self.f.get_or_insert_with(|| open_or_die(name));
-            match f.read(&mut self.buf, 1 << 15) {
-                Ok(0) => self.done = true,
-                Ok(_) => {}
-                Err(e) => die(2, [b"read failed: ", &quoted_if(self.name)[..], b": ", error_text(e).as_bytes()].concat()),
-            }
-        }
-    }
-}
-
-/// The number of a line's key when the sort is by one plain numeric key, as the sort of a text has it: parsed once for each line
-/// that becomes the head of a merge, not for each comparison.
+/// The number of a line's key when the sort is by one plain numeric key, as the sort of a text has it.
 type HeadNum = Option<(bool, Vec<u8>, Vec<u8>)>;
 
 fn head_num(o: &Order, l: &[u8]) -> HeadNum {
@@ -635,15 +608,39 @@ fn cmp_heads(a: &Source, b: &Source, o: &Order) -> Ordering {
     }
 }
 
-/// A reader with the line it has ready.
-struct Source { r: Reader, head: Vec<u8>, live: bool, num: HeadNum }
-
 impl Source {
-    fn new(mut r: Reader, o: &Order) -> Source {
-        let mut head = Vec::new();
-        let live = r.next(&mut head);
-        let num = if live { head_num(o, &head) } else { None };
-        Source { r, head, live, num }
+    fn run(f: In, end: u8) -> Source { Source { f: Some(f), name: b"temporary file", ..Source::file(b"", end) } }
+    fn file(name: &'static [u8], end: u8) -> Source {
+        Source { f: None, name, end, buf: Vec::new(), at: 0, done: false, head: Vec::new(), live: false, num: None }
+    }
+    /// Makes the next line the head; false at the end. A last line without an end is still a line.
+    fn advance(&mut self, o: &Order) {
+        let mut head = std::mem::take(&mut self.head);
+        self.live = self.next(&mut head);
+        self.head = head;
+        self.num = if self.live { head_num(o, &self.head) } else { None };
+    }
+    /// The next line into `line`, without its end; false at the end.
+    fn next(&mut self, line: &mut Vec<u8>) -> bool {
+        line.clear();
+        loop {
+            if let Some(p) = memchr(self.end, &self.buf[self.at..]) {
+                line.extend_from_slice(&self.buf[self.at..self.at + p]);
+                self.at += p + 1;
+                return true;
+            }
+            line.extend_from_slice(&self.buf[self.at..]);
+            self.buf.clear();
+            self.at = 0;
+            if self.done { return !line.is_empty() }
+            let name = self.name;
+            let f = self.f.get_or_insert_with(|| open_or_die(name));
+            match f.read(&mut self.buf, 1 << 15) {
+                Ok(0) => self.done = true,
+                Ok(_) => {}
+                Err(e) => die(2, [b"read failed: ", &quoted_if(self.name)[..], b": ", error_text(e).as_bytes()].concat()),
+            }
+        }
     }
 }
 
@@ -651,6 +648,7 @@ impl Source {
 /// -u keeps the first of equal lines, and -s keeps the input's order.
 fn merge_sources(srcs: &mut [Source], o: &Order, out: &mut impl FnMut(&[u8])) {
     let (mut prev, mut have) = (Vec::new(), false);
+    for s in srcs.iter_mut() { s.advance(o) }
     loop {
         let mut best: Option<usize> = None;
         for i in 0..srcs.len() {
@@ -662,38 +660,36 @@ fn merge_sources(srcs: &mut [Source], o: &Order, out: &mut impl FnMut(&[u8])) {
             out(&s.head);
             if o.unique { prev.clone_from(&s.head); have = true }
         }
-        s.live = s.r.next(&mut s.head);
-        s.num = if s.live { head_num(o, &s.head) } else { None };
+        s.advance(o);
     }
 }
 
 /// Merges a group of readers, in their order, into one run in a temporary file of `dir`.
-fn merge_group(group: Vec<Reader>, o: &Order, dir: &[u8], end: u8) -> Reader {
-    let mut srcs: Vec<Source> = group.into_iter().map(|r| Source::new(r, o)).collect();
+fn merge_group(mut srcs: Vec<Source>, o: &Order, dir: &[u8], end: u8) -> Source {
     let mut sp = Spill::new(dir);
     merge_sources(&mut srcs, o, &mut |l| { sp.put(l); sp.put(&[end]) });
-    Reader::run(sp.done(), end)
+    Source::run(sp.done(), end)
 }
 
 /// Merges the inputs, `fan` at a time into new runs until one merge can write the output. Inputs stay in their order.
-fn merge_all(mut inputs: Vec<Reader>, fan: usize, dirs: &[Vec<u8>], o: &Order, end: u8, out: &mut impl FnMut(&[u8])) {
+fn merge_all(mut inputs: Vec<Source>, fan: usize, dirs: &[Vec<u8>], o: &Order, end: u8, out: &mut impl FnMut(&[u8])) {
     let mut turn = 0;
     while inputs.len() > fan {
         let mut next = Vec::new();
         while !inputs.is_empty() {
-            let group: Vec<Reader> = inputs.drain(..fan.min(inputs.len())).collect();
+            let group: Vec<Source> = inputs.drain(..fan.min(inputs.len())).collect();
             next.push(merge_group(group, o, &dirs[turn % dirs.len()], end));
             turn += 1;
         }
         inputs = next;
     }
-    merge_sources(&mut inputs.into_iter().map(|r| Source::new(r, o)).collect::<Vec<_>>(), o, out);
+    merge_sources(&mut inputs, o, out);
 }
 
 /// The runs as they are made. A level holds fewer than `fan` runs; when it is full, its runs merge into one run of the next level.
 /// So few runs are open at once, and merging takes about log(runs) passes. Older runs are in higher levels, and the input's order
 /// of the runs is kept, which the ties of the merge depend on.
-struct Pile<'a> { levels: Vec<Vec<Reader>>, fan: usize, o: &'a Order<'a>, end: u8, turn: usize }
+struct Pile<'a> { levels: Vec<Vec<Source>>, fan: usize, o: &'a Order<'a>, end: u8, turn: usize }
 
 impl<'a> Pile<'a> {
     fn new(o: &'a Order<'a>, fan: usize, end: u8) -> Pile<'a> {
@@ -720,12 +716,12 @@ impl<'a> Pile<'a> {
             }
             let mut sp = Spill::new(self.dir());
             sorted(&text[start..cut], end, self.o, u64::MAX, &mut |l| { sp.put(l); sp.put(&[end]) });
-            let run = Reader::run(sp.done(), end);
+            let run = Source::run(sp.done(), end);
             self.push(run);
             start = cut;
         }
     }
-    fn push(&mut self, r: Reader) {
+    fn push(&mut self, r: Source) {
         self.levels[0].push(r);
         let mut l = 0;
         while self.levels[l].len() >= self.fan {
@@ -737,7 +733,7 @@ impl<'a> Pile<'a> {
         }
     }
     /// All the runs, the oldest first.
-    fn finish(self) -> Vec<Reader> {
+    fn finish(self) -> Vec<Source> {
         self.levels.into_iter().rev().flatten().collect()
     }
 }
@@ -782,7 +778,7 @@ fn budget_for(limit: &mut Option<u64>, n: usize) -> u64 {
 /// once), a text that is more than the memory budget (`auto`, the test budget, or else what the memory allows) is sorted into runs as
 /// it is read, in whole lines, of `run` bytes (-S) if given, and then `text` has the rest; the runs are returned. So -S doesn't matter
 /// for a text that fits. Nothing counts the lines while the text is read: that would be a pass over all of it.
-fn gather<'a>(names: &[&'static [u8]], end: u8, run: Option<u64>, auto: Option<u64>, spill: Option<(&'a Order<'a>, usize)>) -> (Vec<u8>, u64, Vec<Reader>) {
+fn gather<'a>(names: &[&'static [u8]], end: u8, run: Option<u64>, auto: Option<u64>, spill: Option<(&'a Order<'a>, usize)>) -> (Vec<u8>, u64, Vec<Source>) {
     let mut feed = Feed { names, at: 0, cur: None, end };
     let mut text = Vec::new();
     let Some((o, fan)) = spill else {
@@ -959,13 +955,13 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
                 _ => false,
             };
             if collide {
-                let mut r = Reader::file(name, end);
+                let mut r = Source::file(name, end);
                 let mut sp = Spill::new(&dirs()[0]);
                 let mut line = Vec::new();
                 while r.next(&mut line) { sp.put(&line); sp.put(&[end]) }
-                inputs.push(Reader::run(sp.done(), end));
+                inputs.push(Source::run(sp.done(), end));
             } else {
-                inputs.push(Reader::file(name, end));
+                inputs.push(Source::file(name, end));
             }
         }
         let mut out = Out::new(2);
