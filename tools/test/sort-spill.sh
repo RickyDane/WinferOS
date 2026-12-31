@@ -103,3 +103,12 @@ done
 for z in 1B 1Y 1Z 1r 1kB 99999999999999999999 x -1 '' 1.5; do
   env -u SORT_TEST_BUDGET "$ours" -S "$z" mid > /dev/null 2>&1; rg=$?; [ "$rg" = 2 ] || fail "-S '$z': exit $rg, not 2"
 done
+
+# -S counts only for input that has to go to disk: input that fits in memory is sorted there, whatever -S says, so it needs no temporary folder.
+"$gnu" mid > want; env -u SORT_TEST_BUDGET TMPDIR="$work/none" "$ours" -S 1K mid > got 2> err; r=$?
+{ [ "$r" = 0 ] && cmp -s want got; } || fail "-S 1K with input that fits: exit $r"
+# Input of a known size that doesn't fit in memory, into a folder that has no room: refused at once, nothing left behind.
+truncate -s 1T big; env -u SORT_TEST_BUDGET "$ours" -T "$tmp" big > got 2> err; r=$?
+{ [ "$r" = 2 ] && [ ! -s got ] && grep -q "not enough room" err; } || fail "no room for the runs: exit $r"
+empty "$tmp" || fail "runs left after the room check"
+rm -f big
