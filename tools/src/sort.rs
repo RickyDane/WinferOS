@@ -822,8 +822,8 @@ fn known_size(name: &[u8]) -> Option<u64> {
 }
 
 /// Before anything is read: if the inputs are files of known size and they don't fit in memory, the temporary folder must have room
-/// for twice their size (the runs of a merge are on the disk along with the runs that it reads: 10 GB of input took 15 GB), or sort
-/// fails now, not after the runs have filled the disk.
+/// for three times their size, or sort fails now, not after the runs have filled the disk. The runs of a merge are on the disk along
+/// with the runs that it reads: measured peaks were 1.1 to 2.3 times the input (10 GB of input peaked at 15 GB).
 fn check_room(names: &[&[u8]], budget: impl FnOnce() -> u64) {
     let Some(total) = names.iter().map(|n| known_size(n)).sum::<Option<u64>>() else { return };
     if total <= 1 << 20 || total <= budget() { return }
@@ -831,8 +831,8 @@ fn check_room(names: &[&[u8]], budget: impl FnOnce() -> u64) {
     let mut s = unsafe { std::mem::zeroed::<libc::statvfs>() };
     if unsafe { libc::statvfs(cstr(dir).as_ptr(), &mut s) } != 0 { return }
     let free = s.f_bavail as u64 * s.f_frsize as u64;
-    if free < 2 * total {
-        die(2, [b"sort: not enough room in ", &quoted(dir)[..], format!(" for the temporary files: {} bytes needed, {free} available", 2 * total).as_bytes()].concat())
+    if free < 3 * total {
+        die(2, [b"sort: not enough room in ", &quoted(dir)[..], format!(" for the temporary files: {} bytes needed, {free} available", 3 * total).as_bytes()].concat())
     }
 }
 
