@@ -52,8 +52,8 @@ keep_off() { set -- $(units | grep -vxF -- "$before"); [ $# = 0 ] || systemctl d
 # An installation that was cut off (power, memory) would stop every later one.
 [ -z "$(ls -A /var/lib/dpkg/updates 2>/dev/null)" ] || dpkg --configure -a >/dev/null 2>&1 || true
 
-# Acquire timeouts: a link without a byte for 20 s is dead; a slow one keeps moving, a 10 s outage recovers by itself.
-apt_get() { apt-get -qq -o DPkg::Lock::Timeout=300 -o Dpkg::Use-Pty=0 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=0 "$@" 2>&1; }
+# A link without a byte for 10 s is taken as gone for this try; a slow one keeps moving, and apt_retry goes on from there.
+apt_get() { apt-get -qq -o DPkg::Lock::Timeout=300 -o Dpkg::Use-Pty=0 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 -o Acquire::Retries=0 "$@" 2>&1; }
 # By its exact name: apt itself also takes patterns, and "name-" as an order to remove.
 unknown() { # prints the names that aren't packages
   found="$(apt-cache show --no-all-versions -- "$@" 2>/dev/null | sed -n 's/^Package: //p')"
