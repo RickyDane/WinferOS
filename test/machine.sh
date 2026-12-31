@@ -40,6 +40,7 @@ if [ -e /etc/systemd/system/winfer-seed.service ]; then
   ok "the root file system fills the disk" bash -c '[ $(($(lsblk -bnro SIZE "$(findmnt -no SOURCE /)") / 1048576)) -ge $(($(lsblk -bnro SIZE "/dev/$(lsblk -nro PKNAME "$(findmnt -no SOURCE /)")" | head -n 1) / 1048576 - 600)) ]'
   ok "Python's own files are compiled" bash -c '[ "$(find /usr/lib/python3* -name "*.pyc" | wc -l)" -gt 500 ]'
   ok "the running kernel has a boot entry" bash -c 'ls /boot/efi/loader/entries/*"$(uname -r)"*.conf'
+  ok "unused disk space goes back to the Mac within an hour" has "$(systemctl cat fstrim.timer)" "OnCalendar=hourly"
 fi
 
 ok "it starts again after a kernel panic" is "$(cat /proc/sys/kernel/panic)" 10

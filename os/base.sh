@@ -192,6 +192,20 @@ grep -qxF 'include "/etc/nftables.d/*.nft"' /etc/nftables.conf || printf '\nincl
 [ "$IMAGE" = 1 ] || systemctl stop apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
 systemctl mask -q apt-daily.timer apt-daily-upgrade.timer
 systemctl enable -q ssh nftables winfer-os-update.timer
+# On a Mac, the image's disk is a file that keeps the size of what was deleted until a trim, and the weekly trim is
+# too late. A machine made from the image has the boot partition labelled WINFERBOOT (image/build.sh), which tells it
+# from a server, and only it gets an hourly trim. Online discard (rootflags=discard) was the other way; it made commits slower.
+if [ "$IMAGE" = 1 ] || [ -e /dev/disk/by-label/WINFERBOOT ]; then
+  mkdir -p /etc/systemd/system/fstrim.timer.d
+  cat > /etc/systemd/system/fstrim.timer.d/winfer-os.conf <<'EOF2'
+# Written by WinferOS's base.sh for machines made from the image (see there). Hourly, not weekly.
+[Timer]
+OnCalendar=
+OnCalendar=hourly
+RandomizedDelaySec=0
+AccuracySec=1min
+EOF2
+fi
 
 if [ "$IMAGE" = 0 ]; then
   systemctl daemon-reload
