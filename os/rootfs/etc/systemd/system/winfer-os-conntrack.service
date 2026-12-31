@@ -1,0 +1,14 @@
+[Unit]
+Description=Connection table size
+Documentation=file:/usr/local/lib/winfer-os/conntrack-size
+# Once the firewall has loaded the module, which takes it when its rules use connection tracking, and after
+# sysctl.d, so an owner's setting there is what the script sees. Starts again over a running system (base.sh).
+After=systemd-modules-load.service systemd-sysctl.service nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/winfer-os/conntrack-size
+
+[Install]
+WantedBy=multi-user.target

@@ -191,7 +191,7 @@ grep -qxF 'include "/etc/nftables.d/*.nft"' /etc/nftables.conf || printf '\nincl
 # Ours updates the system instead, once a day and without a Python process waiting for it.
 [ "$IMAGE" = 1 ] || systemctl stop apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
 systemctl mask -q apt-daily.timer apt-daily-upgrade.timer
-systemctl enable -q ssh nftables winfer-os-update.timer
+systemctl enable -q ssh nftables winfer-os-conntrack.service winfer-os-update.timer
 
 if [ "$IMAGE" = 0 ]; then
   systemctl daemon-reload
@@ -212,4 +212,6 @@ if [ "$IMAGE" = 0 ]; then
   nft -c -f /etc/nftables.conf
   # Loads only our tables: (re)starting the service would flush everyone's rules.
   for f in /etc/nftables.d/*.nft; do nft -f "$f"; done
+  # After the firewall, which loads the module the table is in; sizes it again if a setting changed.
+  systemctl restart winfer-os-conntrack.service
 fi

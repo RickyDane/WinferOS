@@ -1,0 +1,27 @@
+#!/bin/sh
+# Gives the connection table room (winfer-os-conntrack.service). The firewall tracks every connection, also
+# the ones over loopback, and a closed TCP connection keeps its entry for 120 s. The kernel makes the table
+# as big as its buckets, so 8,192 entries on 1 GB: about 70 new connections a second is all it takes, and
+# beyond that new connections, SSH included, are dropped. A machine with less than $want entries is raised
+# to $want (16 MB at most, when all of them are in use, plus 512 KB of buckets). Bigger machines already have
+# more, and are left alone. An owner's setting stays: one in a file is applied here, as systemd-sysctl ran
+# before the module was loaded and could not apply it.
+set -u
+NF=/proc/sys/net/netfilter
+want=65536
+modprobe -q nf_conntrack 2>/dev/null || true
+[ -r "$NF/nf_conntrack_max" ] || { echo "no connection tracking on this machine: nothing to size"; exit 0; }
+if grep -qsE 'nf_conntrack_(max|buckets)' /etc/sysctl.conf /etc/sysctl.d/*.conf /run/sysctl.d/*.conf /usr/lib/sysctl.d/*.conf; then
+  sysctl -q --system --pattern 'net\.netfilter\.nf_conntrack_(max|buckets)$' >/dev/null || true
+  echo "the connection table is set by an owner's file: applied as it says"; exit 0
+fi
+max="$(cat "$NF/nf_conntrack_max")"
+buckets="$(cat "$NF/nf_conntrack_buckets")"
+[ "$max" -lt "$want" ] || exit 0
+# The kernel's own default is as many entries as buckets. Any other value was set by someone, at run time.
+if [ "$max" != "$buckets" ]; then echo "the table has $max entries, set by someone: left as it is"; exit 0; fi
+# The buckets first: the chains stay short when the table is full. A kernel that won't write them keeps its size.
+if ! sysctl -qw "net.netfilter.nf_conntrack_buckets=$want" || ! sysctl -qw "net.netfilter.nf_conntrack_max=$want"; then
+  echo "the connection table can't be resized here: left as it is"; exit 0
+fi
+echo "the connection table has $want entries (was $max)"
