@@ -21,11 +21,12 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const opt = { fix: false, all: false, exact: false, json: false, prepare: false, 'only-js': false, 'tests-by-root': false, since: 'HEAD' }
+const opt = { fix: false, all: false, exact: false, json: false, prepare: false, 'only-js': false, 'tests-by-root': false, checks: null, since: 'HEAD' }
 const args = process.argv.slice(2)
 while (args.length) {
   const a = args.shift()
   if (/^--(fix|all|exact|json|prepare|only-js|tests-by-root)$/.test(a)) opt[a.slice(2)] = true
+  else if (a.startsWith('--checks=')) opt.checks = new Set(a.slice(9).split(','))
   else if (a === '--since' && args.length) opt.since = args.shift()
   else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 16).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0) }
   else quit(`unknown option: ${a}`)
@@ -66,13 +67,18 @@ const pkg = root ? JSON.parse(fs.readFileSync(path.join(root, 'package.json'), '
 const scripts = pkg.scripts ?? {}
 const deps = { ...pkg.dependencies, ...pkg.devDependencies }
 // The root's test script runs every package's tests by itself: then they aren't run a second time.
-const covered = !!root && languages.coversPackages(root)
+const rootCover = root ? languages.rootTestCoverage(root) : 'none' // 'none' | 'covers' | 'unknown', see check-languages
+const allowed = (name) => !opt.checks || opt.checks.has(name)
 
 const git = (...a) => spawnSync('git', a, { cwd: base, encoding: 'utf8', maxBuffer: 2 ** 28 })
 const list = (r) => r.stdout.split('\0').filter(Boolean)
 let changed = [], others = [] // others: those for check-languages.js, with the deleted ones
 // JavaScript projects of their own in folders below this one: they're checked there. With their changed files.
-const nested = new Map()
+const nested = new Map() // folder -> its changed files (a folder with a lock file of its own, or a package whose tests run)
+const scope = new Map() // folder -> { checks: 'tests,types' (only these), all: run all its tests }
+const scoped = (dir) => scope.get(dir) ?? {}
+const ownChecks = (dir) => { const c = languages.packageChecks(dir); return [c.tests && 'tests', c.types && 'types'].filter(Boolean).join(',') }
+const runTests = (dir, all) => { nested.set(dir, [...(nested.get(dir) ?? [])]); scope.set(dir, { checks: languages.hasLock(dir) ? null : ownChecks(dir) || null, all: all || !!scoped(dir).all }) }
 if (!opt.prepare && (!opt.all || opt.fix)) {
   const diff = git('diff', '--name-only', '--relative', '--no-renames', '-z', '--diff-filter=d', opt.since, '--')
   if (diff.status !== 0 && !opt.all) quit(diff.stderr.trim().split('\n')[0] || 'git diff failed; use --all')
@@ -81,20 +87,34 @@ if (!opt.prepare && (!opt.all || opt.fix)) {
   changed = [...new Set([...list(diff), ...list(git('ls-files', '--others', '--exclude-standard', '-z'))])]
   if (!changed.length && !deleted.length && !opt.all) quit(`nothing differs from ${opt.since} in ${base}; use --since <ref> or --all`)
   others = [...changed, ...deleted].filter(languages.isOurs).map((f) => path.join(base, f))
+  // What every test may depend on (a lock file, the root's manifest or config): then the root's tests all run.
+  const shared = /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|(vite|vitest|jest|babel)\.config\.\w+)$/
+  const manifest = /(^|\/)(package\.json|tsconfig[^/]*\.json)$/
+  let allTests = false
   const elsewhere = new Set()
   for (const f of [...changed, ...deleted]) {
-    const dir = languages.isOurs(f) ? null : languages.jsProjectOf(path.join(base, f), base)
-    if (!dir || dir === root) continue
-    elsewhere.add(f)
-    nested.set(dir, [...(nested.get(dir) ?? []), f])
+    if (languages.isOurs(f)) continue
+    const abs = path.join(base, f), dir = languages.packageDirOf(abs, base), locked = languages.jsProjectOf(abs, base)
+    if (locked && locked !== root && languages.hasLock(locked)) { elsewhere.add(f); nested.set(locked, [...(nested.get(locked) ?? []), f]); continue }
+    if (!dir) { if (shared.test(f) || manifest.test(f) || deleted.includes(f)) allTests = true; continue }
+    // Inside a package: its own tests, when the root doesn't run the packages' tests itself (else the root runs all).
+    if (manifest.test(f) || shared.test(f)) { if (rootCover === 'none') { if (ownChecks(dir)) runTests(dir, true) } else allTests = true; continue }
+    if (rootCover === 'none' && ownChecks(dir)) runTests(dir, false)
   }
   changed = changed.filter((f) => !elsewhere.has(f))
   deleted = deleted.filter((f) => !elsewhere.has(f) && !languages.isOurs(f))
-  // What every test may depend on: then all tests run.
-  if (deleted.length || changed.some((f) => /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|tsconfig[^/]*\.json|(vite|vitest|jest|babel)\.config\.\w+)$/.test(f))) opt.allTests = true
+  if (allTests) opt.allTests = true
+  // With all changed, the root's own tests run whole: each package's tests then run as they are, once.
+  if (opt.allTests && rootCover === 'none') for (const dir of languages.packageDirsBelow(base)) if (dir !== root && !nested.has(dir) && (languages.hasLock(dir) || ownChecks(dir))) runTests(dir, true)
 }
-// Every package with tests of its own, for --all; and when everything must run, unless the root's script runs them all.
-if (opt.all || (opt.allTests && !covered)) for (const dir of languages.jsProjectsBelow(base)) if (dir !== root && !nested.has(dir)) nested.set(dir, [])
+// --all: a package with a lock file of its own is checked as before; one without, by its own tests and types,
+// when the root's test script doesn't run the packages' tests (else the root does, or is all there is).
+if (opt.all) for (const dir of languages.packageDirsBelow(base)) {
+  if (dir === root || nested.has(dir)) continue
+  if (languages.hasLock(dir)) { nested.set(dir, []); scope.set(dir, { all: true }); continue }
+  if (rootCover !== 'none') continue
+  if (ownChecks(dir)) { nested.set(dir, []); scope.set(dir, { checks: ownChecks(dir), all: true }) }
+}
 const code = changed.filter((f) => /\.([cm]?[jt]sx?|vue|svelte)$/.test(f))
 
 // The project's own tools, from node_modules here or in a workspace root above.
@@ -221,7 +241,7 @@ function ownCache(tsc, flags) {
 }
 
 function tests() {
-  if (opt['tests-by-root']) return null // the root's script runs them, see covered
+  if (opt['tests-by-root']) return null // the root's own test script runs the packages' tests
   const vp = bin('vp') && uses('vp test')
   if (vp || (bin('vitest') && deps.vitest)) {
     const cmd = vp ? bin('vp') : bin('vitest'), pre = vp ? ['test'] : []
@@ -233,7 +253,10 @@ function tests() {
     return code.length ? { cmd: bin('jest'), args: ['--coverage=false', '--passWithNoTests', '--findRelatedTests', ...code] } : null
   }
   // No way to tell which tests a change concerns: run them all.
-  if (installed && languages.ownTest(scripts.test) && (opt.all || code.length || opt.allTests)) return { cmd: 'npm', args: ['test', '--silent'], all: true }
+  if (installed && languages.ownTest(scripts.test) && (opt.all || code.length || opt.allTests)) {
+    if (languages.watches(scripts.test)) { missing.push({ name: 'tests', why: 'its test script waits for changes, so it would never end here: run it by hand', dir: root, minor: false }); return null }
+    return { cmd: 'npm', args: ['test', '--silent'], all: true }
+  }
   return null
 }
 
@@ -461,8 +484,15 @@ async function inFolder(dir, files) {
     return []
   }
   const needs = languages.unbuiltDependency(dir, workspace ??= languages.workspacePackages(base))
-  if (needs) { missing.push({ name: 'tests', why: `${needs} isn't built: its entry point is missing`, dir, minor: false }); return [] }
-  const flags = ['fix', 'all', 'exact', 'tests-by-root'].filter((o) => opt[o] || (o === 'all' && opt.allTests) || (o === 'tests-by-root' && opt.all && covered)).map((o) => `--${o}`)
+  if (needs) {
+    // Everything that would run here needs the build, or the linters that don't: all of them are named.
+    const c = languages.packageChecks(dir), deps = { ...dependencies, ...devDependencies }
+    const linters = Object.keys(deps).some((d) => /^(eslint|prettier|@biomejs\/biome|oxlint)$/.test(d))
+    const names = [c.tests && allowed('tests') && 'tests', c.types && allowed('types') && 'types', allowed('lint') && linters && 'lint'].filter(Boolean)
+    for (const name of names.length ? names : ['tests']) missing.push({ name, why: `${needs} isn't built: its entry point is missing`, dir, minor: false })
+    return []
+  }
+  const flags = [opt.fix && '--fix', opt.exact && '--exact', (opt.all || scoped(dir).all) && '--all', scoped(dir).checks && `--checks=${scoped(dir).checks}`, (opt.all || opt.allTests) && rootCover !== 'none' && '--tests-by-root'].filter(Boolean)
   const r = await exec({ cmd: process.execPath, args: [__filename, '--only-js', '--json', '--since', opt.since, ...flags], cwd: dir })
   let answer
   try { answer = JSON.parse(r.out) } catch {
@@ -481,11 +511,14 @@ async function main() {
     return
   }
   const contents = () => (opt.all ? hash(git('diff', opt.since).stdout) : '') + changed.map((f) => { try { return hash(fs.readFileSync(path.join(base, f))) } catch { return '' } }).join()
+  // A root whose test script is real but isn't known to run the packages' tests: they weren't run separately, and say so.
+  const own = rootCover === 'unknown' && !opt['only-js'] ? languages.packageDirsBelow(base).filter((d) => d !== root && (languages.packageChecks(d).tests || languages.packageChecks(d).types)) : []
+  if (own.length && (opt.all || changed.some((f) => own.includes(languages.packageDirOf(path.join(base, f), base))))) missing.push({ name: 'tests', why: "the packages' own tests and types weren't run separately: the root's test script isn't known to run them", minor: true })
   const more = opt['only-js'] ? { types: [], tests: [], lint: [], format: [], missing: [], examples: [] } : languages.plan({ top: repository ?? base, base, here, changed: others, all: opt.all, fix: opt.fix })
   missing.push(...more.missing)
   if (!installed && (opt.all || code.length)) missing.push({ name: 'JavaScript', why: "its packages aren't installed", dir: root })
-  const check = [['types', together(root && typeCheck(), more.types)], ['tests', together(root && tests(), more.tests)]].filter(([, s]) => s)
-  const fixLint = together(root && lint(opt.fix), more.lint), fixFormat = together(root && format(opt.fix), more.format)
+  const check = [['types', allowed('types') && together(root && typeCheck(), more.types)], ['tests', allowed('tests') && together(root && tests(), more.tests)]].filter(([, s]) => s)
+  const fixLint = allowed('lint') ? together(root && lint(opt.fix), more.lint) : null, fixFormat = allowed('lint') ? together(root && format(opt.fix), more.format) : null
   const tidyUp = [['lint', fixLint], ['format', fixFormat]].filter(([, s]) => s)
   // The fixes run beside the checks, as they rarely change more than the looks.
   const before = contents()

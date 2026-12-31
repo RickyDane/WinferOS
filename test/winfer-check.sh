@@ -3,6 +3,7 @@
 # Needs Node, npm, git, Rust, Go and Python; downloads TypeScript, three times, pytest, ruff and mypy.
 set -euo pipefail
 check="$(cd "$(dirname "$0")/.." && pwd)/os/rootfs/usr/local/bin/winfer-check"
+lib="$(cd "$(dirname "$0")/.." && pwd)/os/rootfs/usr/local/lib/winfer-os/check-languages.js"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 export XDG_CACHE_HOME="$work/cache" npm_config_fund=false npm_config_audit=false
@@ -478,7 +479,15 @@ printf '#!/bin/sh\nfor d in packages/*; do (cd "$d" && npm test --silent) || exi
 got=0; out="$("$check" --all 2>&1)" || got=$?; [ "${got}" = 1 ] && grep -qF "(all): npm test" <<< "$out" && ! grep -qF "(in packages/" <<< "$out" && echo "ok      a turbo root with a test pipeline covers the packages" || { echo "FAILED  turbo root (exit ${got:-0}): $out"; exit 1; }
 mono unknown 'node run-all.js' 3 2
 printf "const { execSync } = require('child_process'); const fs = require('fs')\nfor (const p of fs.readdirSync('packages')) execSync('npm test --silent', { cwd: 'packages/' + p, stdio: 'inherit' })\n" > run-all.js
-expect 1 "(in packages/p2)" "a root whose script can't be read: the packages are run, and the failure is named"
+expect 1 "FAILED tests" "a root whose script can't be read: the root's script runs alone"
+got=0; out="$("$check" --all 2>&1)" || got=$?; [ "$got" = 1 ] && ! grep -qF "(in packages/" <<< "$out" && grep -qF "weren't run separately" <<< "$out" && echo "ok      and the packages' own tests are said not to have run separately" || { echo "FAILED  unknown root: the note (exit $got): $out"; exit 1; }
+mono unknown-pass "node -e 'process.exit(0)'" 3 2
+got=0; out="$("$check" --all 2>&1)" || got=$?; [ "$got" = 0 ] && grep -qF "weren't run separately" <<< "$out" && echo "ok      the note on its own doesn't change the exit code" || { echo "FAILED  note is minor (exit $got): $out"; exit 1; }
+mono via-script 'npm run test:all' 3 2
+printf '{"name":"root","private":true,"workspaces":["packages/*"],"scripts":{"test":"npm run test:all","test:all":"npm test --workspaces --if-present"}}\n' > package.json; git add -A && git -c user.name=t -c user.email=t@t commit -qm via-script
+got=0; out="$("$check" --all 2>&1)" || got=$?; [ "$got" = 1 ] && grep -qF "(all): npm test --silent" <<< "$out" && ! grep -qF "(in packages/" <<< "$out" && ! grep -qF "weren't run" <<< "$out" && echo "ok      a root that runs the packages through another script is followed" || { echo "FAILED  via a script (exit $got): $out"; exit 1; }
+mono loop 'npm run test' 3 2
+out="$(timeout 20 node -e "const l=require('$lib'); console.log(l.rootTestCoverage(process.cwd()))")" && [ "$out" = unknown ] && echo "ok      a script that names itself is followed once, and not again" || { echo "FAILED  loop: $out"; exit 1; }
 mono examples 'true' 2
 mkdir -p examples/demo fixtures/bad && printf '{"name":"demo","scripts":{"test":"exit 1"}}\n' > examples/demo/package.json && printf '{"name":"bad","scripts":{"test":"exit 1"}}\n' > fixtures/bad/package.json
 printf 'node_modules\n' >> .gitignore; git add -A && git -c user.name=t -c user.email=t@t commit -qm examples
@@ -510,3 +519,31 @@ expect 2 "not checked: tests in packages/p2" "a package with an unbuilt workspac
 mkdir -p packages/p1/dist && echo 'export {}' > packages/p1/dist/index.js && echo '' > packages/p1/dist/index.d.ts
 echo "require('node:assert').equal(2, 0)" > packages/p2/test.js
 expect 1 "(in packages/p2)" "and once it is built, its tests run"
+
+# Points of the narrower rule, each its own check.
+mono lintroot 'true' 2
+printf '{"name":"root","private":true,"workspaces":["packages/*"],"scripts":{"test":"true"},"devDependencies":{"eslint":"9","prettier":"3"}}\n' > package.json
+mkdir -p node_modules/.bin && printf '#!/bin/sh\nfor f in "$@"; do case "$f" in -*) continue;; esac; if grep -q LINT "$f" 2>/dev/null; then echo "eslint: $f"; exit 1; fi; done\n' > node_modules/.bin/eslint && printf '#!/bin/sh\nfor f in "$@"; do case "$f" in -*) continue;; esac; if grep -q FMT "$f" 2>/dev/null; then echo "[warn] $f"; exit 1; fi; done\n' > node_modules/.bin/prettier && chmod +x node_modules/.bin/*
+mkdir -p packages/p1/src && echo 'export const a = 1' > packages/p1/src/a.js && git add -A && git -c user.name=t -c user.email=t@t commit -qm lintroot
+echo 'export const b = 2 // LINT' > packages/p1/src/a.js; echo '// FMT' >> packages/p1/src/a.js
+expect 1 "FAILED lint" "a lint error in a changed package is still found by the root's linter, without --all" ""
+expect 1 "FAILED format" "and a format error by the root's formatter" ""
+mono typesroot 'true' 2
+mkdir -p packages/p2/src && echo '{"compilerOptions":{"noEmit":true,"strict":true},"include":["src"]}' > packages/p2/tsconfig.json && echo 'export const a: number = 1' > packages/p2/src/index.ts && ln -s "$work/tools/node_modules" node_modules && git add -A && git -c user.name=t -c user.email=t@t commit -qm types
+echo 'export const a: number = "wrong"' > packages/p2/src/index.ts
+expect 1 "(in packages/p2)" "a changed package with a type error is checked by its own types, without --all" ""
+mono docsmanifest 'true' 2
+mkdir -p packages/docs && echo '{"name":"docs","version":"1.0.0"}' > packages/docs/package.json && git add -A && git -c user.name=t -c user.email=t@t commit -qm docs
+echo '{"name":"docs","version":"1.0.1"}' > packages/docs/package.json
+got=0; out="$("$check" 2>&1)" || got=$?; ! grep -qF "(in packages/" <<< "$out" && ! grep -qF "ok     tests in" <<< "$out" && echo "ok      a package without tests whose manifest changed doesn't run every package" || { echo "FAILED  manifest (exit $got): $out"; exit 1; }
+mono lockroot 'true' 2 2
+echo '{"name":"root"}' > package-lock.json && git add -A && git -c user.name=t -c user.email=t@t commit -qm lock
+echo '{"name":"root","lockfileVersion":3}' > package-lock.json
+expect 1 "(in packages/p2)" "a change to the root's lock file runs the packages' tests" ""
+mono watching 'true' 2
+printf '{"name":"p2","scripts":{"test":"jest --watch"}}\n' > packages/p2/package.json && git add -A && git -c user.name=t -c user.email=t@t commit -qm watch
+expect 2 "waits for changes" "a test script that watches for changes is not started; it's not checked, and says so"
+mono cover-rule 'true' 2
+got=0; out="$(node -e "const l=require('$lib'); console.log(l.rootTestCoverage(process.cwd()))")" || got=$?; [ "$out" = none ] && echo "ok      a root with a placeholder test script covers nothing" || { echo "FAILED  coverage rule: $out"; exit 1; }
+printf '{"name":"root","workspaces":["p/*"],"scripts":{"test":"npm run test:all","test:all":"vitest run"}}\n' > package.json && printf 'export default { test: { projects: ["packages/*"] } }\n' > vitest.config.ts
+out="$(node -e "const l=require('$lib'); console.log(l.rootTestCoverage(process.cwd()))")"; [ "$out" = covers ] && echo "ok      vitest projects in its config are followed through npm run" || { echo "FAILED  vitest projects: $out"; exit 1; }
