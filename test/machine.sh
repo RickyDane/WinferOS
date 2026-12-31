@@ -25,6 +25,7 @@ echo "--- system"
 ok "winfer-os reports the machine as ready" bash -c 'winfer-os | jq -e ".os == \"WinferOS\" and .winferd == \"running\""'
 ok "nothing failed to start" is "$(systemctl --failed --no-legend)" ""
 ok "swap is compressed memory" has "$(swapon --show=NAME --noheadings)" /dev/zram0
+[ "$(getconf PAGESIZE)" != 16384 ] || ok "16 KB pages keep no memory back for fragmentation" is "$(sysctl -n vm.watermark_boost_factor)" 0
 ok "SSH takes no passwords" has "$(sshd -T)" "passwordauthentication no"
 ok "the firewall drops what isn't asked for" has "$(nft list chain inet winfer_os input)" "policy drop"
 # Asked again and again, as an update of systemd itself cuts off whoever waits for it.
@@ -43,7 +44,6 @@ if [ -e /etc/systemd/system/winfer-seed.service ]; then
 fi
 
 ok "it starts again after a kernel panic" is "$(cat /proc/sys/kernel/panic)" 10
-[ "$(getconf PAGESIZE)" != 16384 ] || ok "16 KB pages keep no memory back for fragmentation" is "$(sysctl -n vm.watermark_boost_factor)" 0
 ok "winfer-os tells what went wrong" bash -c 'winfer-os | jq -e ".oomKills >= 0 and (.failedServices | type) == \"array\" and (.clockSynced | type) == \"boolean\""'
 ok "git writes commits to the disk" is "$(agent 'git config core.fsync; git config core.fsyncMethod')" $'all\nbatch'
 ok "commands over SSH find the user's programs" has "$(sshd -T -C "user=$USER_NAME,host=x,addr=192.0.2.1" | grep -i '^setenv')" "PATH=$AGENT_HOME/.local/bin:"
