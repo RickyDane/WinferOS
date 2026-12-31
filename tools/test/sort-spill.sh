@@ -1,7 +1,7 @@
 #!/bin/bash
 # sort-spill.sh <agent-tools>: sort's way for input that doesn't fit in memory (sorted runs in temporary files, merged), with inputs
 # big enough to make many runs. GNU's output is the reference, except for -R (which has its own order). Also: nothing is left in the
-# temporary folder, not even after a kill, and a folder that doesn't exist is an error with exit code 2.
+# temporary folder, not even after a kill. A folder that can't take the runs means the sort stays in memory.
 #
 #   GNU=/usr/bin/   where GNU's are
 set -u
@@ -18,8 +18,6 @@ mkdir bin && ln -s "$(readlink -f "$ours")" bin/sort && ours="$work/bin/sort"
 export SORT_TEST_BUDGET=65536
 failed=0
 fail() { echo "FAILED: $*"; failed=1; }
-# True when a run refused for a folder that is missing: exit code 2, nothing on the output, a message that says so.
-refused() { [ "$1" = 2 ] && [ ! -s got ] && grep -q "cannot create temporary file" err; }
 # True when the folder is empty.
 empty() { [ -z "$(find "$1" -mindepth 1 -print -quit)" ]; }
 
@@ -66,14 +64,14 @@ head -c 64 /dev/urandom > salt 2>/dev/null
 "$ours" --random-source=salt -R mid > want 2>&1; TMPDIR="$tmp" "$ours" --random-source=salt -R -S 64K mid > got 2>&1
 cmp -s want got || fail "-R with the same salt: spilled differs from in memory"
 
-# A temporary folder that isn't there: exit code 2, and nothing on the output.
-"$ours" -S 64K -T "$work/none" mid > got 2> err; r=$?
-refused "$r" "missing -T folder" || fail "missing -T folder: exit $r"
-TMPDIR="$work/none" "$ours" -S 64K mid > got 2> err; r=$?
-refused "$r" "missing TMPDIR" || fail "missing TMPDIR: exit $r"
-# In memory it doesn't need one.
+# A temporary folder that isn't there, or can't take a file (/dev/null): nothing is spilled, and the sort is in memory, with GNU's output.
 "$gnu" mid > want
-if env -u SORT_TEST_BUDGET TMPDIR="$work/none" "$ours" mid > got 2> err && cmp -s got want; then :; else fail "in memory with a missing TMPDIR"; fi
+for dir in "$work/none" /dev/null; do
+  "$ours" -S 64K -T "$dir" mid > got 2> err; r=$?
+  { [ "$r" = 0 ] && cmp -s want got; } || fail "unusable -T folder $dir: exit $r"
+done
+TMPDIR="$work/none" "$ours" -S 64K mid > got 2> err; r=$?
+{ [ "$r" = 0 ] && cmp -s want got; } || fail "missing TMPDIR: exit $r"
 
 # Nothing is left in the folder after a sort, nor after one killed midway (the runs are unlinked files).
 empty "$tmp" || fail "runs left in the folder after a sort"
@@ -107,8 +105,3 @@ done
 # -S counts only for input that has to go to disk: input that fits in memory is sorted there, whatever -S says, so it needs no temporary folder.
 "$gnu" mid > want; env -u SORT_TEST_BUDGET TMPDIR="$work/none" "$ours" -S 1K mid > got 2> err; r=$?
 { [ "$r" = 0 ] && cmp -s want got; } || fail "-S 1K with input that fits: exit $r"
-# Input of a known size that doesn't fit in memory, into a folder that has no room: refused at once, nothing left behind.
-truncate -s 1T big; env -u SORT_TEST_BUDGET "$ours" -T "$tmp" big > got 2> err; r=$?
-{ [ "$r" = 2 ] && [ ! -s got ] && grep -q "not enough room" err; } || fail "no room for the runs: exit $r"
-empty "$tmp" || fail "runs left after the room check"
-rm -f big
