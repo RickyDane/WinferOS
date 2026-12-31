@@ -58,7 +58,13 @@ truncate -s 25G "$work/disk.raw"
 qemu=$!
 pids+=("$qemu")
 answers() { [ -n "$(ssh-keyscan -T 2 -p "$port" 127.0.0.1 2>/dev/null)" ]; }
-# Sshd has to answer while the service is silent; then the service answers, and the keys come.
+# A first start waits for the service (as it always did): while it is silent, SSH doesn't answer, and it does once
+# the service has answered.
+sleep 30
+! answers || fail "SSH answered before the metadata service did"
+rm -f "$work/down"
+ok "SSH waits for the metadata service at a first start"
+# Sshd has to answer while the service is silent for a server that is set up already; then the service answers.
 silent_then_answer() { # <when>
   local started="$SECONDS"
   until answers; do
@@ -69,7 +75,6 @@ silent_then_answer() { # <when>
   ok "SSH answers while the metadata service is silent $1, after $((SECONDS - started)) s"
   rm -f "$work/down"
 }
-silent_then_answer "at the first start"
 
 echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 "$work/host.pub")" > "$work/known"
 # Only the host key that was passed along counts.
@@ -104,6 +109,19 @@ on key "systemctl restart ssh"
 echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 <<< "$new")" > "$work/known"
 on key true || fail "no login at the copy"
 ok "a copy gets a host key of its own"
+# A key that the owner added by hand survives a restart while the service is silent: nothing is moved or removed
+# before the service has said which server this is. (The server has no UUID on record now, so it is not the one it was
+# set up as, and waits for the service.)
+ssh-keygen -q -t ed25519 -N "" -C hand -f "$work/hand"
+on key "printf '%s\n' '$(cat "$work/hand.pub")' >> /root/.ssh/authorized_keys; rm -f /var/lib/winfer-os/instance-hw"
+touch "$work/down"
+on key 'systemctl reboot' < /dev/null || true
+sleep 60
+! answers || fail "SSH answered while the service was silent after a restart"
+rm -f "$work/down"
+on hand true || fail "the key the owner added by hand is gone"
+on key true || fail "the owner's key is gone"
+ok "a key added by hand survives a restart with the service silent"
 # A server that is set up answers while the service is silent: its owner needs nothing from the service to get in.
 touch "$work/down"
 on key 'systemctl reboot' < /dev/null || true
