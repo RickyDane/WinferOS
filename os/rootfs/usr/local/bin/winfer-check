@@ -271,10 +271,10 @@ const show = (s) => (s.shown ?? [path.basename(s.cmd), ...s.args.filter((a, i) =
 // worktree has it, too. Not for everything on the machine: it makes measured test coverage less exact.
 const cached = process.env.NODE_COMPILE_CACHE || !root || !fs.existsSync(path.join(root, 'node_modules')) ? {} : { NODE_COMPILE_CACHE: path.join(root, 'node_modules/.cache/winfer-check/node'), NODE_COMPILE_CACHE_PORTABLE: '1' }
 // A check's output is kept whole up to 1 MB; beyond that, its start and end, and the whole in a file.
-const MEMORY = 1e6, HEAD = 64e3, TAIL = 4e5, FILE_MAX = 32e6, SMALL_LINES = 150, SMALL_CHARS = 8000
+const MEMORY = 1e6, HEAD = 64e3, TAIL = 4e5, FILE_MAX = 8e6, SMALL_LINES = 150, SMALL_CHARS = 8000
 const cleanLines = (out) => out.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').split('\n').map((l) => l.trimEnd()).filter((l, i, a) => l || a[i - 1])
 const isSmall = (lines) => lines.length <= SMALL_LINES && lines.join('\n').length <= SMALL_CHARS
-// A new file only this user can read, in this user's folder (no symlink followed); the 50 newest are kept.
+// A new file only this user can read, in this user's folder (no symlink followed); the 20 newest are kept.
 function openLog() {
   try {
     const dir = path.join(os.tmpdir(), `winfer-check-${process.getuid()}`)
@@ -282,7 +282,7 @@ function openLog() {
     const st = fs.lstatSync(dir)
     if (!st.isDirectory() || st.uid !== process.getuid() || st.mode & 0o077) return null
     fs.readdirSync(dir).map((f) => ({ f: path.join(dir, f), t: fs.lstatSync(path.join(dir, f)).mtimeMs })).sort((x, y) => y.t - x.t)
-      .forEach((o, i) => { if (i >= 49 || Date.now() - o.t > 7 * 864e5) fs.rmSync(o.f, { force: true }) })
+      .forEach((o, i) => { if (i >= 19 || Date.now() - o.t > 7 * 864e5) fs.rmSync(o.f, { force: true }) })
     const file = path.join(dir, `${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.log`)
     return { file, fd: fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600), written: 0 }
   } catch { return null }
