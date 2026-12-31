@@ -284,6 +284,7 @@ function exec(step) {
         try { said = JSON.parse(fs.readFileSync(step.judge, 'utf8')) } catch {}
         fs.rmSync(path.dirname(step.judge), { recursive: true, force: true })
         if (!said || said.why) return ok({ ok: false, out: '', notChecked: said?.why ?? (signal === 'SIGALRM' ? 'importing the tests took too long' : 'Python could not check them') })
+        if (code === 0 && !said.done) return ok({ ok: false, out: `${out}\nA test ended the whole run before the others were done.` })
       }
       ok({ ok: code === 0 || step.passes?.includes(code) === true, out })
     }

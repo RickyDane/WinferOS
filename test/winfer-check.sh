@@ -332,6 +332,12 @@ echo '# changed' >> pkg/one.py
 expect 1 "FAILED tests" "a CI line that names one test does not decide what --all runs" --all
 [ "$(wc -l < imports.log)" = 1 ] || { echo "FAILED  the module was imported $(wc -l < imports.log) times"; exit 1; }
 echo "ok      a module is imported once"
+printf 'import os\nimport unittest\n\n\nclass TestOnce(unittest.TestCase):\n    def test_a(self):\n        os._exit(0)\n\n    def test_b(self):\n        self.fail()\n' > tests/test_once.py
+expect 1 "A test ended the whole run" "a test that ends the process with 0 is no pass" --all
+# Django's command isn't something plain unittest could stand in for.
+printf 'import sys\n\nprint("Ran 7 tests in 0.1s")\nsys.exit(sys.argv[1:] != ["test"])\n' > manage.py
+printf 'jobs:\n  test:\n    steps:\n      - run: python manage.py test\n' > .github/workflows/ci.yml
+expect 0 "python3 manage.py test" "a project's own command for its tests is what runs" --all
 
 mkdir -p "$work/empty"/{pkg,tests} && cd "$work/empty" && git init -q .
 printf '[project]\nname = "empty"\nversion = "1"\n' > pyproject.toml

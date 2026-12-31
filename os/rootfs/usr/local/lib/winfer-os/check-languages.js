@@ -187,7 +187,10 @@ function python({ dir, top, changed, all, fix }) {
   const patterns = names ? names.match(/[^\s[\]"',]+/g)?.map((g) => new RegExp(`${g.includes('/') ? '(^|/)' : '^'}${escape(g).replaceAll('\\*', '.*').replaceAll('\\?', '.')}$`)) ?? [] : [/^test_.*\.py$/, /^.*_test\.py$/]
   const isTest = (f) => patterns.some((p) => p.test(p.source.startsWith('^') ? path.basename(f) : f))
   const usesPytest = pytest !== null || lines.some((l) => /\bpytest\b/.test(l)) || files.some((f) => path.basename(f) === 'conftest.py')
-  if (files.some(isTest)) {
+  // The project's own command, unless it names only some of the tests.
+  const other = lines.map((l) => l.match(/\bpython[\d.]*\s+((?:-m\s+unittest|manage\.py\s+test)\b[^"'`;&|${]*)/)?.[1].trim().split(/\s+/)).find((a) => a && (!a[2] || a[2][0] === '-' || (a[0] === '-m' && a[2] === 'discover')) && (a[0] === '-m' || has(dir, a[0])))
+  if (other && !usesPytest) out.tests = { ...step(venv ? path.join(venv, 'bin/python') : 'python3', ...other), all: true, count: (o) => o.match(/^Ran (\d+ tests?)/m)?.[1] }
+  else if (files.some(isTest)) {
     const cmd = tool('pytest'), setUp = changed.some((f) => !/\.pyi?$/.test(f) || !has(f))
     if (cmd) {
       const related = all || setUp ? [] : importers(dir, files, mine).filter(isTest)
@@ -259,8 +262,8 @@ function python({ dir, top, changed, all, fix }) {
 // the modules print what they like. (winfer-probe)
 const UNITTEST_RUN = `import ast, importlib, inspect, json, signal, sys, unittest  # winfer-probe
 verdict, pairs = sys.argv[1], sys.argv[2:]
-def say(why, count=0):
-    json.dump({'why': why, 'count': count}, open(verdict, 'w'))
+def say(why, count=0, done=False):
+    with open(verdict, 'w') as f: json.dump({'why': why, 'count': count, 'done': done}, f)
 def stop(why):
     say(why)
     sys.exit(0)
@@ -308,6 +311,7 @@ if not count: stop('unittest finds no tests in these files')
 signal.alarm(0)
 say('', count)
 result = unittest.main(module=None, argv=['python -m unittest', *[n for _, n in names]], exit=False).result
+say('', count, True)  # a test can end the process, with 0 as well
 sys.exit(0 if result.wasSuccessful() else 1)
 `
 function plainTests({ dir, top, files, mine, all, isTest, python, env }) {
