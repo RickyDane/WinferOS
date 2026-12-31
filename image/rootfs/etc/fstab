@@ -1,2 +1,2 @@
-LABEL=winfer-os / xfs defaults,noatime,x-systemd.growfs 0 0
+LABEL=winfer-os / xfs defaults,noatime 0 0
 LABEL=WINFERBOOT /boot/efi vfat umask=0077,noauto,x-systemd.automount,x-systemd.idle-timeout=1min 0 0

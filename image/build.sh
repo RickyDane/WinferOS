@@ -79,13 +79,13 @@ in_root kernel-install add "$version" "/boot/vmlinuz-$version" "/boot/initrd.img
 ls "$root"/boot/efi/loader/entries/*.conf >/dev/null || { echo "no boot entry was made" >&2; exit 1; }
 
 step "Clean up"
-in_root systemctl enable -q systemd-networkd systemd-resolved systemd-timesyncd winfer-seed winfer-seed-vultr
+in_root systemctl enable -q systemd-networkd systemd-resolved systemd-timesyncd winfer-seed winfer-seed-vultr winfer-growfs
 # No console to log in at, nobody to ask at the first start, and nothing that waits for every network. The
 # kernel gets its randomness from the VM, and nothing else needs the boot partition at a start. The mounts
 # are for tools nobody has here, and systemd waits a second after five mounts at once.
 in_root systemctl mask -q getty@.service console-getty.service systemd-firstboot.service systemd-networkd-wait-online.service \
   systemd-boot-random-seed.service systemd-pstore.service systemd-network-generator.service dpkg-db-backup.timer \
-  sys-fs-fuse-connections.mount sys-kernel-config.mount
+  sys-fs-fuse-connections.mount sys-kernel-config.mount systemd-growfs-root.service
 in_root apt-get -qq update
 in_root apt-get -qq -y upgrade >/dev/null
 in_root dpkg-query -W -f '${Package} ${Version} ${Installed-Size}\n' > "$OUT/winfer-os-$ARCH.packages"
@@ -109,10 +109,16 @@ raw="$work/disk.raw"
 truncate -s "$DISK" "$raw"
 # https://uapi-group.org/specifications/specs/discoverable_partitions_specification/
 if [ "$ARCH" = arm64 ]; then type=B921B045-1DF0-41C3-AF44-4C6F280D3FAE; else type=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709; fi
+# The root partition ends where systemd-repart grows it at the first start: at the last usable sector, in whole
+# 4 KiB. Ending about 1 MiB short, as sfdisk does by itself, made the first start add a last allocation group of
+# 251 blocks, where XFS won't clone (cp fails with "No space left on device").
+sectors="$(($(stat -c %s "$raw") / 512))"
+root_start=$((2048 + ESP_MIB * 2048))
+root_sectors=$(((sectors - 34 - root_start + 1) / 8 * 8))
 sfdisk -q "$raw" <<EOF
 label: gpt
 start=1MiB, size=${ESP_MIB}MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=esp
-type=$type, name=root
+start=$root_start, size=$root_sectors, type=$type, name=root
 EOF
 # By offset instead of partition devices, which containers don't get.
 offset() { sfdisk -J "$raw" | python3 -c "import json,sys; p = json.load(sys.stdin)['partitiontable']['partitions'][$1]; print(p['start'] * 512, p['size'] * 512)"; }
@@ -126,6 +132,7 @@ EOF
 root_loop="$(losetup -f --show -o "$start" --sizelimit "$size" "$raw")"
 mkfs.vfat -F 32 -n WINFERBOOT "$esp_loop" >/dev/null
 # XFS: copies share their data (cp --reflink), and small synced writes, git's and npm's, take a third of ext4's time.
+# Made as big as the partition, as the first start grows it to, so that its groups come out equal.
 mkfs.xfs -q -L winfer-os "$root_loop"
 mkdir -p "$work/esp" "$work/mnt"
 mount "$esp_loop" "$work/esp"

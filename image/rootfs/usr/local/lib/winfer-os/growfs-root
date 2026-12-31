@@ -1,0 +1,35 @@
+#!/usr/bin/python3 -I
+# Grows the root file system to its partition at the first start, as systemd-growfs does, but in whole allocation
+# groups. XFS makes each new group as big as the others, so a disk that isn't exactly the image's size gets a last
+# group of whatever is left. A small one is nearly full from the start, and XFS won't clone a file in it: cp fails
+# with "No space left on device". So a last group under 64 MiB waits until the disk has enough more.
+# The geometry is read from the superblock (sb_blocksize @4, sb_dblocks @8, sb_agblocks @84, big-endian), the grow
+# is XFS_IOC_FSGROWFSDATA (_IOW('X', 110, struct xfs_growfs_data), as xfs_growfs calls it; strace shows 0x4010586e).
+import fcntl, os, struct
+
+XFS_IOC_FSGROWFSDATA = 0x4010586E  # struct xfs_growfs_data: __u64 newblocks, __u32 imaxpct (0: unchanged), padded to 16
+
+root = "/"
+dev = next(line.split()[0] for line in open("/proc/mounts") if line.split()[1] == root)
+with open(dev, "rb") as f:
+    sb = f.read(512)
+    if sb[:4] != b"XFSB":
+        raise SystemExit("%s: no XFS superblock" % dev)
+    bsize = struct.unpack_from(">I", sb, 4)[0]
+    blocks = struct.unpack_from(">Q", sb, 8)[0]
+    agblocks = struct.unpack_from(">I", sb, 84)[0]
+    size = f.seek(0, os.SEEK_END)  # a block device's size in bytes
+target = size // bsize
+spare = target - blocks
+if spare <= 0:
+    raise SystemExit(0)
+whole = spare // agblocks * agblocks
+new = target if spare - whole >= 64 * 1024 ** 2 // bsize else blocks + whole
+if new <= blocks:
+    raise SystemExit(0)
+fd = os.open(root, os.O_RDONLY)
+try:
+    fcntl.ioctl(fd, XFS_IOC_FSGROWFSDATA, struct.pack("<QIxxxx", new, 0))
+finally:
+    os.close(fd)
+print("grew %s from %d to %d blocks of %d bytes" % (root, blocks, new, bsize))
