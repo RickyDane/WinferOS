@@ -888,11 +888,14 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
         if keys.is_empty() || !(unique || stable) { underline(l, None, sep, out) }
     };
     if merge && check.is_none() {
-        // The inputs are read whole, before the output is cut (it may be one of them), as they were before.
-        let texts: Vec<Vec<u8>> = names.iter().map(|n| gather(&[*n], end, None, None, None).0).collect();
-        let mut files: Vec<_> = texts.iter().map(|t| Lines(t, end).peekable()).collect();
+        // As GNU does: an input that is the output is read whole before the output is cut; the others are read after, so one that
+        // can't be read leaves the output cut. Each input is read whole, as before.
+        let same = |n: &[u8]| to.is_some_and(|fd| matches!((stat_of(fd), stat_input(n)), (Ok(a), Ok(b)) if (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)));
+        let mut texts: Vec<Vec<u8>> = names.iter().map(|n| if same(*n) { gather(&[*n], end, None, None, None).0 } else { Vec::new() }).collect();
         let mut out = Out::new(2);
         if let Some(fd) = to { unsafe { libc::ftruncate(fd, 0) }; out = Out::to(fd, 2) }
+        for (t, n) in texts.iter_mut().zip(&names) { if !same(*n) { *t = gather(&[*n], end, None, None, None).0 } }
+        let mut files: Vec<_> = texts.iter().map(|t| Lines(t, end).peekable()).collect();
         let mut prev: Option<&[u8]> = None;
         loop {
             // The first of equal lines is the one of the earlier input, as in the merge of runs.
