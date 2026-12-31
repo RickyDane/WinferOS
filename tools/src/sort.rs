@@ -1,9 +1,9 @@
 use crate::opts::{self, L, bad};
 use crate::small::Lines;
 use crate::util::*;
-use memchr::{memchr, memchr_iter};
+use memchr::memchr;
 use std::cmp::Ordering::{self, *};
-use std::sync::OnceLock;
+use std::{ffi::OsStr, io::Write, os::unix::{ffi::OsStrExt, process::{CommandExt, ExitStatusExt}}, process::{Command, Stdio}};
 
 /// A number as `sort -n` reads it: sign, digits in front of the point without zeros at the start, digits behind it
 /// without zeros at the end.
@@ -367,396 +367,57 @@ fn underline(l: &[u8], k: Option<&Key>, sep: Option<u8>, out: &mut Out) {
     match wide(part) { 0 => out.put(b"^ no match for key\n"), n => { out.put(&vec![b'_'; n]); out.byte(b'\n') } }
 }
 
-/// The order of a sort: keys, separator, the salt of -R, and whether equal lines are kept apart. Every way of sorting uses it.
-struct Order<'a> { keys: &'a [Key], sep: Option<u8>, salt: u64, reverse: bool, unique: bool, stable: bool }
+/// Debian's sort, which spills to disk: base.sh keeps it under this name. Input bigger than the budget goes to it.
+const GNU_SORT: &str = "/usr/bin/sort.gnu";
 
-impl Order<'_> {
-    /// By the keys only.
-    fn key(&self, a: &[u8], b: &[u8]) -> Ordering {
-        for k in self.keys {
-            let o = compare(k.of(a, self.sep), k.of(b, self.sep), &k.how, self.salt);
-            if o != Equal { return if k.how.reverse { o.reverse() } else { o } }
-        }
-        Equal
-    }
-    /// Whether the last resort, the whole line, is compared at all.
-    fn last(&self, a: &[u8], b: &[u8]) -> Ordering {
-        if self.unique || self.stable { Equal } else if self.reverse { b.cmp(a) } else { a.cmp(b) }
-    }
-    /// The full order of two lines.
-    fn full(&self, a: &[u8], b: &[u8]) -> Ordering {
-        if self.keys.is_empty() { return if self.reverse { b.cmp(a) } else { a.cmp(b) } }
-        self.key(a, b).then_with(|| self.last(a, b))
-    }
-    /// Whether `-u` takes two lines for the same one.
-    fn same(&self, a: &[u8], b: &[u8]) -> bool {
-        if self.keys.is_empty() { a == b } else { self.key(a, b) == Equal }
-    }
+fn gnu_sort(args: &[&[u8]]) -> Command {
+    let mut c = Command::new(GNU_SORT);
+    c.arg0("sort").args(args.iter().map(|a| OsStr::from_bytes(a))); c
 }
 
-/// Bytes per line beyond its text: the index of (key, line) pairs, which sort_all copies once while it sorts.
-const PER_LINE: u64 = 128;
-
-/// How many sorted runs one merge takes at once, unless --batch-size says otherwise: as GNU's.
-const FAN_IN: usize = 16;
-
-/// The -T folder as given (empty if none), and the folder of the runs, worked out on first use: a sort that never spills never asks.
-static GIVEN: OnceLock<&'static [u8]> = OnceLock::new();
-static TEMP: OnceLock<Vec<u8>> = OnceLock::new();
-
-/// Fills the index of a text. False if text and index would be more than `lim` bytes (`sort_all` copies the index once more).
-fn fill<T>(v: &mut Vec<T>, lines: impl Iterator<Item = T>, text: u64, lim: u64) -> bool {
-    let entry = std::mem::size_of::<T>() as u64;
-    let fits = |cap: usize, len: usize| text + (cap as u64 + len as u64) * entry <= lim;
-    for x in lines {
-        if v.len() == v.capacity() {
-            let cap = (v.capacity() * 2).max(16);
-            if !fits(cap, v.len()) { return false }
-            v.reserve_exact(cap - v.len());
-        }
-        v.push(x);
-    }
-    fits(v.capacity(), v.len())
-}
-
-/// Sorts `text` into `emit`, each line once with -u. False, with nothing emitted, if text and index would be more than `lim` bytes.
-fn sorted<F: FnMut(&[u8])>(text: &[u8], end: u8, o: &Order, lim: u64, emit: &mut F) -> bool {
-    let (lines, base) = (Lines(text, end), text.len() as u64);
-    match o.keys {
-        [] => {
-            // What all lines start with doesn't decide anything.
-            let mut same = Lines(text, end).next().unwrap_or(b"");
-            for l in Lines(text, end) {
-                if !l.starts_with(same) { same = &same[..same.iter().zip(l).position(|(a, b)| a != b).unwrap_or(l.len().min(same.len()))] }
-                if same.is_empty() { break }
-            }
-            let skip = same.len();
-            let mut v: Vec<(u64, &[u8])> = Vec::new();
-            if !fill(&mut v, lines.map(|l| (start(&l[skip..]), l)), base, lim) { return false }
-            if v.len() < 20000 { v.sort_unstable() } else { sort_all(&mut v, &|a, b| a.cmp(b)) }
-            if o.unique { v.dedup_by(|a, b| a.1 == b.1) }
-            if o.reverse { for (_, l) in v.iter().rev() { emit(l) } } else { for (_, l) in &v { emit(l) } }
-        }
-        [k] if k.how.kind == b'n' => {
-            let mut v: Vec<(Num, &[u8])> = Vec::new();
-            if !fill(&mut v, lines.map(|l| (num(k.of(l, o.sep)).0, l)), base, lim) { return false }
-            sort_all(&mut v, &|a, b| if k.how.reverse { by_num(&b.0, &a.0) } else { by_num(&a.0, &b.0) }.then_with(|| o.last(a.1, b.1)));
-            if o.unique { v.dedup_by(|b, a| by_num(&a.0, &b.0).is_eq()) }
-            for (_, l) in v { emit(l) }
-        }
-        [first, ..] => {
-            let mut v: Vec<(&[u8], &[u8])> = Vec::new();
-            if !fill(&mut v, lines.map(|l| (first.of(l, o.sep), l)), base, lim) { return false }
-            let order = |a: &(&[u8], &[u8]), b: &(&[u8], &[u8])| {
-                let x = compare(a.0, b.0, &first.how, o.salt);
-                if x != Equal { return if first.how.reverse { x.reverse() } else { x } }
-                if o.keys.len() > 1 { o.key(a.1, b.1) } else { Equal }
-            };
-            sort_all(&mut v, &|a, b| order(a, b).then_with(|| o.last(a.1, b.1)));
-            if o.unique { v.dedup_by(|b, a| order(a, b).is_eq()) }
-            for (_, l) in v { emit(l) }
-        }
-    }
-    true
-}
-
-/// What /proc/meminfo says for `key`, in bytes.
-fn meminfo(key: &str) -> Option<u64> {
-    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let v = text.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix(':'))?;
-    v.trim().strip_suffix(" kB")?.parse::<u64>().ok().map(|k| k * 1024)
-}
-
-/// Half of the available memory, or what the cgroup leaves of its limit less what the process holds.
-fn memory_budget() -> u64 {
-    let mut free = meminfo("MemAvailable").or_else(|| meminfo("MemFree")).unwrap_or(1 << 30);
-    if let Some(dir) = own_cgroup() {
-        let read = |f: &str| std::fs::read_to_string(format!("{dir}/{f}")).ok()?.trim().parse::<u64>().ok();
-        let anon = std::fs::read_to_string(format!("{dir}/memory.stat")).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("anon ")?.trim().parse::<u64>().ok()));
-        if let (Some(max), Some(used)) = (read("memory.max"), anon.or_else(|| read("memory.current"))) { free = free.min(max.saturating_sub(used)) }
+/// Half of the memory available, or of what a cgroup leaves. SORT_TEST_BUDGET (bytes) is for the tests.
+fn budget() -> u64 {
+    if let Some(b) = var("SORT_TEST_BUDGET").and_then(|v| std::str::from_utf8(v).ok()?.parse().ok()) { return b }
+    let text = |f: &str| std::fs::read_to_string(f).unwrap_or_default();
+    let kb = |key: &str| text("/proc/meminfo").lines().find_map(|l| l.strip_prefix(key)?.strip_prefix(':')?.trim().strip_suffix(" kB")?.parse::<u64>().ok());
+    let mut free = kb("MemAvailable").or(kb("MemFree")).map_or(1 << 30, |k| k << 10);
+    if let Some(p) = text("/proc/self/cgroup").lines().find_map(|l| l.strip_prefix("0::")) {
+        let d = format!("/sys/fs/cgroup{}", p.trim_end_matches('/'));
+        let num = |f: &str| text(&format!("{d}/{f}")).trim().parse::<u64>().ok();
+        let anon = text(&format!("{d}/memory.stat")).lines().find_map(|l| l.strip_prefix("anon ")?.parse::<u64>().ok());
+        if let (Some(max), Some(used)) = (num("memory.max"), anon.or(num("memory.current"))) { free = free.min(max.saturating_sub(used)) }
     }
     free / 2
 }
 
-/// The directory of the cgroup (version 2) this process is in.
-fn own_cgroup() -> Option<String> {
-    let text = std::fs::read_to_string("/proc/self/cgroup").ok()?;
-    let path = text.lines().find_map(|l| l.strip_prefix("0::"))?;
-    Some(format!("/sys/fs/cgroup{}", path.trim_end_matches('/')))
-}
-
-/// The least budget, which -S and the memory budget are raised to: on a 35 MB file, 1 MB runs took 159 ms, 16 MB runs 78 ms, in memory 30 ms.
-/// SORT_TEST_BUDGET is not raised.
-const MIN_BUDGET: u64 = 16 << 20;
-
-/// -S as GNU's sort reads it: digits, then nothing (kibibytes), `b` (bytes), `%` (a share of the memory), or a unit: k m g t, or
-/// K M G T P E Z Y R Q (powers of 1024). Leading blanks and a `+` are allowed.
-fn buffer_size(v: &[u8]) -> Result<u64, Vec<u8>> {
-    let s = v.trim_ascii_start();
-    let s = s.strip_prefix(b"+").unwrap_or(s);
-    let (digits, unit) = s.split_at(s.iter().take_while(|c| c.is_ascii_digit()).count());
-    let bad = |what: &str| [what.as_bytes(), &quote(v)[..]].concat();
-    if digits.is_empty() { return Err(bad("invalid -S argument ")) }
-    let n = digits.iter().fold(0u128, |n, d| (n * 10 + (d - b'0') as u128).min(1 << 65));
-    const UNITS: &[u8] = b"kKmMgGtTPEZYRQ";
-    const POWERS: [u32; 14] = [1, 1, 2, 2, 3, 3, 4, 4, 5, 6, 7, 8, 9, 10];
-    let power = match unit {
-        b"%" => return Ok((meminfo("MemTotal").unwrap_or(1 << 30) / 100).saturating_mul(n.min(u64::MAX as u128) as u64)),
-        b"b" => return Ok(n.min(u64::MAX as u128) as u64),
-        b"" => 1,
-        [c] => match UNITS.iter().position(|u| u == c) { Some(p) => POWERS[p], None => return Err(bad("invalid suffix in -S argument ")) },
-        _ => return Err(bad("invalid -S argument ")),
+/// Files bigger together than the budget go to Debian's sort (exec'd; only a failure returns). Nothing is opened: a pipe would wait.
+fn hand_over(args: &[&[u8]], names: &[&[u8]]) {
+    let size = |n: &[u8]| {
+        let mut s = unsafe { std::mem::zeroed::<libc::stat>() };
+        let r = if n == b"-" { unsafe { libc::fstat(0, &mut s) } } else { unsafe { libc::stat(cstr(n).as_ptr(), &mut s) } };
+        if r == 0 && is(&s, libc::S_IFREG) { s.st_size as u64 } else { 0 }
     };
-    match n.saturating_mul(1 << (10 * power)) {
-        b if b <= u64::MAX as u128 => Ok(b as u64),
-        _ => Err([b"-S argument ", &quote(v)[..], b" too large"].concat()),
+    if names.iter().map(|n| size(n)).sum::<u64>() > budget() { let _ = gnu_sort(args).exec(); }
+}
+
+/// Standard input past the budget: Debian's sort gets what was read, then the rest; its exit status or signal is ours.
+fn relay(args: &[&[u8]], head: &[u8], f: &In) -> Option<i32> {
+    let mut c = gnu_sort(args);
+    c.stdin(Stdio::piped());
+    // Dies with us, however we end, so nothing is left running.
+    unsafe { c.pre_exec(|| { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM); Ok(()) }) };
+    let mut child = c.spawn().ok()?;
+    let mut to = child.stdin.take()?;
+    let (mut more, mut open) = (Vec::new(), to.write_all(head).is_ok());
+    while open && f.read(&mut more, 1 << 16).unwrap_or_else(|e| die(2, [b"read failed: standard input: ", error_text(e).as_bytes()].concat())) > 0 {
+        open = to.write_all(&more).is_ok();
+        more.clear();
     }
+    drop(to);
+    let Ok(st) = child.wait() else { return Some(2) };
+    if let Some(sig) = st.signal() { unsafe { libc::signal(sig, libc::SIG_DFL); libc::raise(sig) }; }
+    Some(st.code().unwrap_or(2))
 }
-
-const TMPFS: i64 = 0x0102_1994;
-
-/// O_TMPFILE, which the libc crate doesn't name: the bit of a directory, and O_DIRECTORY (its value differs by architecture).
-const O_TMPFILE: i32 = 0o20000000 | libc::O_DIRECTORY;
-
-fn in_memory(dir: &[u8]) -> bool {
-    let mut s = unsafe { std::mem::zeroed::<libc::statfs>() };
-    unsafe { libc::statfs(cstr(dir).as_ptr(), &mut s) == 0 && s.f_type as i64 == TMPFS }
-}
-
-/// The folder of the runs: -T, else TMPDIR, else /tmp (or /var/tmp when /tmp is in memory, where runs would take the memory they spare).
-fn temp_dir() -> &'static [u8] {
-    TEMP.get_or_init(|| {
-        let given = GIVEN.get().copied().unwrap_or(&[]);
-        if !given.is_empty() { return given.to_vec() }
-        match var("TMPDIR") { Some(d) if !d.is_empty() => d.to_vec(), _ => if in_memory(b"/tmp") { b"/var/tmp".to_vec() } else { b"/tmp".to_vec() } }
-    })
-}
-
-/// A new file in `dir` that nobody else can open; it is gone once closed, or when the process ends, whatever happens.
-fn temp_file(dir: &[u8]) -> In {
-    let fd = unsafe { libc::open(cstr(dir).as_ptr(), O_TMPFILE | libc::O_RDWR | libc::O_CLOEXEC, 0o600) };
-    if fd < 0 { die(2, [b"cannot create temporary file in ", &quoted(dir)[..], b": ", error_text(errno()).as_bytes()].concat()) }
-    In { fd, regular: true, dir: false, size: 0, ino: (0, 0) }
-}
-
-/// A run as it is made: the lines with their ends, in a temporary file.
-struct Spill { f: In, dir: Vec<u8>, buf: Vec<u8> }
-
-impl Spill {
-    fn new(dir: &[u8]) -> Spill { Spill { f: temp_file(dir), dir: dir.to_vec(), buf: Vec::with_capacity(1 << 16) } }
-    fn put(&mut self, b: &[u8]) {
-        self.buf.extend_from_slice(b);
-        if self.buf.len() >= 1 << 16 { self.flush() }
-    }
-    fn flush(&mut self) {
-        if let Err(e) = write_all(self.f.fd, &self.buf) { die(2, [b"write failed: temporary file in ", &quoted(&self.dir)[..], b": ", error_text(e).as_bytes()].concat()) }
-        self.buf.clear();
-    }
-    /// The run, ready to be read from the start.
-    fn done(mut self) -> In {
-        self.flush();
-        self.f.seek(0, libc::SEEK_SET);
-        self.f
-    }
-}
-
-/// Opens an input; `-` is standard input.
-fn open_or_die(name: &'static [u8]) -> In {
-    input(name).unwrap_or_else(|e| die(2, [b"open failed: ", &quoted_if(name)[..], b": ", error_text(e).as_bytes()].concat()))
-}
-
-/// A run read a line at a time, with the line it has ready as its head.
-struct Source { f: In, end: u8, buf: Vec<u8>, at: usize, done: bool, head: Vec<u8>, live: bool }
-
-impl Source {
-    fn run(f: In, end: u8) -> Source { Source { f, end, buf: Vec::new(), at: 0, done: false, head: Vec::new(), live: false } }
-    /// Makes the next line the head; false at the end. A last line without an end is still a line.
-    fn advance(&mut self) {
-        let mut head = std::mem::take(&mut self.head);
-        self.live = self.next(&mut head);
-        self.head = head;
-    }
-    /// The next line into `line`, without its end; false at the end.
-    fn next(&mut self, line: &mut Vec<u8>) -> bool {
-        line.clear();
-        loop {
-            if let Some(p) = memchr(self.end, &self.buf[self.at..]) {
-                line.extend_from_slice(&self.buf[self.at..self.at + p]);
-                self.at += p + 1;
-                return true;
-            }
-            line.extend_from_slice(&self.buf[self.at..]);
-            self.buf.clear();
-            self.at = 0;
-            if self.done { return !line.is_empty() }
-            match self.f.read(&mut self.buf, 1 << 15) {
-                Ok(0) => self.done = true,
-                Ok(_) => {}
-                Err(e) => die(2, [b"read failed: temporary file: ", error_text(e).as_bytes()].concat()),
-            }
-        }
-    }
-}
-
-/// Writes the lines of all sources in order. Of equal lines, the earlier source's comes first: -u keeps the first, -s the input's order.
-fn merge_sources(srcs: &mut [Source], o: &Order, out: &mut impl FnMut(&[u8])) {
-    let (mut prev, mut have) = (Vec::new(), false);
-    for s in srcs.iter_mut() { s.advance() }
-    loop {
-        let mut best: Option<usize> = None;
-        for i in 0..srcs.len() {
-            if srcs[i].live && best.is_none_or(|b| o.full(&srcs[i].head, &srcs[b].head) == Less) { best = Some(i) }
-        }
-        let Some(b) = best else { return };
-        let s = &mut srcs[b];
-        if !(o.unique && have && o.same(&prev, &s.head)) {
-            out(&s.head);
-            if o.unique { prev.clone_from(&s.head); have = true }
-        }
-        s.advance();
-    }
-}
-
-/// Merges a group of readers, in their order, into one run in a temporary file of `dir`.
-fn merge_group(mut srcs: Vec<Source>, o: &Order, end: u8) -> Source {
-    let mut sp = Spill::new(temp_dir());
-    merge_sources(&mut srcs, o, &mut |l| { sp.put(l); sp.put(&[end]) });
-    Source::run(sp.done(), end)
-}
-
-/// Merges the inputs, `fan` at a time into new runs until one merge can write the output. Inputs stay in their order.
-fn merge_all(mut inputs: Vec<Source>, fan: usize, o: &Order, end: u8, out: &mut impl FnMut(&[u8])) {
-    while inputs.len() > fan {
-        let mut next = Vec::new();
-        while !inputs.is_empty() {
-            let group: Vec<Source> = inputs.drain(..fan.min(inputs.len())).collect();
-            next.push(merge_group(group, o, end));
-        }
-        inputs = next;
-    }
-    merge_sources(&mut inputs, o, out);
-}
-
-/// Sorts `text` (whole lines, each ending with `end`) into runs of at most `lim` bytes (a longer line is a run of its own), which are
-/// added to `runs`, oldest first. At 512 open runs the oldest `fan` merge into one, so few files are open at once.
-fn spill_text(runs: &mut Vec<Source>, text: &[u8], o: &Order, end: u8, lim: u64, fan: usize) {
-    let mut start = 0;
-    while start < text.len() {
-        let (mut count, mut cut) = (0u64, text.len());
-        for p in memchr_iter(end, &text[start..]) {
-            let line_end = start + p + 1;
-            if count > 0 && (line_end - start) as u64 + (count + 1) * PER_LINE > lim { break }
-            count += 1;
-            cut = line_end;
-        }
-        let mut sp = Spill::new(temp_dir());
-        sorted(&text[start..cut], end, o, u64::MAX, &mut |l| { sp.put(l); sp.put(&[end]) });
-        runs.push(Source::run(sp.done(), end));
-        if runs.len() >= 512 {
-            let rest = runs.split_off(fan.min(runs.len()));
-            let oldest = std::mem::replace(runs, rest);
-            runs.insert(0, merge_group(oldest, o, end));
-        }
-        start = cut;
-    }
-}
-
-/// The inputs' bytes one after another. A file that does not end with an end gets one, as GNU's lines do.
-struct Feed<'a> { names: &'a [&'static [u8]], at: usize, cur: Option<In>, end: u8 }
-
-impl Feed<'_> {
-    /// Appends up to `max` bytes to `text`; false at the end of all of them.
-    fn fill(&mut self, text: &mut Vec<u8>, max: usize) -> bool {
-        loop {
-            if self.cur.is_none() {
-                let Some(&name) = self.names.get(self.at) else { return false };
-                self.at += 1;
-                let f = open_or_die(name);
-                // A regular file's size is known: the text gets room for it at once, not a megabyte at a time, which would copy it as it grows.
-                if f.regular { text.reserve(f.size.min(1 << 30) as usize) }
-                self.cur = Some(f);
-            }
-            let Some(f) = self.cur.as_ref() else { return false };
-            match f.read(text, max) {
-                Ok(n) if n > 0 => return true,
-                Ok(_) => {}
-                Err(e) => die(2, [b"read failed: ", &quoted_if(self.names[self.at - 1])[..], b": ", error_text(e).as_bytes()].concat()),
-            }
-            self.cur = None;
-            if text.last().is_some_and(|b| *b != self.end) { text.push(self.end); return true }
-        }
-    }
-}
-
-/// The memory budget for a text of `n` bytes; texts up to 1 MiB have none.
-fn budget_for(limit: &mut Option<u64>, n: usize) -> u64 {
-    match *limit {
-        Some(l) => l,
-        None if n as u64 <= 1 << 20 => u64::MAX,
-        None => *limit.insert(memory_budget().max(MIN_BUDGET)),
-    }
-}
-
-/// Reads all inputs into `text` and returns it with its limit. With `spill` (the order and the fan-in), text over the memory budget is
-/// sorted into runs as it is read, in whole lines of `run` bytes (-S, if given); the runs are returned with the rest of the text.
-/// If runs can't be written (`can_spill`), the text is read whole and sorted in memory, as 2.2 did.
-fn gather<'a>(names: &[&'static [u8]], end: u8, run: Option<u64>, auto: Option<u64>, spill: Option<(&'a Order<'a>, usize)>) -> (Vec<u8>, u64, Vec<Source>) {
-    let mut feed = Feed { names, at: 0, cur: None, end };
-    let mut text = Vec::new();
-    let Some((o, fan)) = spill else {
-        while feed.fill(&mut text, 1 << 20) {}
-        return (text, u64::MAX, Vec::new());
-    };
-    let mut runs: Vec<Source> = Vec::new();
-    let mut limit = auto;
-    let mut room: Option<bool> = None;
-    // The end of the last complete line in `text`, 0 if none.
-    let mut last = 0usize;
-    loop {
-        let before = text.len();
-        if !feed.fill(&mut text, 1 << 20) { break }
-        if let Some(p) = memchr::memrchr(end, &text[before..]) { last = before + p + 1 }
-        let lim = budget_for(&mut limit, text.len());
-        if lim != u64::MAX && text.len() as u64 > lim && last > 0 && *room.get_or_insert_with(|| can_spill(names)) {
-            spill_text(&mut runs, &text[..last], o, end, run.unwrap_or(lim), fan);
-            text.drain(..last);
-            last = 0;
-        }
-    }
-    let lim = if room == Some(false) { u64::MAX } else { budget_for(&mut limit, text.len()) };
-    if runs.is_empty() { return (text, lim, runs) }
-    if !text.is_empty() { spill_text(&mut runs, &text, o, end, run.unwrap_or(lim), fan) }
-    text.clear();
-    (text, lim, runs)
-}
-
-/// What the file of an input is, by its name; `-` is standard input.
-fn stat_input(name: &[u8]) -> Result<libc::stat, i32> {
-    if name == b"-" { return stat_of(0) }
-    let mut s = unsafe { std::mem::zeroed::<libc::stat>() };
-    if unsafe { libc::stat(cstr(name).as_ptr(), &mut s) } < 0 { return Err(errno()) }
-    Ok(s)
-}
-
-/// The size of an input that is a regular file, when that is known before it is read.
-fn known_size(name: &[u8]) -> Option<u64> {
-    let st = stat_input(name).ok()?;
-    (st.st_mode & libc::S_IFMT == libc::S_IFREG).then_some(st.st_size as u64)
-}
-
-/// Whether runs may be written: the temporary folder must take an unnamed file, and, when the inputs are files of known size, have room
-/// for three times their size (merges peaked at 1.1 to 2.5 times the input). If not, the sort stays in memory, as 2.2 did.
-fn can_spill(names: &[&[u8]]) -> bool {
-    let dir = temp_dir();
-    let fd = unsafe { libc::open(cstr(dir).as_ptr(), O_TMPFILE | libc::O_RDWR | libc::O_CLOEXEC, 0o600) };
-    if fd < 0 { return false }
-    unsafe { libc::close(fd) };
-    let Some(total) = names.iter().map(|n| known_size(n)).sum::<Option<u64>>() else { return true };
-    let mut s = unsafe { std::mem::zeroed::<libc::statvfs>() };
-    if unsafe { libc::statvfs(cstr(dir).as_ptr(), &mut s) } != 0 { return false }
-    s.f_bavail as u64 * s.f_frsize as u64 >= 3 * total
-}
-
 
 pub fn sort(args: &[&'static [u8]]) -> i32 {
     let f = opts::read(args, "-+bcCdfghik:mMno:rRsS:t:T:uVy:z", &[("ignore-leading-blanks", 0, 'b' as i32), ("check", 2, L), ("compress-program", 1, L + 1), ("debug", 0, L + 2), ("dictionary-order", 0, 'd' as i32),
@@ -766,7 +427,6 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
         ("zero-terminated", 0, 'z' as i32), ("parallel", 1, L + 7)], 2);
     let (mut all, mut keys, mut check, mut unique, mut stable, mut sep, mut end, mut to, mut from, mut salt) = (How::default(), Vec::new(), None, false, false, None, b'\n', None, None, now().1 as u64 ^ std::process::id() as u64);
     let (mut merge, mut names, mut old, mut debug) = (false, Vec::new(), None, false);
-    let (mut temps, mut buffer, mut fan) = (Vec::new(), None, FAN_IN);
     let mut opts = f.opts.peekable();
     while let Some((o, v)) = opts.next() {
         match o {
@@ -777,14 +437,13 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
             }
             2 => if old.is_none() { bad(2, format!("invalid option -- '{}'", v.unwrap()[1] as char)) },
             99 | 67 => { if check.is_some_and(|q| q != (o == 67)) { die(2, "options '-cC' are incompatible") } check = Some(o == 67) }
-            107 => keys.push(key(v.unwrap())), 109 => merge = true, 121 => {}
-            84 => temps.push(v.unwrap()),
-            83 => buffer = Some(match buffer_size(v.unwrap()) { Ok(b) => b.max(MIN_BUDGET), Err(e) => die(2, e) }),
+            107 => keys.push(key(v.unwrap())), 109 => merge = true, 84 | 121 => {}
+            83 => { let v = v.unwrap(); if opts::size(v.strip_suffix(b"%").unwrap_or(v)).is_none() { die(2, [b"invalid -S argument ", &quote(v)[..]].concat()) } }
             o if o == L + 6 || o == L + 7 => {
                 let (v, name, least) = (v.unwrap(), if o == L + 6 { "batch-size" } else { "parallel" }, if o == L + 6 { 2 } else { 1 });
                 match parse(v) {
                     None => die(2, [format!("invalid --{name} argument ").as_bytes(), &quote(v)].concat()),
-                    Some(n) if n >= least => if o == L + 6 { fan = n.min(1 << 20) as usize },
+                    Some(n) if n >= least => {}
                     _ if o == L + 7 => die(2, "number in parallel must be nonzero"),
                     _ => { warn([&b"invalid --batch-size argument "[..], &quote(v)].concat()); die(2, [&b"minimum --batch-size argument is "[..], &quote(b"2")].concat()) }
                 }
@@ -830,15 +489,17 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
     if debug {
         if check.is_some() || to.is_some() { die(2, format!("options '-{} --debug' are incompatible", match check { Some(true) => 'C', Some(false) => 'c', None => 'o' })) }
         if ["LC_ALL", "LC_COLLATE", "LANG"].iter().find_map(|n| var(n)).is_some_and(|v| !installed(v)) { warn("failed to set locale") }
-        // Comparing bytes is what the C.UTF-8 locale orders by, so there GNU's message names that locale; other locales are not implemented.
-        match ["LC_ALL", "LC_COLLATE", "LANG"].iter().find_map(|n| var(n)).filter(|v| !v.is_empty()) {
-            Some(v) if matches!(&v.to_ascii_lowercase()[..], b"c.utf-8" | b"c.utf8") => warn([&b"text ordering performed using "[..], &quote(v)[..], b" sorting rules"].concat()),
-            _ => warn("text ordering performed using simple byte comparison"),
-        }
+        let v = ["LC_ALL", "LC_COLLATE", "LANG"].iter().find_map(|n| var(n)).unwrap_or(b"");
+        if matches!(&v.to_ascii_lowercase()[..], b"c.utf-8" | b"c.utf8") { warn([&b"text ordering performed using "[..], &quote(v)[..], b" sorting rules"].concat()) } else { warn("text ordering performed using simple byte comparison") }
         warnings(&keys, &all, sep, unique || stable, only);
     }
     let reverse = all.reverse;
-    let o = Order { keys: &keys, sep, salt, reverse, unique, stable };
+    // -c, -m and --debug stay here.
+    let handable = check.is_none() && !merge && !debug;
+    if handable { hand_over(args, &names) }
+    let mut relay_ok = handable && names.len() == 1;
+    let limit = if relay_ok { budget() } else { u64::MAX };
+    let mut buf = Vec::new();
     if check.is_none() {
         for n in names.iter().filter(|n| **n != b"-") {
             if unsafe { libc::faccessat(libc::AT_FDCWD, cstr(n).as_ptr(), libc::R_OK, libc::AT_EACCESS) } != 0 { die(2, [b"cannot read: ", &quoted_if(n)[..], b": ", error_text(errno()).as_bytes()].concat()) }
@@ -850,47 +511,35 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
         if fd < 0 { die(2, [b"open failed: ", &quoted_if(o)[..], b": ", error_text(errno()).as_bytes()].concat()) }
         fd
     });
-    // For the tests only: SORT_TEST_BUDGET, in bytes, is the memory budget as it is (without the minimum), and the size of the runs.
-    let test = var("SORT_TEST_BUDGET").and_then(|v| std::str::from_utf8(v).ok()?.parse::<u64>().ok());
-    if let Some(b) = test { buffer = Some(b) }
-    let _ = GIVEN.set(temps.iter().find(|d| !d.is_empty()).copied().unwrap_or(&[]));
-    let put = |out: &mut Out, l: &[u8]| {
-        if !debug { out.put(l); return out.byte(end) }
-        out.put(&l.iter().map(|b| if *b == b'\t' { b'>' } else { *b }).collect::<Vec<_>>());
-        out.byte(b'\n');
-        for k in &keys { underline(l, Some(k), sep, out) }
-        if keys.is_empty() || !(unique || stable) { underline(l, None, sep, out) }
-    };
-    if merge && check.is_none() {
-        // As GNU does: an input that is the output is read whole before the output is cut; the others are read after, so one that
-        // can't be read leaves the output cut. Each input is read whole, as before.
-        let same = |n: &[u8]| to.is_some_and(|fd| matches!((stat_of(fd), stat_input(n)), (Ok(a), Ok(b)) if (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)));
-        let mut texts: Vec<Vec<u8>> = names.iter().map(|n| if same(*n) { gather(&[*n], end, None, None, None).0 } else { Vec::new() }).collect();
-        let mut out = Out::new(2);
-        if let Some(fd) = to { unsafe { libc::ftruncate(fd, 0) }; out = Out::to(fd, 2) }
-        for (t, n) in texts.iter_mut().zip(&names) { if !same(*n) { *t = gather(&[*n], end, None, None, None).0 } }
-        let mut files: Vec<_> = texts.iter().map(|t| Lines(t, end).peekable()).collect();
-        let mut prev: Option<&[u8]> = None;
-        loop {
-            // The first of equal lines is the one of the earlier input, as in the merge of runs.
-            let mut best: Option<usize> = None;
-            for i in 0..files.len() {
-                if let Some(&l) = files[i].peek() && best.is_none_or(|b| o.full(l, files[b].peek().copied().unwrap_or(l)) == Less) { best = Some(i) }
+    // Where each file's lines end.
+    let mut ends = Vec::new();
+    for name in &names {
+        let f = input(name).unwrap_or_else(|e| die(2, [b"open failed: ", &quoted_if(name)[..], b": ", error_text(e).as_bytes()].concat()));
+        if relay_ok && *name == b"-" {
+            loop {
+                let n = f.read(&mut buf, 1 << 20).unwrap_or_else(|e| die(2, [b"read failed: ", &quoted_if(name)[..], b": ", error_text(e).as_bytes()].concat()));
+                if n == 0 { break }
+                if buf.len() as u64 > limit {
+                    match relay(args, &buf, &f) { Some(code) => return code, None => relay_ok = false }
+                }
             }
-            let Some(b) = best else { break };
-            let l = files[b].next().unwrap_or_default();
-            if o.unique && prev.is_some_and(|p| o.same(p, l)) { continue }
-            prev = Some(l);
-            put(&mut out, l);
-        }
-        out.flush();
-        return 0;
+        } else if let Err(e) = f.read_all(&mut buf) { die(2, [b"read failed: ", &quoted_if(name)[..], b": ", error_text(e).as_bytes()].concat()) }
+        if buf.last().is_some_and(|b| *b != end) { buf.push(end) }
+        ends.push(buf.len());
     }
-    let (text, lim, runs) = gather(&names, end, buffer, test, (check.is_none()).then_some((&o, fan)));
+    let by_keys = |a: &[u8], b: &[u8]| {
+        for k in &keys {
+            let o = compare(k.of(a, sep), k.of(b, sep), &k.how, salt);
+            if o != Equal { return if k.how.reverse { o.reverse() } else { o } }
+        }
+        Equal
+    };
+    let last = |a: &[u8], b: &[u8]| if unique || stable { Equal } else if reverse { b.cmp(a) } else { a.cmp(b) };
+    let whole = |a: &[u8], b: &[u8]| if keys.is_empty() { if reverse { b.cmp(a) } else { a.cmp(b) } } else { by_keys(a, b).then_with(|| last(a, b)) };
     if let Some(quiet) = check {
         let mut before: Option<&[u8]> = None;
-        for (n, l) in Lines(&text, end).enumerate() {
-            if before.is_some_and(|p| { let x = o.full(p, l); x == Greater || (unique && x == Equal) }) {
+        for (n, l) in Lines(&buf, end).enumerate() {
+            if before.is_some_and(|p| { let o = whole(p, l); o == Greater || (unique && o == Equal) }) {
                 if !quiet { warn([&quoted_if(names[0])[..], format!(":{}: disorder: ", n + 1).as_bytes(), l].concat()) }
                 return 1;
             }
@@ -900,17 +549,63 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
     }
     let mut out = Out::new(2);
     if let Some(fd) = to { unsafe { libc::ftruncate(fd, 0) }; out = Out::to(fd, 2) }
-    if runs.is_empty() {
-        // Sorted in memory if the index fits; if not, as runs, which are then merged, as for a text that was too big to read.
-        if !text.is_empty() && !sorted(&text, end, &o, lim, &mut |l| put(&mut out, l)) {
-            let mut runs = Vec::new();
-            spill_text(&mut runs, &text, &o, end, buffer.unwrap_or(lim), fan);
-            merge_all(runs, fan, &o, end, &mut |l| put(&mut out, l));
+    if buf.is_empty() { return 0 }
+    let lines = Lines(&buf, end);
+    let mut put = |l: &[u8]| {
+        if !debug { out.put(l); return out.byte(end) }
+        out.put(&l.iter().map(|b| if *b == b'\t' { b'>' } else { *b }).collect::<Vec<_>>());
+        out.byte(b'\n');
+        for k in &keys { underline(l, Some(k), sep, &mut out) }
+        if keys.is_empty() || !(unique || stable) { underline(l, None, sep, &mut out) }
+    };
+    if merge {
+        let mut at = 0;
+        let mut files: Vec<_> = ends.iter().map(|e| { let l = Lines(&buf[at..*e], end); at = *e; l.peekable() }).collect();
+        let mut before: Option<&[u8]> = None;
+        loop {
+            let mut best: Option<(usize, &[u8])> = None;
+            for (i, f) in files.iter_mut().enumerate() { if let Some(l) = f.peek() && best.is_none_or(|b| whole(l, b.1) == Less) { best = Some((i, *l)) } }
+            let Some((i, l)) = best else { break };
+            files[i].next();
+            if unique && before.is_some_and(|b| whole(b, l) == Equal) { continue }
+            before = Some(l);
+            put(l);
         }
-    } else {
-        merge_all(runs, fan, &o, end, &mut |l| put(&mut out, l));
+        out.flush();
+        return 0;
+    }
+    match &keys[..] {
+        [] => {
+            // What all lines start with doesn't decide anything.
+            let mut same = Lines(&buf, end).next().unwrap_or(b"");
+            for l in Lines(&buf, end) {
+                if !l.starts_with(same) { same = &same[..same.iter().zip(l).position(|(a, b)| a != b).unwrap_or(l.len().min(same.len()))] }
+                if same.is_empty() { break }
+            }
+            let skip = same.len();
+            let mut v: Vec<(u64, &[u8])> = lines.map(|l| (start(&l[skip..]), l)).collect();
+            if v.len() < 20000 { v.sort_unstable() } else { sort_all(&mut v, &|a, b| a.cmp(b)) }
+            if unique { v.dedup_by(|a, b| a.1 == b.1) }
+            if reverse { for (_, l) in v.iter().rev() { put(l) } } else { for (_, l) in &v { put(l) } }
+        }
+        [k] if k.how.kind == b'n' => {
+            let mut v: Vec<(Num, &[u8])> = lines.map(|l| (num(k.of(l, sep)).0, l)).collect();
+            sort_all(&mut v, &|a, b| if k.how.reverse { by_num(&b.0, &a.0) } else { by_num(&a.0, &b.0) }.then_with(|| last(a.1, b.1)));
+            if unique { v.dedup_by(|b, a| by_num(&a.0, &b.0).is_eq()) }
+            for (_, l) in v { put(l) }
+        }
+        [first, ..] => {
+            let mut v: Vec<(&[u8], &[u8])> = lines.map(|l| (first.of(l, sep), l)).collect();
+            let order = |a: &(&[u8], &[u8]), b: &(&[u8], &[u8])| {
+                let o = compare(a.0, b.0, &first.how, salt);
+                if o != Equal { return if first.how.reverse { o.reverse() } else { o } }
+                if keys.len() > 1 { by_keys(a.1, b.1) } else { Equal }
+            };
+            sort_all(&mut v, &|a, b| order(a, b).then_with(|| last(a.1, b.1)));
+            if unique { v.dedup_by(|b, a| order(a, b).is_eq()) }
+            for (_, l) in v { put(l) }
+        }
     }
     out.flush();
     0
 }
-
