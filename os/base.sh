@@ -36,13 +36,16 @@ for n in 1 2 3 4 5 6 7 8 9; do mkdir -p "/usr/share/man/man$n"; done
 
 # WinferOS has its own, one program for all of these (tools/ in the repo). GNU's go, and when Debian updates
 # their packages, dpkg leaves them out (path-exclude) and ours alone (dpkg-divert; it would delete them as files
-# the package no longer has). Back to GNU's: delete the file in dpkg.cfg.d, `dpkg-divert --local --no-rename
-# --remove /usr/bin/<name>` for each, then `apt-get install --reinstall coreutils findutils grep sed`.
+# the package no longer has). Except sort: it is kept as /usr/bin/sort.gnu, which our sort hands bigger inputs to,
+# and dpkg writes it there on updates. Back to GNU's: delete the file in dpkg.cfg.d, `dpkg-divert --local --no-rename
+# --remove /usr/bin/<name>` for each, then `apt-get install --reinstall coreutils findutils grep sed` (and delete
+# /usr/bin/sort.gnu, which the package doesn't own any more, once the sort in /usr/bin is GNU's again).
 arch="$(dpkg --print-architecture)"
 case "$arch" in arm64 | amd64) [ -f "$HERE/tools/$arch/agent-tools" ] || die "no text tools for $arch in here: a checkout needs tools/build.sh first" ;; esac
 if [ -f "$HERE/tools/$arch/agent-tools" ]; then
   step "Text tools"
   names="cat cut dir egrep fgrep find grep head ls nl sed sort tail uniq vdir wc"
+  excluded="cat cut dir egrep fgrep find grep head ls nl sed tail uniq vdir wc"
   install -m 0755 "$HERE/tools/$arch/agent-tools" /usr/bin/agent-tools.new
   # Nothing works without them, so they have to run here before they take over.
   try="$(mktemp -d)"
@@ -52,11 +55,13 @@ if [ -f "$HERE/tools/$arch/agent-tools" ]; then
   mv -f /usr/bin/agent-tools.new /usr/bin/agent-tools
   {
     echo "# WinferOS has its own (/usr/bin/agent-tools). Written by its installer."
-    for n in $names; do printf 'path-exclude=/usr/bin/%s\npath-exclude=/bin/%s\n' "$n" "$n"; done
+    for n in $excluded; do printf 'path-exclude=/usr/bin/%s\npath-exclude=/bin/%s\n' "$n" "$n"; done
   } > /etc/dpkg/dpkg.cfg.d/winfer-os-tools
   # Each in one go: there's no moment without a `cat`.
   for n in $names; do
     dpkg-divert --quiet --local --no-rename --divert "/usr/bin/$n.gnu" --add "/usr/bin/$n"
+    # Debian's sort stays, as /usr/bin/sort.gnu (only if it's still Debian's: not on a machine that has run this before).
+    if [ "$n" = sort ] && [ -f /usr/bin/sort ] && [ ! -L /usr/bin/sort ]; then mv -f /usr/bin/sort /usr/bin/sort.gnu; fi
     ln -sf agent-tools "/usr/bin/$n.new" && mv -fT "/usr/bin/$n.new" "/usr/bin/$n"
   done
 fi
