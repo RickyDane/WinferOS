@@ -26,22 +26,31 @@ installed() {
 }
 installed "$@" && exit 0
 started="$(date +%s)"
+# When this one started to wait, on the uptime clock: centiseconds, and it never jumps back.
+now() { tr -d . < /proc/uptime | cut -d' ' -f1; }
+asked="$(now)"
 # One at a time; whoever waited may find it done.
 exec 9> /run/winfer-install.lock
 flock 9
 installed "$@" && exit 0
-# When the install before this one found the network gone, it left its time and message here. The ones queued behind
-# it take that for 15 s; a note from the future, or older, is no note.
+# When the network was gone for the install before this one, it left the time and the message here.
 NOTE=/run/winfer-install.failed
-trusted() {
+refused() { # prints the message if that failure came after this one started to wait
   [ -r "$NOTE" ] || return 1
   { read -r when && read -r why; } < "$NOTE" || return 1
   case "$when" in "" | *[!0-9]*) return 1 ;; esac
-  now="$(date +%s)"
-  [ "$when" -le "$now" ] && [ $((now - when)) -lt 15 ] || return 1
+  [ "$when" -ge "$asked" ] || return 1
   printf '%s\n' "$why"
 }
-if why="$(trusted)"; then say "$why (the install before this one found that)"; exit 1; fi
+
+# What the packages' own scripts would start at the next boot stays off, too.
+units() { systemctl list-unit-files --state=enabled --no-legend --plain | cut -d' ' -f1; }
+before="$(units)"
+# shellcheck disable=SC2046
+keep_off() { set -- $(units | grep -vxF -- "$before"); [ $# = 0 ] || systemctl disable -q "$@" 2>/dev/null || true; }
+[ -z "$before" ] || trap keep_off EXIT
+# An installation that was cut off (power, memory) would stop every later one.
+[ -z "$(ls -A /var/lib/dpkg/updates 2>/dev/null)" ] || dpkg --configure -a >/dev/null 2>&1 || true
 
 # Acquire timeouts: a link without a byte for 20 s is dead; a slow one keeps moving, a 10 s outage recovers by itself.
 apt_get() { apt-get -qq -o DPkg::Lock::Timeout=300 -o Dpkg::Use-Pty=0 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=0 "$@" 2>&1; }
@@ -63,11 +72,22 @@ apt_retry() {
     [ "$pause" -ge 8 ] || pause=$((pause * 2))
   done
 }
-gone() { # <what>: says so, and leaves a note, with the time, for the ones queued behind
-  printf '%s\n%s\n' "$(date +%s)" "no network: $1" > "$NOTE"
+gone() { # <what>: says so, and leaves a note, with the time, for the ones that are waiting
+  printf '%s\n%s\n' "$(now)" "no network: $1" > "$NOTE"
   say "no network: $1"
   exit 1
 }
+
+# The network was gone for the one before this one, which this one had been waiting behind: its answer is this one's.
+# What's in apt's cache still installs without the network, so that's tried first.
+if why="$(refused)"; then
+  apt_get install -y --no-download --no-remove -- "$@" >/dev/null && installed "$@" || { say "$why (the install before this one found that)"; exit 1; }
+  apt-get clean
+  rm -f "$NOTE"
+  say "done in $(($(date +%s) - started)) s"
+  exit 0
+fi
+
 updated=0 offline_lists=0
 update() {
   updated=1
@@ -86,14 +106,6 @@ if [ -n "$missing" ]; then
 fi
 
 say "installing $*"
-# What the packages' own scripts would start at the next boot stays off, too.
-units() { systemctl list-unit-files --state=enabled --no-legend --plain | cut -d' ' -f1; }
-before="$(units)"
-# shellcheck disable=SC2046
-keep_off() { set -- $(units | grep -vxF -- "$before"); [ $# = 0 ] || systemctl disable -q "$@" 2>/dev/null || true; }
-[ -z "$before" ] || trap keep_off EXIT
-# An installation that was cut off (power, memory) would stop every later one.
-[ -z "$(ls -A /var/lib/dpkg/updates 2>/dev/null)" ] || dpkg --configure -a >/dev/null 2>&1 || true
 # apt also reports an error when some other package has been broken for long: these being there counts.
 install() { apt_retry install -y --no-remove -- "$@" || installed "$@"; }
 failed() { # <apt's output>: its last lines, and a note if the network is what's gone
