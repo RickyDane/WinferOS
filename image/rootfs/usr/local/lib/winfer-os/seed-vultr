@@ -3,20 +3,33 @@
 # and the host key, from Vultr's metadata service. Once for each server, so that a key somebody takes out
 # stays out. A server made from another one's snapshot is a new one, and gets a host key of its own.
 #
-# Keys are replaced in one step (a new file, synced, renamed over the old one), so a power cut leaves the old one
-# or the new one. There is always a host key when this ends, also when the service never answered: sshd starts
-# after this (Before=ssh.service) and refuses to start without one.
+# sshd waits for READY (see winfer-seed-vultr.service). READY comes at the end of this script, when the service
+# has answered or its tries are used up, and at once for a server that is still the one it was set up as: same
+# instance id, same DMI product UUID. Nothing of a server is moved or removed before the service has said that it
+# is another one; every key is replaced in one step (a new file, synced, renamed over the old one).
 #
 # https://docs.vultr.com/platform/instance-metadata/instance and cloud-init's DataSourceVultr describe the service.
 set -eu
 umask 077
 
 done_for=/var/lib/winfer-os/instance
+hw_for=/var/lib/winfer-os/instance-hw
 hostkey=/etc/ssh/ssh_host_ed25519_key
+hw="$(cat /sys/class/dmi/id/product_uuid 2>/dev/null || true)"
+case "$hw" in "" | 00000000-0000-0000-0000-000000000000) hw="" ;; esac
 work="$(mktemp -d /run/winfer-seed.XXXXXX)"
+released=""
+# Sends READY once. Sshd may start after it, so there is a host key by then.
+ready() {
+  [ -e "$hostkey" ] || make_key "$hostkey"
+  [ -n "$released" ] || { released=1; systemd-notify --ready 2>/dev/null || true; }
+}
+# Every exit says READY, so a failed start (its tries used up) doesn't leave sshd without a host key.
+trap 'ready; rm -rf "$work"' EXIT
 
-# replace <file> <mode>: what's on stdin becomes <file>. It is written beside the old file, synced, and renamed
-# over it. The name starts with a dot, so it isn't taken for a host key.
+# replace <file> <mode>: what's on stdin becomes <file>, written beside it, synced and renamed over the old one.
+# A power cut leaves the old file or the new one, never a part of either. The name starts with a dot, so it isn't
+# taken for a host key.
 replace() {
   tmp="$(dirname "$1")/.$(basename "$1").new"
   cat > "$tmp"
@@ -25,14 +38,19 @@ replace() {
   mv -f "$tmp" "$1"
   sync "$(dirname "$1")"
 }
-# make_key <file>: a new ed25519 key of its own, at <file> and <file>.pub.
+# make_key <file>: a new ed25519 key, of its own, at <file> and <file>.pub.
 make_key() {
   rm -f "$work/k" "$work/k.pub"
   ssh-keygen -q -t ed25519 -N "" -f "$work/k"
   replace "$1" 0600 < "$work/k"
   replace "$1.pub" 0644 < "$work/k.pub"
 }
-trap '[ -e "$hostkey" ] || make_key "$hostkey"; rm -rf "$work"' EXIT
+
+# This server, as it was set up? (A restore from a snapshot gets a new instance id, and a new UUID from the hypervisor.)
+same_machine() { [ -n "$hw" ] && [ -e "$done_for" ] && [ "$hw" = "$(cat "$hw_for" 2>/dev/null || true)" ]; }
+if same_machine; then
+  ready
+fi
 
 tries=0
 # Vultr has user-data in there only for those who say that they are cloud-init.
@@ -46,8 +64,14 @@ value() { jq -r "$1" "$work/v1.json"; }
 id="$(value '."instance-v2-id" // empty')"
 [ -n "$id" ] || { echo "Vultr's metadata has no instance id" >&2; exit 1; }
 before="$(cat "$done_for" 2>/dev/null || true)"
-[ "$id" != "$before" ] || exit 0
+if [ "$id" = "$before" ]; then
+  # The server it was set up as: nothing is changed. A server set up before the UUID was recorded records it now,
+  # so that its next start is quick. (If the UUID changes at every boot, this is all there is.)
+  [ -z "$hw" ] || [ -e "$hw_for" ] || printf '%s\n' "$hw" | replace "$hw_for" 0644
+  exit 0
+fi
 
+# Another server (or the first start): the keys are added, and the host key replaced, as they always were.
 mkdir -p /root/.ssh
 cp /root/.ssh/authorized_keys "$work/authorized_keys" 2>/dev/null || : > "$work/authorized_keys"
 value '."public-keys" // empty | if type == "array" then .[] else split("\n")[] end' | while IFS= read -r key; do
@@ -85,3 +109,6 @@ fi
 
 mkdir -p "${done_for%/*}"
 printf '%s\n' "$id" | replace "$done_for" 0644
+[ -z "$hw" ] || printf '%s\n' "$hw" | replace "$hw_for" 0644
+# sshd, if it has started already (with the host key that was there before), reads the new one now.
+[ -z "$changed" ] || [ -z "$released" ] || systemctl --no-block reload ssh.service || true
