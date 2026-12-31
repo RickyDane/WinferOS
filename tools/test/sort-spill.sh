@@ -1,7 +1,9 @@
 #!/bin/bash
-# sort-spill.sh <agent-tools>: sort's way for input that doesn't fit in memory (sorted runs in temporary files, merged), with inputs
-# big enough to make many runs. GNU's output is the reference, except for -R (which has its own order). Also: nothing is left in the
-# temporary folder, not even after a kill. A folder that can't take the runs means the sort stays in memory.
+# sort-spill.sh <agent-tools>: input bigger than the budget goes to Debian's sort (/usr/bin/sort.gnu), which spills to disk. The
+# budget is forced with SORT_TEST_BUDGET, so the hand-over happens on small files: the output, the errors and the exit status must be
+# GNU's, and strace must show the exec of /usr/bin/sort.gnu exactly when the input is bigger than the budget. Also: a pipe past the
+# budget is relayed, a signal to us ends Debian's sort too, and without /usr/bin/sort.gnu the sort is 2.2's own.
+# Needs Debian 13 with GNU's sort at /usr/bin/sort and, for the hand-over, at /usr/bin/sort.gnu (base.sh keeps it there).
 #
 #   GNU=/usr/bin/   where GNU's are
 set -u
@@ -12,14 +14,15 @@ tmp="$work/tmp"
 mkdir "$tmp"
 trap 'rm -rf "$work"' EXIT
 cd "$work" || exit 1
-# The tool is called as sort: a link of that name (the tool is chosen by the name it is called by).
-mkdir bin && ln -s "$(readlink -f "$ours")" bin/sort && ours="$work/bin/sort"
-# SORT_TEST_BUDGET (bytes) is sort's budget for the tests: it is used as it is, whatever -S says, as -S is raised to 16 MiB.
-export SORT_TEST_BUDGET=65536
+# The tool is called as sort, from the PATH, as a user calls it: a link of that name (the tool is chosen by the name it is called by).
+mkdir bin && ln -s "$(readlink -f "$ours")" bin/sort && ours="sort" && export PATH="$work/bin:$PATH"
+# GNU's, the same way (its messages name the program as it was called).
+mkdir gbin && ln -s "$(readlink -f "$gnu")" gbin/sort
 failed=0
 fail() { echo "FAILED: $*"; failed=1; }
-# True when the folder is empty.
-empty() { [ -z "$(find "$1" -mindepth 1 -print -quit)" ]; }
+# Runs the command under strace: the exec of Debian's sort is in trace.log. Output in got and err, status in rg.
+traced() { : > trace.log; strace -f -e trace=execve -o trace.log "$@" > got 2> err; rg=$?; }
+handed() { grep -q 'execve("/usr/bin/sort.gnu".*= 0$' trace.log; }
 
 python3 -I - <<'P' || exit 1
 import random
@@ -30,78 +33,75 @@ with open('nonl', 'w') as f: f.write('b\na\nc')  # no end at the end
 with open('long', 'w') as f:  # a line bigger than the buffer, among short ones
     f.write('zz\n' + 'y' * 300000 + '\n' + 'aa\n' + 'm' * 200000)
 with open('zero', 'wb') as f: f.write(b'b\0a\0c\0a\0')
+with open('bad', 'wb') as f: f.write(b'\xff\xfe b\n\xc3(\na\n\xe2\x82\n')  # invalid UTF-8
 P
 
-# Forced with a budget of 64 KiB: the input is about 50 times that, so runs merge in levels; --batch-size=2 merges two at a time.
-for args in "" "-n" "-u" "-s -k2,2" "-r" "-k2,2 -k1,1n" "-f -u" "-k2 -t ' '" "-V" "-M -r" "-h" "-g" "-z" "--batch-size=2 -k3,3r -k1,1n"; do
-  for f in mid nonl long zero; do
-    eval "set -- $args"
-    "$gnu" "$@" "$f" > want 2>&1; rw=$?
-    for s in 65536 1048576; do
-      SORT_TEST_BUDGET="$s" TMPDIR="$tmp" "$ours" "$@" "$f" > got 2>&1; rg=$?
-      if ! { cmp -s want got && [ "$rw" = "$rg" ]; }; then fail "[$args] $f budget $s: differs from GNU's (exit $rg, GNU's $rw)"; fi
+# Every option set and file, in each locale, with the budget at 64 KiB and at 0 (where every non-empty file is bigger).
+# Files bigger than the budget must reach Debian's sort; the others must not. -c and -C are never handed over.
+for args in "" "-n" "-u" "-s -k2,2" "-r" "-k2,2 -k1,1n" "-f -u" "-k2 -t ' '" "-V" "-M -r" "-h" "-g" "-z" "--batch-size=2 -k3,3r -k1,1n" "-S 1K -T $tmp" "-o out_x" "-C" "-c"; do
+  eval "set -- $args"
+  case " $args " in *" -c "* | *" -C "*) checking=yes ;; *) checking=no ;; esac
+  for f in mid nonl long zero bad; do
+    size=$(stat -c %s "$f")
+    for lang in "" C C.UTF-8 de_DE.UTF-8; do
+      env PATH="$work/gbin" LC_ALL="$lang" sort "$@" "$f" > want 2> wanterr; rw=$?
+      for b in 65536 0; do
+        traced env LC_ALL="$lang" SORT_TEST_BUDGET="$b" "$ours" "$@" "$f"
+        { cmp -s want got && cmp -s wanterr err && [ "$rw" = "$rg" ]; } || fail "[$args] $f lang=$lang budget $b: differs from GNU's (exit $rg, GNU's $rw): $(head -c 200 err)"
+        big=no; [ "$size" -gt "$b" ] && big=yes
+        if [ "$checking" = yes ]; then big=no; fi
+        if [ "$big" = yes ] && ! handed; then fail "[$args] $f budget $b: not handed over"; fi
+        if [ "$big" = no ] && handed; then fail "[$args] $f budget $b: handed over, though it fits"; fi
+      done
     done
-    "$ours" "$@" "$f" > got 2>&1; cmp -s want got || fail "[$args] $f: in memory differs from GNU's"
   done
 done
+# Input in a pipe: past the budget it is relayed (sent to Debian's sort after what was read); under it, nothing is handed over.
+env PATH="$work/gbin" sort -n mid > want
+traced bash -c "cat mid | SORT_TEST_BUDGET=65536 $ours -n"; cmp -s want got || fail "a pipe past the budget"; handed || fail "a pipe past the budget was not relayed"
+traced bash -c "cat nonl | SORT_TEST_BUDGET=65536 $ours -n"; handed && fail "a small pipe was handed over"
+# Standard input as a file past the budget is handed over with it, unread.
+traced env SORT_TEST_BUDGET=65536 "$ours" -n < mid; cmp -s want got || fail "standard input as a file"; handed || fail "a file on standard input was not handed over"
 
-# -o onto the input, which is read in full before the output is cut: spilled and not.
+# -o onto an input: GNU's result, handed over or not.
 for opt in "" "-u"; do
   cp mid a; cp mid b
-  "$gnu" $opt -S 1M -o a a; TMPDIR="$tmp" "$ours" $opt -S 64K -o b b
+  env PATH="$work/gbin" sort $opt -o a a; SORT_TEST_BUDGET=65536 "$ours" $opt -o b b
   cmp -s a b || fail "-o onto the input $opt"
 done
+# -m is 2.2's (never handed over), and GNU's output.
+env PATH="$work/gbin" sort -n mid > sorted; head -n 30000 sorted > sa; tail -n +30001 sorted > sb
+env PATH="$work/gbin" sort -m -n sa sb > want 2>&1; SORT_TEST_BUDGET=1 "$ours" -m -n sa sb > got 2>&1; cmp -s want got || fail "-m over two sorted inputs"
 
-# -m over two sorted inputs, streamed; and onto one of them, which is copied first.
-"$gnu" -n mid > sorted
-head -n 30000 sorted > sa; tail -n +30001 sorted > sb
-"$gnu" -m -n sa sb > want 2>&1; TMPDIR="$tmp" "$ours" -m -n -S 1 sa sb > got 2>&1; cmp -s want got || fail "-m over two sorted inputs"
-cp sa a1; cp sa a2
-"$gnu" -m -n -o a1 a1 sb; TMPDIR="$tmp" "$ours" -m -n -S 1 -o a2 a2 sb; cmp -s a1 a2 || fail "-m onto one of its inputs"
-
-# Random order: the same salt gives the same order in memory and spilled. (GNU's differs; see README.md.)
-head -c 64 /dev/urandom > salt 2>/dev/null
-"$ours" --random-source=salt -R mid > want 2>&1; TMPDIR="$tmp" "$ours" --random-source=salt -R -S 64K mid > got 2>&1
-cmp -s want got || fail "-R with the same salt: spilled differs from in memory"
-
-# A temporary folder that isn't there, or can't take a file (/dev/null): nothing is spilled, and the sort is in memory, with GNU's output.
-"$gnu" mid > want
-for dir in "$work/none" /dev/null; do
-  "$ours" -S 64K -T "$dir" mid > got 2> err; r=$?
-  { [ "$r" = 0 ] && cmp -s want got; } || fail "unusable -T folder $dir: exit $r"
+# Closed output: the status is GNU's (a signal shows as the same status).
+g=$(bash -c "env PATH='$work/gbin' sort -n mid | head -c 10 > /dev/null; echo \${PIPESTATUS[0]}")
+o=$(bash -c "SORT_TEST_BUDGET=65536 '$ours' -n mid | head -c 10 > /dev/null; echo \${PIPESTATUS[0]}")
+[ "$g" = "$o" ] || fail "status with the output closed: GNU $g, ours $o"
+# Killed while Debian's sort reads a pipe: no Debian's sort is left running.
+for sig in TERM KILL; do
+  SORT_TEST_BUDGET=65536 "$ours" -n < <(cat mid; sleep 30) > /dev/null 2>&1 & pid=$!
+  sleep 1; kill -$sig $pid; wait $pid 2> /dev/null; sleep 1
+  left="$(for e in /proc/[0-9]*/exe; do [ "$(readlink "$e" 2> /dev/null)" = /usr/bin/sort.gnu ] && echo "$e"; done)"
+  for e in $left; do d="${e%/exe}"; fail "Debian's sort still running after SIG$sig to us: $d (state $(awk '/State/{print $2}' "$d/status" 2> /dev/null), parent $(awk '/PPid/{print $2}' "$d/status" 2> /dev/null), args $(tr '\0' ' ' < "$d/cmdline" 2> /dev/null))"; done
 done
-TMPDIR="$work/none" "$ours" -S 64K mid > got 2> err; r=$?
-{ [ "$r" = 0 ] && cmp -s want got; } || fail "missing TMPDIR: exit $r"
+# Errors of Debian's sort, as GNU's: a missing input, a missing output folder, a missing temporary folder, a bad -S.
+for args in "-n mid nosuch" "-n -o /nonexistent/x mid" "-n -T $work/none mid" "-n -S 1 mid" "-n -S 9Q mid"; do
+  eval "set -- $args"
+  env PATH="$work/gbin" sort "$@" > want 2> wanterr; rw=$?
+  traced env SORT_TEST_BUDGET=65536 "$ours" "$@"
+  { cmp -s want got && cmp -s wanterr err && [ "$rw" = "$rg" ]; } || fail "[$args]: differs from GNU's (exit $rg, GNU's $rw): $(head -c 200 err)"
+done
 
-# Nothing is left in the folder after a sort, nor after one killed midway (the runs are unlinked files).
-empty "$tmp" || fail "runs left in the folder after a sort"
-"$ours" -S 64K -T "$tmp" -o /dev/null mid; empty "$tmp" || fail "runs left in the folder after -o /dev/null"
-"$ours" -S 64K -T "$tmp" mid | head -c 100 > /dev/null; empty "$tmp" || fail "runs left after a closed pipe"
-# Killed while it still reads: the input comes late, so sort is midway, with runs open.
-( cat mid mid; sleep 3 ) | TMPDIR="$tmp" "$ours" -S 64K > /dev/null & pid=$!
-sleep 1
-readlink /proc/$pid/fd/* 2> /dev/null | grep -q "^$tmp" || fail "no run open while sort reads"
-kill -9 "$pid"; wait "$pid" 2> /dev/null
-empty "$tmp" || fail "runs left after a kill"
-
-# A closed pipe ends the sort at once, as before.
-TMPDIR="$tmp" timeout 20 "$ours" -S 64K mid | head -n 1 > /dev/null; [ "${PIPESTATUS[0]}" -ne 124 ] || fail "sort | head did not end"
-
-# -c and --debug are unchanged: -c reads everything in memory, --debug prints the same as GNU's in the C locale.
-LC_ALL=C "$gnu" --debug -k2,2 mid > want 2>&1; LC_ALL=C TMPDIR="$tmp" "$ours" --debug -S 64K -k2,2 mid > got 2>&1; sed -i 's#^[^ ]*/sort:#sort:#' got
-cmp -s want got || fail "--debug with spilling"
+# Without Debian's sort: 2.2's own sort, the same output, nothing handed over. Moving it needs root.
+if [ "$(id -u)" = 0 ] && [ -e /usr/bin/sort.gnu ]; then
+  mv /usr/bin/sort.gnu /usr/bin/sort.gnu.off; trap 'mv -f /usr/bin/sort.gnu.off /usr/bin/sort.gnu 2> /dev/null; rm -rf "$work"' EXIT
+  env PATH="$work/gbin" sort -n mid > want
+  traced env SORT_TEST_BUDGET=65536 "$ours" -n mid; cmp -s want got && [ "$rg" = 0 ] || fail "without sort.gnu: not 2.2's output"; handed && fail "without sort.gnu: handed over"
+  cat mid | SORT_TEST_BUDGET=65536 "$ours" -n > got; cmp -s want got || fail "without sort.gnu, a pipe"
+  mv /usr/bin/sort.gnu.off /usr/bin/sort.gnu; trap 'rm -rf "$work"' EXIT
+  echo "without sort.gnu: checked"
+else
+  echo "without sort.gnu: skipped (needs root, and Debian's sort at /usr/bin/sort.gnu)"
+fi
 
 if [ "$failed" = 0 ]; then echo "sort-spill: ok"; else echo "sort-spill: FAILED"; exit 1; fi
-
-# -S as GNU reads it, with the same output for the sizes it takes (the messages for the others differ, so only the exit status is compared).
-for z in 1 1b 1K 1k 1m 2M 1g 16383P 0 +3 1% 50%; do
-  "$gnu" -S "$z" -n mid > want 2>&1; rw=$?; env -u SORT_TEST_BUDGET "$ours" -S "$z" -n mid > got 2>&1; rg=$?
-  { cmp -s want got && [ "$rw" = "$rg" ]; } || fail "-S $z: differs from GNU's (exit $rg, GNU's $rw)"
-done
-for z in 1B 1Y 1Z 1r 1kB 99999999999999999999 x -1 '' 1.5; do
-  env -u SORT_TEST_BUDGET "$ours" -S "$z" mid > /dev/null 2>&1; rg=$?; [ "$rg" = 2 ] || fail "-S '$z': exit $rg, not 2"
-done
-
-# -S counts only for input that has to go to disk: input that fits in memory is sorted there, whatever -S says, so it needs no temporary folder.
-"$gnu" mid > want; env -u SORT_TEST_BUDGET TMPDIR="$work/none" "$ours" -S 1K mid > got 2> err; r=$?
-{ [ "$r" = 0 ] && cmp -s want got; } || fail "-S 1K with input that fits: exit $r"

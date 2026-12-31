@@ -186,16 +186,16 @@ def one(x):
         if budget and path == OURS: env['SORT_TEST_BUDGET'] = budget[0]
         data = open(BASE + '/' + inp, 'rb').read()
         cmd, exe = [tool] + [z.encode() for z in a], path + tool
-        # SPILL_LOG=folder: our sorts run under strace, which shows whether a call wrote runs to a temporary file (an O_TMPFILE open).
+        # SPILL_LOG=folder: our sorts run under strace, which shows whether a call was handed over to Debian's sort (its exec).
         log = None
         if SPILL_LOG and path == OURS and tool == 'sort':
             log = tempfile.mktemp(dir='/dev/shm'); env['PATH'] = path.rstrip('/') + ':/usr/bin:/bin'
-            cmd, exe = ['strace', '-f', '-e', 'trace=openat', '-o', log, '--', tool] + [z.encode() for z in a], '/usr/bin/strace'
+            cmd, exe = ['strace', '-f', '-e', 'trace=execve', '-o', log, '--', tool] + [z.encode() for z in a], '/usr/bin/strace'
         try: p = subprocess.run(cmd, executable=exe, cwd=d, env=env, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=2); q = (p.returncode, p.stdout, p.stderr)
         except subprocess.TimeoutExpired: q = ('timeout', b'', b'')
         except ValueError: return tool, a, lang, inp, None, None
         if log:
-            with open(log) as f: spilled = 'O_TMPFILE' in f.read()
+            with open(log) as f: spilled = 'execve("/usr/bin/sort.gnu"' in f.read()
             os.remove(log); open(os.path.join(SPILL_LOG, '%s-%s-%d' % ('spill' if spilled else 'memory', 'test' if budget else 'plain', seed)), 'w').close()
         res.append(q + (tree(d) if wr else None,))
     if wr: reset(d)
@@ -232,7 +232,7 @@ if __name__ == '__main__':
                             if x.get(k) != y.get(k): print('  file', k, str(x.get(k))[:120], '|', str(y.get(k))[:120]); break
             worst = max(worst, bad / n)
             print(t, 'same', ok, 'different', bad, '%.1f s' % (__import__('time').time() - began), dict(kinds), flush=True)
-            if SPILL_LOG and t == 'sort': print('sort calls of ours under strace: %d, of which wrote temporary runs: %d, of those without a test budget: %d' % (len(os.listdir(SPILL_LOG)), sum(x.startswith('spill') for x in os.listdir(SPILL_LOG)), sum(x.startswith('spill-plain') for x in os.listdir(SPILL_LOG))), flush=True)
+            if SPILL_LOG and t == 'sort': print('sort calls of ours under strace: %d, of which were handed to Debian sort: %d, of those without a test budget: %d' % (len(os.listdir(SPILL_LOG)), sum(x.startswith('spill') for x in os.listdir(SPILL_LOG)), sum(x.startswith('spill-plain') for x in os.listdir(SPILL_LOG))), flush=True)
     subprocess.run('chmod -R u+rwx /dev/shm/full* %s; rm -rf /dev/shm/full* %s' % (os.path.dirname(base), os.path.dirname(base)), shell=True, stderr=subprocess.DEVNULL)
     # A few known oddities of GNU's turn up in some runs (see README.md).
     sys.exit(worst > 0.005)

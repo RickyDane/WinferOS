@@ -4,8 +4,8 @@
 #
 #   CASES=5000   calls per tool
 #   GNU=/usr/bin/   where GNU's are
-#   SORT_TEST_BUDGET=bytes   for the tests only: sort's budget in bytes, used as it is, below the 16 MiB minimum that -S gets;
-#                            sort-spill.sh sets it, and compare.py sets it for some of sort's calls, so that small inputs spill
+#   SORT_TEST_BUDGET=bytes   for the tests only: sort's budget in bytes (above it, input goes to Debian's sort);
+#                            sort-spill.sh and compare.py set it, so that small inputs are handed over to Debian's sort
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 seed="${2:-1}"
