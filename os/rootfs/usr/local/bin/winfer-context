@@ -367,33 +367,30 @@ function pack(list) {
 
 // --- The parts of a prompt ---
 
-// The parts run as processes at once, and one of them gathers for all. They meet in folders named for the session, the
-// working folder and the prompt, one per generation: `<prompt>.1`, then `<prompt>.2` and so on. A folder is made whole with
-// its owner in it and renamed into place, so it's there with an owner or not at all, and only one part can make each
-// generation. The owner writes parts.json; each part marks read-<part> once it has its text, and the last one to mark
-// removes the folder. A generation whose owner died before it wrote the parts, or that a part has read from already,
-// is superseded by the next one, and removed. Nothing waits on a timer: a folder that no part comes back to is swept
-// by a later run.
-const WAIT = 18_000 // ms a part waits for its owner; a hook is killed at 25 s
-const JOIN = 30_000 // ms: parts older than this are from an earlier prompt, which a cancelled turn may have left; siblings come within seconds
-const OLD = 600_000 // ms: a folder nothing has touched for this long is left over
+// Claude Code runs the three parts at once, all with the prompt's own prompt_id, which a prompt sent again doesn't keep. The
+// first part to make the folder of that prompt looks the prompt up for all three and writes the parts into it; the others
+// take them from there. Each part marks that it has read, and the last one removes the folder. A folder is made whole with
+// its owner in it and renamed into place, so it has an owner or it isn't there. A part that can't use the folder (it can't be
+// made or read, or its owner is gone without the parts, or the owner is still going after WAIT) looks the prompt up by itself:
+// the same text, a little slower. Without a prompt_id, or a part number (Codex), each part looks up by itself.
+const WAIT = 13_000 // ms a part waits for a live owner: a hook is killed at 25 s, and the slowest look-up here takes 11.5 s
+const OLD = 600_000 // ms: a folder nothing has touched for this long is left by a cancelled prompt
 
 const readIn = (...p) => { try { return fs.readFileSync(path.join(...p), 'utf8') } catch { return null } }
-// A process's state and start time (Linux; elsewhere nothing): a pid that another process has taken since, or a zombie, is dead.
-const procOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' ') } catch { return [] } }
+// The state and start time of a process (Linux; elsewhere nothing is known, so a pid is all there is).
+const procOf = (pid) => { try { return fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ') } catch { return [] } }
 const alive = (owner) => {
   const [pid, start = ''] = owner.split(' ')
-  if (!(Number(pid) > 0)) return false
   try { process.kill(Number(pid), 0) } catch (e) { if (e.code !== 'EPERM') return false }
   const f = procOf(pid)
   return f.length ? f[0] !== 'Z' && f[19] === start : start === ''
 }
-// Made whole, then renamed: the rename fails if the generation is there already.
-const claim = (dir, turn, n) => {
+// Made whole with its owner, then renamed into place: the rename fails if the folder is there already.
+const claim = (dir, folder) => {
   const tmp = fs.mkdtempSync(path.join(dir, 'tmp-'))
   try {
     fs.writeFileSync(path.join(tmp, 'owner'), `${process.pid} ${procOf(process.pid)[19] ?? ''}`, { mode: 0o600 })
-    fs.renameSync(tmp, `${turn}.${n}`)
+    fs.renameSync(tmp, folder)
     return true
   } catch (e) {
     fs.rmSync(tmp, { recursive: true, force: true })
@@ -401,89 +398,68 @@ const claim = (dir, turn, n) => {
     throw e
   }
 }
-// Renamed away first, so that a run killed while it removes one leaves no half of a folder under its name.
+// Renamed away first, so that a run killed while it removes a folder leaves no half of one under its name.
 const drop = (folder) => {
   const gone = path.join(path.dirname(folder), `tmp-${process.pid}-${path.basename(folder)}`)
   fs.renameSync(folder, gone)
   fs.rmSync(gone, { recursive: true, force: true })
 }
-// The generations of a prompt, oldest first.
-const generations = (dir, turn) => {
-  const base = path.basename(turn)
-  return fs.readdirSync(dir).flatMap((e) => {
-    const n = e.startsWith(`${base}.`) ? Number(e.slice(base.length + 1)) : 0
-    return Number.isInteger(n) && n > 0 ? [{ n, path: path.join(dir, e) }] : []
-  }).sort((a, b) => a.n - b.n)
-}
-// A part that has read already, or parts that are old, are from a prompt that some part never came for: not to be taken.
-const stale = (folder, part) => {
-  try { return fs.existsSync(path.join(folder, `read-${part}`)) || Date.now() - fs.statSync(path.join(folder, 'parts.json')).mtimeMs > JOIN } catch { return true }
-}
-// Folders nothing will come back to: those of the session's earlier prompts (a session's prompts come one after another,
-// so theirs are over or killed), and any that nothing has touched for ten minutes.
-const sweep = (dir, session, turn) => {
-  const mine = path.basename(turn)
-  for (const e of fs.readdirSync(dir)) { // a folder that can't be read or removed is left for later
-    const p = path.join(dir, e), earlier = session !== '' && e.startsWith(`${session}.`) && !e.startsWith(`${mine}.`) && e !== mine
-    try { if (!e.endsWith('.json') && (earlier || Date.now() - fs.statSync(p).mtimeMs > OLD)) drop(p) } catch {}
+// Folders that nothing has touched for OLD; the session files stay, as they say what was given.
+const sweep = (dir, keep) => {
+  for (const e of fs.readdirSync(dir)) {
+    const p = path.join(dir, e)
+    try { if (p !== keep && !e.endsWith('.json') && Date.now() - fs.statSync(p).mtimeMs > OLD) drop(p) } catch {}
   }
 }
-// The last part to have its text removes the folder: the prompt may come again. A part that read an older generation
-// is a member of the newest too (the older one was superseded under it), so it counts there as well.
-const finish = (dir, turn, n, part) => {
-  for (const g of generations(dir, turn)) {
-    if (g.n < n) continue
-    try {
-      fs.writeFileSync(path.join(g.path, `read-${part}`), '')
-      if (!part || Array.from({ length: PARTS }, (_, i) => fs.existsSync(path.join(g.path, `read-${i + 1}`))).every(Boolean)) drop(g.path)
-    } catch {} // the folder is gone already
+// The parts of this prompt from its folder: the owner's, or null when this part has to look up by itself.
+function shared(dir, folder, part, lookUp) {
+  const pause = new Int32Array(new SharedArrayBuffer(4))
+  let parts = null
+  if (claim(dir, folder)) {
+    parts = lookUp()
+    fs.writeFileSync(path.join(folder, 'parts.tmp'), JSON.stringify(parts), { mode: 0o600 })
+    fs.renameSync(path.join(folder, 'parts.tmp'), path.join(folder, 'parts.json'))
+    try { sweep(dir, folder) } catch {}
+  } else {
+    for (const until = performance.now() + WAIT; ;) {
+      const text = readIn(folder, 'parts.json')
+      if (text !== null) { parts = JSON.parse(text); break }
+      const owner = readIn(folder, 'owner')
+      if (owner === null || !alive(owner) || performance.now() > until) return null
+      Atomics.wait(pause, 0, 0, 5)
+    }
   }
+  if (!Array.isArray(parts)) return null
+  try { // a folder that is gone already, or dropped by the last part, needs no mark: the text is here
+    fs.writeFileSync(path.join(folder, `read-${part}`), '')
+    if (Array.from({ length: PARTS }, (_, i) => fs.existsSync(path.join(folder, `read-${i + 1}`))).every(Boolean)) drop(folder)
+  } catch {}
+  return parts
 }
 
 function hook(part) {
   let event
   try { event = JSON.parse(fs.readFileSync(0, 'utf8')) } catch { return }
-  const { prompt = '', cwd = process.cwd(), session_id: id = '' } = event
+  const { prompt = '', cwd = process.cwd(), session_id: id = '', prompt_id: turn = '' } = event
   const dir = path.join(process.env.XDG_RUNTIME_DIR || path.join(os.homedir(), '.cache'), 'winfer-context')
   const key = path.join(dir, crypto.createHash('sha256').update(id).digest('hex').slice(0, 16))
-  const turn = `${key}.${crypto.createHash('sha256').update(JSON.stringify([prompt, cwd])).digest('hex').slice(0, 16)}`
-  const pause = new Int32Array(new SharedArrayBuffer(4))
-  // This part is the owner of its folder: it gathers for all, and writes the parts for the others.
-  const gathers = (folder) => {
-    try { sweep(dir, id ? path.basename(key) : '', turn) } catch {}
-    let session = {}
-    try { session = JSON.parse(fs.readFileSync(`${key}.json`, 'utf8')) } catch {}
+  let session = {} // read as the prompt came in, so that the parts that look up alone give the owner's text
+  try { session = JSON.parse(fs.readFileSync(`${key}.json`, 'utf8')) } catch {}
+  const lookUp = () => { // from the session as it was, every time: gather changes what it is given
+    const mine = JSON.parse(JSON.stringify(session))
     let parts = []
-    try { parts = pack(gather(prompt, cwd, session)) } catch {}
-    fs.writeFileSync(path.join(folder, 'parts.tmp'), JSON.stringify(parts), { mode: 0o600 })
-    fs.renameSync(path.join(folder, 'parts.tmp'), path.join(folder, 'parts.json'))
-    if (id) fs.writeFileSync(`${key}.json`, JSON.stringify(session), { mode: 0o600 })
+    try { parts = pack(gather(prompt, cwd, mine)) } catch {}
+    if (id) try { fs.writeFileSync(`${key}.json`, JSON.stringify(mine), { mode: 0o600 }) } catch {} // the text doesn't wait for it
     return parts
   }
-  let parts = null, n = 0
-  try {
+  let parts = null
+  if (part && turn && id) try {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    let known = null // the newest generation as last seen: listing the folder is slow where sessions have piled up, so only when that one is gone
-    for (const until = Date.now() + WAIT; !parts && Date.now() < until;) {
-      if (!known || !fs.existsSync(known.path)) known = generations(dir, turn).at(-1) ?? null
-      const last = known, owner = last && readIn(last.path, 'owner')
-      if (!last) { if (claim(dir, turn, 1)) { n = 1; known = { n, path: `${turn}.1` }; parts = gathers(known.path) } }
-      else if (owner !== null || fs.existsSync(last.path)) { // else it was removed just now
-        // Asked before looking for the text: an owner that is gone by now has written it, or never will.
-        const gathering = owner !== null && alive(owner), text = readIn(last.path, 'parts.json')
-        if (owner !== null && text !== null && !stale(last.path, part)) { n = last.n; parts = JSON.parse(text) }
-        else if (gathering && text === null) { /* not yet */ }
-        else if (claim(dir, turn, last.n + 1)) { try { drop(last.path) } catch {} n = last.n + 1; known = { n, path: `${turn}.${n}` }; parts = gathers(known.path) }
-      }
-      if (!parts) Atomics.wait(pause, 0, 0, 5)
-    }
-  } catch {
-    // No folder to be had (read-only, full): each part gathers for itself, which comes to the same.
-    if (!parts) try { parts = pack(gather(prompt, cwd, {})) } catch {}
-  }
-  const text = part ? parts?.[part - 1] : parts?.filter(Boolean).join('\n')
+    parts = shared(dir, `${key}.${crypto.createHash('sha256').update(turn).digest('hex').slice(0, 16)}`, part, lookUp)
+  } catch {} // no folder to be had: the look-up alone, below
+  parts ??= lookUp()
+  const text = part ? parts[part - 1] : parts.filter(Boolean).join('\n')
   if (text) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } }))
-  if (parts && n) finish(dir, turn, n, part)
 }
 
 const args = process.argv.slice(2)
