@@ -9,20 +9,8 @@ set -eu
 # A server there has no such disk; seed-vultr does this later, over the network.
 [ "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)" != Vultr ] || exit 0
 
-# Lima's disk is there from the start. A CD-ROM (Lima's QEMU driver attaches one) can still be probed late, and
-# Apple's machines always have the disk: they keep the full wait. Elsewhere the disk is a virtio one, which the kernel
-# finds before systemd starts, so once udev's queue (which the trigger filled) is empty it has its name if it's
-# there at all. Waiting for a name that never comes then costs 5 s, which every QEMU/KVM start with no such disk paid.
 disk=/dev/disk/by-label/cidata
-optical=""
-for d in /sys/block/sr*; do [ -e "$d" ] && optical=1; done
-if [ "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)" = "Apple Inc." ] || [ -n "$optical" ]; then
-  udevadm wait --timeout=5 "$disk" || exit 0
-else
-  # An empty queue and no disk: there is none. A queue that stays busy for 5 s gets the wait as before.
-  if udevadm settle --timeout=5 2>/dev/null && [ ! -e "$disk" ]; then exit 0; fi
-  udevadm wait --timeout=5 "$disk" || exit 0
-fi
+udevadm wait --timeout=5 "$disk" || exit 0
 export LIMA_CIDATA_MNT=/mnt/lima-cidata
 install -d -m 0700 "$LIMA_CIDATA_MNT"
 mount -t iso9660 -o ro,mode=0700,dmode=0700,overriderockperm,exec,uid=0 "$disk" "$LIMA_CIDATA_MNT"
