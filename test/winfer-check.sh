@@ -252,6 +252,93 @@ expect 1 "No module named 'pkg.one'" "what used a renamed file fails" ""
 git reset -q --hard && rm .venv && touch pkg/one.py && echo '# changed' >> pkg/one.py
 if ! command -v pytest > /dev/null; then expect 2 "not checked: tests (the project uses pytest" "without pytest it doesn't say that all is well" ""; fi
 
+# --- Python without pytest: unittest runs what pytest would, and says why not for the rest ---
+
+if command -v pytest > /dev/null; then echo "skipped unittest checks: pytest is on PATH"; else
+mkdir -p "$work/plain"/{pkg,tests} && cd "$work/plain" && git init -q .
+printf '[project]\nname = "plain"\nversion = "1"\n' > pyproject.toml
+printf '.venv\n__pycache__\nignored_test.py\n' > .gitignore
+touch pkg/__init__.py tests/__init__.py
+echo 'ONE = 1' > pkg/one.py
+echo 'TWO = 2' > pkg/two.py
+printf 'import unittest\n\nfrom pkg.one import ONE\n\n\nclass OneTest(unittest.TestCase):\n    def test_one(self):\n        self.assertEqual(ONE, 1)\n' > tests/test_one.py
+printf 'import unittest\n\nfrom pkg.two import TWO\n\n\nclass TwoTest(unittest.TestCase):\n    def test_two(self):\n        self.assertEqual(TWO, 2)\n' > tests/test_two.py
+commit
+echo '# changed' >> pkg/one.py
+expect 0 "ok     tests" "a project of plain unittest tests passes without pytest" --all
+grep -qF "(all: 2 tests)" <<< "$out" || { echo "FAILED  not both tests counted: $out"; exit 1; }
+echo "ok      and both are counted"
+commit
+echo '# changed' >> pkg/two.py
+expect 0 "tests.test_two" "a change runs the tests that reach it, without pytest" ""
+lacks "test_one" "and not the others"
+commit
+echo 'ONE = 2' > pkg/one.py
+expect 1 "FAILED tests" "a failing test is found without pytest" ""
+echo 'ONE = 1' > pkg/one.py && commit
+printf 'import pytest\n\nfrom pkg.one import ONE\n\n\ndef test_pytest():\n    assert ONE\n' > tests/test_pytest.py
+echo '# changed' >> pkg/one.py
+expect 2 "not checked: tests (tests/test_pytest.py imports pytest" "a test that imports pytest keeps the tests that reach it unchecked" ""
+lacks "ok     tests" "and the others are not called ok in its place"
+expect 2 "not checked: tests (tests/test_pytest.py imports pytest" "with --all, too" --all
+rm tests/test_pytest.py
+printf 'def test_loose():\n    assert True\n' > tests/test_loose.py
+expect 2 "not checked: tests (tests/test_loose.py test_loose is a test-named function" "a test function that unittest wouldn't run is not passed over" --all
+rm tests/test_loose.py
+printf 'import unittest\n\n\nclass T(unittest.TestCase):\n    def test_t(self):\n        pass\n' > ignored_test.py
+expect 2 "not checked: tests (ignored_test.py isn't in git's list" "a test file that git ignores is not passed over" --all
+rm ignored_test.py
+
+mkdir -p "$work/judged"/{pkg,tests} && cd "$work/judged" && git init -q .
+printf '[project]\nname = "judged"\nversion = "1"\n' > pyproject.toml
+printf '.venv\n__pycache__\n' > .gitignore
+touch pkg/__init__.py tests/__init__.py && echo 'ONE = 1' > pkg/one.py
+printf 'import unittest\n\nfrom pkg.one import ONE\n\n\nclass MyTestCase:\n    pass\n\n\nclass TestFake(MyTestCase):\n    def test_fake(self):\n        assert ONE == 2\n\n\nclass TestReal(unittest.TestCase):\n    def test_real(self):\n        self.assertEqual(ONE, 1)\n' > tests/test_fake.py
+commit
+echo '# changed' >> pkg/one.py
+expect 2 "not checked: tests (tests/test_fake.py TestFake is a test-named class that is not a TestCase" "a class named Test that isn't a TestCase is not passed over" --all
+printf 'import unittest\n\nfrom pkg.one import ONE\n\ntest_x = lambda: 1 / 0\n\n\nclass TestReal(unittest.TestCase):\n    def test_real(self):\n        self.assertEqual(ONE, 1)\n' > tests/test_fake.py
+expect 2 "not checked: tests (tests/test_fake.py test_x is a test-named function" "a test function bound by assignment is not passed over" --all
+printf 'import unittest\n\nprint("noise on import")\n\nfrom pkg.one import ONE\n\n\nclass TestReal(unittest.TestCase):\n    def test_real(self):\n        self.assertEqual(ONE, 1)\n' > tests/test_fake.py
+expect 0 "ok     tests" "what a module prints on import is no reason" --all
+rm tests/test_fake.py && commit
+printf 'import time\nimport unittest\n\ntime.sleep(100)\n\n\nclass TestHang(unittest.TestCase):\n    def test_hang(self):\n        pass\n' > tests/test_hang.py
+echo '# changed' >> pkg/one.py
+expect 2 "not checked: tests (importing the tests took too long)" "a test file that hangs on import is not checked after a few seconds" --all
+start=$SECONDS
+"$check" --all > /dev/null 2>&1 & pid=$!
+for _ in $(seq 100); do pgrep -f winfer-probe > /dev/null && break; sleep 0.1; done
+kill -TERM "$pid"; code=0; wait "$pid" || code=$?
+for _ in $(seq 100); do pgrep -f winfer-probe > /dev/null || break; sleep 0.1; done
+if pgrep -f winfer-probe > /dev/null; then pkill -f winfer-probe; echo "FAILED  the import goes on after winfer-check was ended"; exit 1; fi
+{ [ "$code" = 2 ] || [ "$code" = 143 ]; } && [ $((SECONDS - start)) -lt 15 ] || { echo "FAILED  ended with exit code $code after $((SECONDS - start)) s"; exit 1; }
+echo "ok      ending it while a test hangs on import ends the import too"
+rm tests/test_hang.py
+mkdir -p "$work/empty"/{pkg,tests} && cd "$work/empty" && git init -q .
+printf '[project]\nname = "empty"\nversion = "1"\n' > pyproject.toml
+touch pkg/__init__.py tests/__init__.py && echo 'ONE = 1' > pkg/one.py
+printf 'class Helper:\n    pass\n' > tests/test_empty.py
+commit
+echo '# changed' >> pkg/one.py
+expect 2 "unittest finds no tests in these files" "no tests run is not a pass" --all
+
+mkdir -p "$work/loose"/tests && cd "$work/loose" && git init -q .
+printf '[project]\nname = "loose"\nversion = "1"\n' > pyproject.toml
+echo 'ONE = 1' > one.py
+echo 'VALUE = 1' > tests/helpers.py
+printf 'import unittest\n\nfrom helpers import VALUE\nfrom one import ONE\n\n\nclass T(unittest.TestCase):\n    def test_one(self):\n        self.assertEqual(VALUE + ONE, 2)\n' > tests/test_loose.py
+commit
+echo '# changed' >> one.py
+expect 0 "unittest test_loose" "a folder without __init__.py runs its tests as pytest does" ""
+expect 0 "ok     tests" "with the helpers beside them" --all
+
+mkdir -p "$work/twins"/{a,b} && cd "$work/twins" && git init -q .
+printf '[project]\nname = "twins"\nversion = "1"\n' > pyproject.toml
+for d in a b; do printf 'import unittest\n\n\nclass T(unittest.TestCase):\n    def test_t(self):\n        pass\n' > "$d/test_same.py"; done
+commit
+expect 2 "two of the test files have the same name" "two test files with one name are not passed over" --all
+fi
+
 # --- Side by side ---
 
 mkdir -p "$work/mixed/server" && cd "$work/mixed" && git init -q .
