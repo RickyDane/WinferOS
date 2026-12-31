@@ -255,7 +255,7 @@ for lang in C.UTF-8 C; do
     for flags in -noP -niP -owP -cxP -zoP -vcP -obP; do
       for file in a b c z; do
         calls=$((calls + 1))
-        gnu="$(one /usr/bin/grep "$lang" "$flags" -e "$p" "$file")"
+        gnu="$(one "${GNU:-/usr/bin/}grep" "$lang" "$flags" -e "$p" "$file")"
         our="$(one "$ours/grep" "$lang" "$flags" -e "$p" "$file")"
         [ "$gnu" = "$our" ] || { bad=$((bad + 1)); [ "$bad" -gt 20 ] || echo "DIFF $lang $flags $file  $p  :: ${gnu:0:90}  ##  ${our:0:90}"; }
       done

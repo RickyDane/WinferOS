@@ -18,7 +18,7 @@ def make(d):
     w('dups', ''.join(r.choice(['a\n', 'a\n', 'b\n', 'A\n', '\n', 'x 1\n', 'y 1\n']) for _ in range(60))); w('pages', 'a\n\\:\\:\\:\nh\n\n\\:\\:\nb\n\nc\n\\:\nf\n\\:\\:\nz\n')
     w('sub/a.txt', 'foo in a\nbar\n'); w('sub/deep/b.c', 'int foo;\n'); w('sub/.hidden', 'foo x\n'); w('with space/f o', 'foo\n'); w('noread', 'foo\n'); w('old', 'x' * 5000); w('future', ''); w("q'uote", 'q\n'); w('new\nline', 'n\n'); w('Upper', 'U\n')
     w('paths', '/usr/bin/a b\n./src/x.rs:12:3: foo\nhttps://a.b/c?d=e\n\\n/\n[a/b]\nkey = "v/1"\n')
-    w('files0', b'abc\0nums\0missing\0'); w('pats', 'foo\nbar\n'); w('script.sed', 's/foo/X/\n2{\np\nd\n}\n# c\n$a\\\nend\n')
+    w('salt', bytes(range(256)) * 4); w('files0', b'abc\0nums\0missing\0'); w('pats', 'foo\nbar\n'); w('script.sed', 's/foo/X/\n2{\np\nd\n}\n# c\n$a\\\nend\n')
     os.symlink('abc', d + '/link'); os.symlink('sub', d + '/dirlink'); os.symlink('nowhere', d + '/broken'); os.symlink('..', d + '/sub/up'); os.link(d + '/abc', d + '/hard'); os.mkfifo(d + '/pipe')
     os.chmod(d + '/abc', 0o4755); os.chmod(d + '/sub/a.txt', 0o600); os.chmod(d + '/pats', 0o755); os.chmod(d + '/with space', 0o1777)
     t = 1700000000
@@ -70,7 +70,12 @@ def sort(r):
         p = lambda r: str(r.choice([1, 1, 2, 2, 3, 0 if r.random() < .05 else 1])) + r.choice(['', '', '.1', '.2', '.3', '.0' if r.random() < .3 else ''])
         m = lambda r: ''.join(r.choice(M.replace('R', '')) for _ in range(r.choice([0, 0, 1, 1, 2])))
         return p(r) + m(r) + (',' + p(r) + m(r) if r.random() < .6 else '')
-    return some(r, ['-b', '-d', '-f', '-g', '-i', '-M', '-h', '-n', '-r', '-V', '-s', '-u', '-z', '-m', '-c', '-C', '--sort=version', '--sort=x', '--check=quiet', '--parallel=2', '-S1M', '--batch-size=3', '--files0-from=files0'], .06) + some(r, [lambda r: ['-k', key(r)], lambda r: '-k' + key(r)], .35) + some(r, [lambda r: '-t' + r.choice([':', ' ', 'o', '\\0', 'é', 'ab', ''])], .25) + some(r, [['-o', 'out'], ['-o', 'nums']], .04) + files(r)
+    # A size this small makes sort write runs to temporary files, as it does for input that doesn't fit in memory: half of the calls.
+    # The test budget (SORT_TEST_BUDGET, in bytes) is set for our sort only: small budgets make runs, which -S can't ask for any more.
+    spill = [r.choice(['-S0', '-S1', '-S7', '-S40', '-S300', '-S2K'])] if r.random() < .5 else []
+    budget = ['@budget=' + r.choice(['0', '1', '7', '40', '300', '2000'])] if r.random() < .5 else []
+    fan = [r.choice(['--batch-size=2', '--batch-size=3'])] if r.random() < .3 else []
+    return budget + spill + fan + some(r, ['-b', '-d', '-f', '-g', '-i', '-M', '-h', '-n', '-r', '-V', '-s', '-u', '-z', '-m', '-c', '-C', '--sort=version', '--sort=x', '--check=quiet', '--parallel=2', '-S1M', '--batch-size=3', '--files0-from=files0', '-S50%', '-T/tmp', '-T/var/tmp', '--parallel=1'], .06) + some(r, [lambda r: ['-k', key(r)], lambda r: '-k' + key(r)], .35) + some(r, [lambda r: '-t' + r.choice([':', ' ', 'o', '\\0', 'é', 'ab', ''])], .25) + some(r, [['-o', 'out'], ['-o', 'nums']], .04) + files(r)
 def grep(r):
     e = r.random(); a = []
     e = False if e < .45 else True
@@ -146,6 +151,7 @@ def find(r):
             v += test(d) if r.random() < .75 else act()
         return v
     return some(r, ['-L', '-H', '-P', '-O2'], .06) + [r.choice(['.', '.', '.', 'sub', 'dirlink', 'dirlink/', 'abc', 'missing', './', 'sub/', '..' if r.random() < 0 else 'sub/deep', 'link', 'broken', 'noread']) for _ in range(r.choice([0, 1, 1, 1, 2]))] + expr()
+SPILL_LOG = os.environ.get('SPILL_LOG', '')
 GEN = dict(cat=cat, head=head, tail=tail, wc=wc, cut=cut, nl=nl, uniq=uniq, sort=sort, grep=grep, sed=sed, ls=ls, find=find)
 
 BASE = None
@@ -169,16 +175,28 @@ def one(x):
     r = random.Random(seed * 7919 + hash_(tool)); a = GEN[tool](r); lang = r.choice(['', 'C.UTF-8', 'C.UTF-8']); inp = r.choice(F + ['zero'])
     d = '/dev/shm/full%d/t' % os.getpid(); res = []
     os.makedirs(os.path.dirname(d), exist_ok=True)
+    budget = [x[len('@budget='):] for x in a if x.startswith('@budget=')]
+    a = [x for x in a if not x.startswith('@budget=')]
     wr = WRITES(tool, a)
     for path in (GNU, OURS):
         if wr or not os.path.isdir(d): reset(d)
         env = {'PATH': '/usr/bin:/bin', 'HOME': H, 'TZ': 'Europe/Berlin'}
         if lang: env['LANG'] = lang
         if seed % 3 == 0: env['TERM'] = 'xterm'
+        if budget and path == OURS: env['SORT_TEST_BUDGET'] = budget[0]
         data = open(BASE + '/' + inp, 'rb').read()
-        try: p = subprocess.run([tool] + [z.encode() for z in a], executable=path + tool, cwd=d, env=env, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=2); q = (p.returncode, p.stdout, p.stderr)
+        cmd, exe = [tool] + [z.encode() for z in a], path + tool
+        # SPILL_LOG=folder: our sorts run under strace, which shows whether a call wrote runs to a temporary file (an O_TMPFILE open).
+        log = None
+        if SPILL_LOG and path == OURS and tool == 'sort':
+            log = tempfile.mktemp(dir='/dev/shm'); env['PATH'] = path.rstrip('/') + ':/usr/bin:/bin'
+            cmd, exe = ['strace', '-f', '-e', 'trace=openat', '-o', log, '--', tool] + [z.encode() for z in a], '/usr/bin/strace'
+        try: p = subprocess.run(cmd, executable=exe, cwd=d, env=env, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=2); q = (p.returncode, p.stdout, p.stderr)
         except subprocess.TimeoutExpired: q = ('timeout', b'', b'')
         except ValueError: return tool, a, lang, inp, None, None
+        if log:
+            with open(log) as f: spilled = 'O_TMPFILE' in f.read()
+            os.remove(log); open(os.path.join(SPILL_LOG, '%s-%d' % ('spill' if spilled else 'memory', seed)), 'w').close()
         res.append(q + (tree(d) if wr else None,))
     if wr: reset(d)
     # Accepted: GNU's grep takes a repeated anchor in two ways, depending on the locale; its sed can't put copies named with * into another folder.
@@ -214,6 +232,7 @@ if __name__ == '__main__':
                             if x.get(k) != y.get(k): print('  file', k, str(x.get(k))[:120], '|', str(y.get(k))[:120]); break
             worst = max(worst, bad / n)
             print(t, 'same', ok, 'different', bad, '%.1f s' % (__import__('time').time() - began), dict(kinds), flush=True)
+            if SPILL_LOG and t == 'sort': print('sort calls of ours under strace: %d, of which wrote temporary runs: %d' % (len(os.listdir(SPILL_LOG)), sum(x.startswith('spill') for x in os.listdir(SPILL_LOG))), flush=True)
     subprocess.run('chmod -R u+rwx /dev/shm/full* %s; rm -rf /dev/shm/full* %s' % (os.path.dirname(base), os.path.dirname(base)), shell=True, stderr=subprocess.DEVNULL)
     # A few known oddities of GNU's turn up in some runs (see README.md).
     sys.exit(worst > 0.005)

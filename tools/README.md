@@ -23,7 +23,24 @@ arm64 VM with 10 cores, median in ms. An empty program takes 0.07 ms.
 | `cut -f2,4` of the same | 144 | 74 |
 | `sort` of the same | 283 | 149 |
 
+`sort` on an arm64 VM with 1 CPU and 1 GB of memory: wall-clock seconds, median of 3 (100 MB: 5 runs), GNU with `-T` on disk.
+
+| | GNU 9.7 | here |
+|---|---|---|
+| 800 MB, default key | 6.12 | 2.40 |
+| 800 MB, `-k2,2n` | 8.64 | 10.8 |
+| 100 MB, default key | 0.57 | 0.14 |
+
+`sort` in memory on an arm64 VM with 8 CPUs and 8 GB of memory: median in ms (1 MB: 300 runs, 116 MB: 25 runs).
+
+| | GNU 9.7 | here |
+|---|---|---|
+| 1 MB, default key | 3.36 | 1.16 |
+| 116 MB, default key | 209 | 91 |
+
 Slower than GNU's: `grep -P` with a back reference (`\b(\w+)\s+\1\b` over all of winfer's source takes 3.7 instead of 0.4 s).
+
+Also slower than GNU's: `sort -k2,2n` of an 800 MB file that needs runs, on the 1 GB VM above.
 
 Claude Code brings its own `grep` and `find` as shell functions, so its calls of those two don't come here.
 
@@ -32,7 +49,8 @@ Claude Code brings its own `grep` and `find` as shell functions, so its calls of
 - A repeated anchor (`^*`, `\b{2}`) with `grep -E`: GNU's reads it in two ways, depending on the locale; here it's always the way of the C locale.
 - Word boundaries right next to bytes that aren't UTF-8.
 - `find` when an action deletes a file and a later test asks for it.
-- `sort` keeps everything in memory and never writes temporary files, so `--compress-program` has nothing to do.
+- `sort` writes sorted runs to temporary files only when the input doesn't fit in half of the memory that is available, or in `-S`, and merges them. `-S` reads sizes as GNU's `sort` does (a bare number is KiB, `b` is bytes, `%` is a share of the memory); a budget under 16 MiB is raised to 16 MiB, so runs are not tiny. The temporary files are unlinked as they are made, and go to `-T`, `TMPDIR`, or `/var/tmp` when `/tmp` is in memory.
+- `sort -R` gives another random order than GNU's, also with `--random-source`; here the same salt gives the same order in memory and spilled to runs.
 - `tail -f` looks for new text at intervals instead of waiting for messages of the kernel (inotify).
 - Patterns that GNU's `grep` gives up on ("stack overflow", "exceeded PCRE's backtracking limit") get an answer.
 - Messages of `grep -P` about wrong patterns, and the text of `--help`.
