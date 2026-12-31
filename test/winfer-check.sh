@@ -281,3 +281,55 @@ ln -s "$work/tools/node_modules" page/node_modules
 expect 1 TS2322 "and checked if it can be" ""
 (cd server && expect 1 TS2322 "from the server's folder, too" "")
 expect 1 TS2322 "and with --all"
+
+# --- Long output: the start, the names, the end, and a file with all of it ---
+assert() { # <what> <condition, on $got and $out>: prints the output if it fails
+  if eval "$2"; then echo "ok      $1"; else echo "FAILED  $1 (exit code $got, $(wc -c <<< "$out") characters): $out"; exit 1; fi
+}
+run_all() { got=0; out="$("$check" --all 2>&1)" || got=$?; }
+project limit '{"test":"node fail.js"}'
+cat > fail.js <<'JS'
+// FAILS tests fail; GIANT adds a 1.2 MB line after the first failure.
+const n = Number(process.env.FAILS || 0); let out = ''
+for (let i = 1; i <= 300; i++) out += `ok ${i} - passes\n`
+for (let i = 1; i <= n; i++) out += `not ok ${300 + i} - handles input ${i}\n  error: expected ${i}\n${'    at handler (node_modules/runner/lib/run.js:1:1)\n'.repeat(6)}`
+if (process.env.GIANT) out += `${'x'.repeat(1200000)}\n`
+process.stdout.write(`${out}# fail ${n}\n`); process.exitCode = n ? 1 : 0
+JS
+git -C "$work/limit" add -A && git -C "$work/limit" -c user.name=t -c user.email=t@t commit -qm fail-js
+FAILS=1 run_all
+assert "a small output comes out as before: no path, no cut" '[ "$got" = 1 ] && grep -qF "not ok 301 - handles input 1" <<< "$out" && ! grep -q "left out\|full output" <<< "$out"'
+FAILS=50 run_all
+assert "50 failures: the first in full, the others named, the file named" '[ "$got" = 1 ] && grep -qF "not ok 301 - handles input 1" <<< "$out" && grep -qF "not ok 350 - handles input 50" <<< "$out" && grep -q "^full output: " <<< "$out" && [ "${#out}" -lt 12000 ]'
+FAILS=1 GIANT=1 run_all
+assert "a 1.2 MB line after the first failure: the failure survives, the output is bounded" '[ "$got" = 1 ] && grep -qF "not ok 301 - handles input 1" <<< "$out" && [ "${#out}" -lt 12000 ] && grep -q "^full output: " <<< "$out"'
+file="$(grep '^full output: ' <<< "$out" | sed 's/^full output: //')"
+assert "the file has all of it, private to the user (0600 in a 0700 folder)" 'test -f "$file" && [ "$(wc -c < "$file")" -gt 1200000 ] && [ "$(node -e "console.log((require(\"fs\").statSync(process.argv[1]).mode & 0o777).toString(8))" "$file")" = 600 ] && [ "$(node -e "console.log((require(\"fs\").statSync(require(\"path\").dirname(process.argv[1])).mode & 0o777).toString(8))" "$file")" = 700 ]'
+assert "and nothing is left in the project's git status" '[ -z "$(git -C "$work/limit" status --porcelain)" ]'
+project types '{"build":"tsc"}'
+echo '{"compilerOptions":{"noEmit":true,"strict":true},"include":["src"]}' > tsconfig.json
+for i in $(seq 200); do echo "export const a$i: number = 'wrong';" >> src/a.ts; done
+run_all
+assert "200 type errors: the first in full, the others counted by file, the file named" '[ "$got" = 1 ] && grep -qF "src/a.ts(1,"  <<< "$out" && grep -q "more errors in 1 files" <<< "$out" && grep -q "^full output: " <<< "$out" && [ "${#out}" -lt 12000 ]'
+project warn '{"test":"node warn.js"}'
+cat > warn.js <<'JS'
+for (let i = 1; i <= 300; i++) console.log(`warning: deprecated call ${i}`)
+console.log('error: missing thing in src/last.ts(7,3)')
+for (let i = 1; i <= 300; i++) console.log(`  note ${i}`)
+process.exitCode = 1
+JS
+run_all
+assert "an error after 300 warnings is found and shown" '[ "$got" = 1 ] && grep -qF "error: missing thing in src/last.ts(7,3)" <<< "$out" && grep -q "300 lines left out" <<< "$out"'
+cd "$work/limit"
+mkdir "$work/ro" && chmod 500 "$work/ro"
+got=0; out="$(TMPDIR="$work/ro" FAILS=1 GIANT=1 "$check" --all 2>&1)" || got=$?
+assert "an unwritable temp folder: the check still works and names no path" '[ "$got" = 1 ] && grep -qF "not ok 301 - handles input 1" <<< "$out" && ! grep -q "full output" <<< "$out"'
+chmod 700 "$work/ro"
+mkdir -p "$work/planted" && ln -s "$work/planted" "$work/tmp-link" && mkdir "$work/tmp-planted" && ln -s "$work/planted" "$work/tmp-planted/winfer-check-$(id -u)"
+got=0; out="$(TMPDIR="$work/tmp-planted" FAILS=1 GIANT=1 "$check" --all 2>&1)" || got=$?
+assert "a planted link in the temp folder is not followed: no path, nothing written there" '[ "$got" = 1 ] && ! grep -q "full output" <<< "$out" && [ -z "$(ls -A "$work/planted")" ]'
+( cd "$work/limit" && FAILS=50 GIANT=1 "$check" --all > "$work/one.txt" 2>&1 ) &
+( cd "$work/limit" && FAILS=50 GIANT=1 "$check" --all > "$work/two.txt" 2>&1 ) &
+wait
+one="$(grep '^full output: ' "$work/one.txt" | sed 's/^full output: //')" two="$(grep '^full output: ' "$work/two.txt" | sed 's/^full output: //')"
+assert "two at once: each names its own file, and both files exist" '[ -n "$one" ] && [ -n "$two" ] && [ "$one" != "$two" ] && test -f "$one" && test -f "$two" && grep -q "not ok 301" "$work/one.txt" && grep -q "not ok 301" "$work/two.txt"'
