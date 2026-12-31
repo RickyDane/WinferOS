@@ -38,15 +38,15 @@ if [ -e /etc/systemd/system/winfer-seed.service ]; then
   [ "$(uname -m)" != aarch64 ] || ok "16 KB memory pages" is "$(getconf PAGESIZE)" 16384
   ok "XFS" is "$(findmnt -no FSTYPE /)" xfs
   ok "the root file system fills the disk" bash -c '[ $(($(lsblk -bnro SIZE "$(findmnt -no SOURCE /)") / 1048576)) -ge $(($(lsblk -bnro SIZE "/dev/$(lsblk -nro PKNAME "$(findmnt -no SOURCE /)")" | head -n 1) / 1048576 - 600)) ]'
-  # XFS's last allocation group: as big as the others, or at least 64 MiB. A smaller one is nearly full, and XFS
-  # won't clone files in it (cp: "No space left on device").
+  # XFS's last allocation group is at least 64 MiB. A smaller one is nearly full, and XFS won't clone files in it
+  # (cp: "No space left on device").
   ok "the last allocation group isn't a runt" python3 -I -c '
 import struct
 dev = next(l.split()[0] for l in open("/proc/mounts") if l.split()[1] == "/")
 sb = open(dev, "rb").read(512)
 bs, blocks, agblocks, agcount = struct.unpack_from(">I", sb, 4)[0], struct.unpack_from(">Q", sb, 8)[0], struct.unpack_from(">I", sb, 84)[0], struct.unpack_from(">I", sb, 88)[0]
 last = blocks - (agcount - 1) * agblocks
-assert last >= min(agblocks, 64 * 2 ** 20 // bs), "%d groups, last %d blocks of %d" % (agcount, last, agblocks)'
+assert last >= 64 * 2 ** 20 // bs, "%d groups, last %d blocks of %d" % (agcount, last, agblocks)'
   ok "Python's own files are compiled" bash -c '[ "$(find /usr/lib/python3* -name "*.pyc" | wc -l)" -gt 500 ]'
   ok "the running kernel has a boot entry" bash -c 'ls /boot/efi/loader/entries/*"$(uname -r)"*.conf'
 fi
