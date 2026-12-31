@@ -318,7 +318,16 @@ function exec(step) {
     const end = (code, signal) => {
       step.after?.()
       if (signal === 'SIGKILL') cap.add('\nKilled, most likely because the machine ran out of memory.')
-      ok({ ok: code === 0 || step.passes?.includes(code) === true, ...cap.done() })
+      const { out, save } = cap.done()
+      // A step that judges first (the tests of plain unittest) says so in a file, and only then runs.
+      if (step.judge) {
+        let said = null
+        try { said = JSON.parse(fs.readFileSync(step.judge, 'utf8')) } catch {}
+        fs.rmSync(path.dirname(step.judge), { recursive: true, force: true })
+        if (!said || said.why) return ok({ ok: false, out: '', notChecked: said?.why ?? (signal === 'SIGALRM' ? 'importing the tests took too long' : 'Python could not check them') })
+        if (code === 0 && !said.done) return ok({ ok: false, out: `${out}\nA test ended the whole run before the others were done.` })
+      }
+      ok({ ok: code === 0 || step.passes?.includes(code) === true, out, save })
     }
     p.on('error', (e) => { cap.add(e.message); end(1) })
     p.on('close', end)
@@ -372,10 +381,14 @@ async function run(name, step) {
     // Each takes a core and some hundred megabytes.
     const next = async () => { for (let s; (s = todo.shift());) done.push(await run(name, s)) }
     await Promise.all(Array.from({ length: Math.max(1, Math.min(4, Math.floor(os.totalmem() / 2 ** 31))) }, next))
-    return { name, ok: done.every((r) => r.ok), seconds: +((performance.now() - t) / 1000).toFixed(1), command: done.map((r) => r.command).join(' && '), all: done.every((r) => r.all), count: done.map((r) => r.count).filter(Boolean).join(', '), output: done.filter((r) => !r.ok).map((r) => r.output).join('\n') }
+    // Parts that were not checked are missing, not results; the others still are.
+    const real = done.filter((r) => !r.notChecked)
+    if (!real.length) return { name, ok: true, notChecked: done.map((r) => r.notChecked).join('; '), command: '', output: '' }
+    return { name, ok: real.every((r) => r.ok), seconds: +((performance.now() - t) / 1000).toFixed(1), command: real.map((r) => r.command).join(' && '), all: real.every((r) => r.all), count: real.map((r) => r.count).filter(Boolean).join(', '), output: real.filter((r) => !r.ok).map((r) => r.output).join('\n') }
   }
   const t = performance.now()
   const r = await (step.native ? types(step) : exec(step))
+  if (r.notChecked) { missing.push({ name, why: r.notChecked, dir: step.cwd }); return { name, ok: true, notChecked: r.notChecked, command: show(step), output: '' } }
   if (r.native) nativeFor = step.version
   const count = name === 'tests' ? step.count?.(r.out) ?? r.out.match(/^\s*Tests:?\s+(.*)/m)?.[1] : null
   return { name, ok: r.ok, seconds: +((performance.now() - t) / 1000).toFixed(1), command: show(step), all: step.all, count, output: tidy(name, step.trim?.(r.out) ?? r.out, step.cwd, r.save) }
@@ -481,7 +494,7 @@ async function main() {
   if (opt.fix && contents() !== before) {
     checked = await Promise.all(checked.map((r, i) => (linted !== before || !r.ok ? run(...check[i]) : r)))
   }
-  const results = [...checked, ...tidied, ...below]
+  const results = [...checked, ...tidied, ...below].filter((r) => !r.notChecked)
   const place = (dir) => { const at = dir && path.relative(process.cwd(), dir); return at ? ` in ${at}` : '' }
   if (!results.length && !missing.length) quit("found no type check, tests, linter or formatter to run here; run the project's own checks")
   const names = new Set([...results, ...missing].map((r) => r.name))
