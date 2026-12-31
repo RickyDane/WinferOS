@@ -34,6 +34,39 @@ exits 2 "so is root as the agents' user" --here --yes --user root
 exits 0 "--dry-run also holds for pairing" --here --pair-only link --dry-run --json
 jq -e '.dryRun' <<< "$out" >/dev/null
 
+# A download that stalls is given up on, in a bound: the server sends half a file, then nothing. Here a curl that
+# adds to the end of install.sh's options makes the 30 s without a byte 2 s, and the 3 retries 1, to fit in 30 s.
+if python3 -c 'pass' 2> /dev/null; then
+  cat > "$work/stall.py" <<'PY'
+import socket, threading, time
+s = socket.socket()
+s.bind(("127.0.0.1", 0))
+s.listen(8)
+print(s.getsockname()[1], flush=True)
+def serve(c):
+    c.recv(65536)
+    c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n" + b"x" * 50000)
+    time.sleep(600)
+while True:
+    c, _ = s.accept()
+    threading.Thread(target=serve, args=(c,), daemon=True).start()
+PY
+  python3 "$work/stall.py" > "$work/port" &
+  stall=$!
+  for _ in $(seq 50); do [ -s "$work/port" ] && break; sleep 0.1; done
+  port="$(cat "$work/port")"
+  [ -n "$port" ] || { echo "FAILED  the stalling server didn't start"; kill "$stall"; exit 1; }
+  mkdir "$work/curl"
+  printf '#!/bin/sh\nexec %s "$@" --speed-time 2 --retry 1\n' "$(command -v curl)" > "$work/curl/curl"
+  chmod +x "$work/curl/curl"
+  start=$SECONDS got=0
+  out="$(WINFER_OS_BASE_URL="http://127.0.0.1:$port" PATH="$work/curl:$PATH" timeout 60 sh install.sh --here --yes --json --ssh-key "$work/key.pub" 2>/dev/null < /dev/null)" || got=$?
+  kill "$stall"
+  [ "$got" = 1 ] && [ $((SECONDS - start)) -lt 30 ] || { echo "FAILED  a stalled download isn't given up on in time: exit $got after $((SECONDS - start)) s"; exit 1; }
+  jq -e '.ok == false and (.error | contains("download"))' <<< "$out" >/dev/null || { echo "FAILED  a stalled download isn't reported: $out"; exit 1; }
+  echo "ok      a stalled download is given up on, and reported, in a bound"
+fi
+
 # With stand-ins for the programs that would do something.
 mkdir "$work/bin"
 stub() { printf '#!/bin/sh\n%s\n' "$2" > "$work/bin/$1"; chmod +x "$work/bin/$1"; }

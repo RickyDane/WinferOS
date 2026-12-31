@@ -30,16 +30,60 @@ started="$(date +%s)"
 exec 9> /run/winfer-install.lock
 flock 9
 installed "$@" && exit 0
+# When the install before this one found the network gone, it left its time and message here. The ones queued behind
+# it take that for 15 s; a note from the future, or older, is no note.
+NOTE=/run/winfer-install.failed
+trusted() {
+  [ -r "$NOTE" ] || return 1
+  { read -r when && read -r why; } < "$NOTE" || return 1
+  case "$when" in "" | *[!0-9]*) return 1 ;; esac
+  now="$(date +%s)"
+  [ "$when" -le "$now" ] && [ $((now - when)) -lt 15 ] || return 1
+  printf '%s\n' "$why"
+}
+if why="$(trusted)"; then say "$why (the install before this one found that)"; exit 1; fi
 
-apt_get() { apt-get -qq -o DPkg::Lock::Timeout=300 -o Dpkg::Use-Pty=0 "$@" 2>&1; }
+# Acquire timeouts: a link without a byte for 20 s is dead; a slow one keeps moving, a 10 s outage recovers by itself.
+apt_get() { apt-get -qq -o DPkg::Lock::Timeout=300 -o Dpkg::Use-Pty=0 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=0 "$@" 2>&1; }
 # By its exact name: apt itself also takes patterns, and "name-" as an order to remove.
-known() { [ "$(apt-cache show --no-all-versions -- "$1" 2>/dev/null | sed -n 's/^Package: //p' | head -n 1)" = "$1" ]; }
-updated=0
-update() { updated=1; apt_get update >/dev/null || { say "couldn't get the package lists"; exit 1; }; }
+unknown() { # prints the names that aren't packages
+  found="$(apt-cache show --no-all-versions -- "$@" 2>/dev/null | sed -n 's/^Package: //p')"
+  for name in "$@"; do printf '%s\n' "$found" | grep -qxF -- "$name" || printf '%s\n' "$name"; done
+}
+# apt's words for a link that's gone. A 404 or a bad checksum is not that: the lists or the mirror are out of date.
+offline() { printf '%s\n' "$1" | grep -Eq 'Could not (resolve|connect)|Temporary failure resolving|Network is unreachable|Unable to connect|Connection (failed|reset by peer|refused|timed out)|Error reading from server'; }
+# apt again while the link is only flaky: a reset, or a moment without it. apt keeps its partial files and goes on from
+# there. Gives up once the link has been gone for 40 s.
+apt_retry() {
+  start="$(date +%s)" pause=1
+  while :; do
+    rc=0; out="$(apt_get "$@")" || rc=$?
+    if ! offline "$out" || [ $(($(date +%s) - start)) -ge 40 ]; then printf '%s\n' "$out"; return $rc; fi
+    sleep "$pause"
+    [ "$pause" -ge 8 ] || pause=$((pause * 2))
+  done
+}
+gone() { # <what>: says so, and leaves a note, with the time, for the ones queued behind
+  printf '%s\n%s\n' "$(date +%s)" "no network: $1" > "$NOTE"
+  say "no network: $1"
+  exit 1
+}
+updated=0 offline_lists=0
+update() {
+  updated=1
+  out="$(apt_retry update)" || { say "couldn't get the package lists"; exit 1; }
+  # Some lists may have failed while the others are there: that's enough for the names they have.
+  if offline "$out"; then offline_lists=1; else rm -f "$NOTE"; fi
+  return 0
+}
 [ -n "$(find /var/lib/apt/lists -maxdepth 1 -name '*_Packages*' -mtime -2 2>/dev/null | head -n 1)" ] || update
-for name in "$@"; do
-  known "$name" || { [ "$updated" = 1 ] || update; known "$name"; } || { say "Debian has no package $name"; exit 1; }
-done
+missing="$(unknown "$@")"
+if [ -n "$missing" ] && [ "$updated" = 0 ]; then update; missing="$(unknown "$@")"; fi
+if [ -n "$missing" ]; then
+  [ "$offline_lists" = 0 ] || gone "couldn't get Debian's package lists"
+  say "Debian has no package $(printf '%s\n' "$missing" | head -n 1)"
+  exit 1
+fi
 
 say "installing $*"
 # What the packages' own scripts would start at the next boot stays off, too.
@@ -51,12 +95,18 @@ keep_off() { set -- $(units | grep -vxF -- "$before"); [ $# = 0 ] || systemctl d
 # An installation that was cut off (power, memory) would stop every later one.
 [ -z "$(ls -A /var/lib/dpkg/updates 2>/dev/null)" ] || dpkg --configure -a >/dev/null 2>&1 || true
 # apt also reports an error when some other package has been broken for long: these being there counts.
-install() { apt_get install -y --no-remove -- "$@" || installed "$@"; }
-# Lists of yesterday may name a version that's gone by now.
+install() { apt_retry install -y --no-remove -- "$@" || installed "$@"; }
+failed() { # <apt's output>: its last lines, and a note if the network is what's gone
+  printf '%s\n' "$1" | tail -n 20 >&2
+  offline "$1" && gone "couldn't download the packages"
+  exit 1
+}
+# Lists of yesterday may name a version that's gone by now. Without a network, new ones can't be had either.
 if ! out="$(install "$@")"; then
-  [ "$updated" = 0 ] || { printf '%s\n' "$out" | tail -n 20 >&2; exit 1; }
+  if [ "$updated" = 1 ] || offline "$out"; then failed "$out"; fi
   update
-  out="$(install "$@")" || { printf '%s\n' "$out" | tail -n 20 >&2; exit 1; }
+  out="$(install "$@")" || failed "$out"
 fi
 apt-get clean
+rm -f "$NOTE"
 say "done in $(($(date +%s) - started)) s"

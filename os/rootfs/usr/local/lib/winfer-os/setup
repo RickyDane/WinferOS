@@ -164,18 +164,20 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 chmod 0755 "$tmp"
 WINFERD="$HOME_DIR/.local/bin/winferd"
+# Gives up on a download that moves less than 1 KB/s for 30 s, or stalls, and tries again up to 3 times.
+curl_net() { curl -fsSL --connect-timeout 20 --speed-time 30 --speed-limit 1000 --retry 3 "$@"; }
 get() { # <command> <installer's URL> <shell> [arguments]: installs it, unless it's there (they update themselves)
   [ ! -x "$HOME_DIR/.local/bin/$1" ] || return 0
-  curl -fsSL --retry 3 "$2" -o "$tmp/$1.sh" || { echo "couldn't download $2"; return 1; }
+  curl_net "$2" -o "$tmp/$1.sh" || { echo "couldn't download $2"; return 1; }
   chmod 0644 "$tmp/$1.sh"
   sh="$3" script="$tmp/$1.sh"
   shift 3
   as_user CODEX_NON_INTERACTIVE=1 "$sh" "$script" "$@"
 }
 newest_nebula() {
-  tag="v$(curl -fsSL --retry 3 "$WINFER/download/nebula-channel/latest-native.json" | jq -er .version)" || { say "couldn't find the newest Nebula build"; return 1; }
+  curl_net "$WINFER/download/nebula-channel/latest-native.json" -o "$tmp/latest.json" && tag="v$(jq -er .version "$tmp/latest.json")" || { say "couldn't find the newest Nebula build"; return 1; }
   # It's named as soon as the desktop builds are there, which doesn't mean winferd's are.
-  curl -fsSL --retry 3 -o /dev/null "$WINFER/download/$tag/winferd-linux-$(uname -m).tar.gz.sha256" || { say "Nebula $tag has no winferd (yet): try again in a few minutes"; return 1; }
+  curl_net -o /dev/null "$WINFER/download/$tag/winferd-linux-$(uname -m).tar.gz.sha256" || { say "Nebula $tag has no winferd (yet): try again in a few minutes"; return 1; }
   echo "$tag"
 }
 get_winferd() {
