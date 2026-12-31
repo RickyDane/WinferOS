@@ -372,7 +372,11 @@ const GNU_SORT: &str = "/usr/bin/sort.gnu";
 
 fn gnu_sort(args: &[&[u8]]) -> Command {
     let mut c = Command::new(GNU_SORT);
-    c.arg0("sort").args(args.iter().map(|a| OsStr::from_bytes(a))); c
+    c.arg0("sort").args(args.iter().map(|a| OsStr::from_bytes(a)));
+    // We sort by bytes in every locale. In one like en_US, GNU's would give big input another order than small input.
+    let plain = |v: &[u8]| matches!(&v.to_ascii_lowercase()[..], b"c" | b"posix" | b"c.utf-8" | b"c.utf8");
+    if ["LC_ALL", "LC_COLLATE", "LC_CTYPE", "LC_NUMERIC", "LC_TIME", "LANG"].iter().filter_map(|n| var(n)).any(|v| !plain(v) && installed(v)) { c.env("LC_ALL", "C.UTF-8"); }
+    c
 }
 
 /// Half of the memory available, or of what a cgroup leaves. SORT_TEST_BUDGET (bytes) is for the tests.
@@ -494,8 +498,8 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
         warnings(&keys, &all, sep, unique || stable, only);
     }
     let reverse = all.reverse;
-    // -c, -m and --debug stay here.
-    let handable = check.is_none() && !merge && !debug;
+    // -c, -m and --debug stay here, and a list of files from standard input: it has been read already.
+    let handable = check.is_none() && !merge && !debug && from != Some(b"-");
     if handable { hand_over(args, &names) }
     let mut relay_ok = handable && names.len() == 1;
     let limit = if relay_ok { budget() } else { u64::MAX };

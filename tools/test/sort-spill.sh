@@ -8,6 +8,7 @@
 #   GNU=/usr/bin/   where GNU's are
 set -u
 ours="$1"
+[ -x "$ours" ] || { echo "$ours can't be run" >&2; exit 2; } # the PATH would give another sort
 gnu="${GNU:-/usr/bin/}sort"
 work="$(mktemp -d)"
 tmp="$work/tmp"
@@ -44,7 +45,9 @@ for args in "" "-n" "-u" "-s -k2,2" "-r" "-k2,2 -k1,1n" "-f -u" "-k2 -t ' '" "-V
   for f in mid nonl long zero bad; do
     size=$(stat -c %s "$f")
     for lang in "" C C.UTF-8 de_DE.UTF-8; do
-      env PATH="$work/gbin" LC_ALL="$lang" sort "$@" "$f" > want 2> wanterr; rw=$?
+      # Ours sorts by bytes in every locale, so an installed one is compared with GNU's in C.UTF-8.
+      as="$lang"; if [ "$lang" = de_DE.UTF-8 ] && locale -a | grep -qix 'de_DE.utf-\?8'; then as=C.UTF-8; fi
+      env PATH="$work/gbin" LC_ALL="$as" sort "$@" "$f" > want 2> wanterr; rw=$?
       for b in 65536 0; do
         traced env LC_ALL="$lang" SORT_TEST_BUDGET="$b" "$ours" "$@" "$f"
         { cmp -s want got && cmp -s wanterr err && [ "$rw" = "$rg" ]; } || fail "[$args] $f lang=$lang budget $b: differs from GNU's (exit $rg, GNU's $rw): $(head -c 200 err)"
@@ -62,6 +65,23 @@ traced bash -c "cat mid | SORT_TEST_BUDGET=65536 $ours -n"; cmp -s want got || f
 traced bash -c "cat nonl | SORT_TEST_BUDGET=65536 $ours -n"; handed && fail "a small pipe was handed over"
 # Standard input as a file past the budget is handed over with it, unread.
 traced env SORT_TEST_BUDGET=65536 "$ours" -n < mid; cmp -s want got || fail "standard input as a file"; handed || fail "a file on standard input was not handed over"
+
+# A list of files on standard input has been read by us, so it can't be handed over.
+printf 'mid\0nonl\0' > list; env PATH="$work/gbin" sort mid nonl > want
+traced env SORT_TEST_BUDGET=1 "$ours" --files0-from=- < list; { cmp -s want got && [ "$rg" = 0 ]; } || fail "--files0-from=-: $(head -c 200 err)"
+traced env SORT_TEST_BUDGET=1 "$ours" --files0-from=list; { cmp -s want got && handed; } || fail "--files0-from=list"
+# In a language's locale the order doesn't depend on the size: by bytes, handed over (file, pipe) or not.
+lang="$(locale -a | grep -im1 '^[a-z][a-z]_.*utf-\?8')"
+if [ -n "$lang" ]; then
+  printf 'b\nA\na\nB\n-x\nx\n1,5\n1.4\n' > words
+  for v in LC_ALL LANG LC_COLLATE LC_NUMERIC; do
+    for opt in "" -n -f; do
+      env -u LC_ALL -u LANG "$v=$lang" SORT_TEST_BUDGET=99999 "$ours" $opt words > want
+      traced env -u LC_ALL -u LANG "$v=$lang" SORT_TEST_BUDGET=1 "$ours" $opt words; { cmp -s want got && handed; } || fail "$v=$lang $opt: big input in another order"
+      traced env -u LC_ALL -u LANG "$v=$lang" SORT_TEST_BUDGET=1 bash -c "cat words | $ours $opt"; { cmp -s want got && handed; } || fail "$v=$lang $opt: a big pipe in another order"
+    done
+  done
+else echo "a language's locale: skipped (none installed)"; fi
 
 # -o onto an input: GNU's result, handed over or not.
 for opt in "" "-u"; do

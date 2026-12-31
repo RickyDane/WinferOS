@@ -61,7 +61,7 @@ if [ -f "$HERE/tools/$arch/agent-tools" ]; then
   for n in $names; do
     dpkg-divert --quiet --local --no-rename --divert "/usr/bin/$n.gnu" --add "/usr/bin/$n"
     # Debian's sort stays, as /usr/bin/sort.gnu (only if it's still Debian's: not on a machine that has run this before).
-    if [ "$n" = sort ] && [ -f /usr/bin/sort ] && [ ! -L /usr/bin/sort ]; then mv -f /usr/bin/sort /usr/bin/sort.gnu; fi
+    if [ "$n" = sort ] && [ -f /usr/bin/sort ] && [ ! -L /usr/bin/sort ]; then ln -f /usr/bin/sort /usr/bin/sort.gnu; fi
     ln -sf agent-tools "/usr/bin/$n.new" && mv -fT "/usr/bin/$n.new" "/usr/bin/$n"
   done
 fi
