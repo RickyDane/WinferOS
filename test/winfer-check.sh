@@ -305,15 +305,34 @@ rm tests/test_fake.py && commit
 printf 'import time\nimport unittest\n\ntime.sleep(100)\n\n\nclass TestHang(unittest.TestCase):\n    def test_hang(self):\n        pass\n' > tests/test_hang.py
 echo '# changed' >> pkg/one.py
 expect 2 "not checked: tests (importing the tests took too long)" "a test file that hangs on import is not checked after a few seconds" --all
+printf 'import time\nimport unittest\n\ntime.sleep(100)\n\n\nclass TestHang(unittest.TestCase):\n    def test_hang(self):\n        pass\n' > tests/test_hang.py
 start=$SECONDS
 "$check" --all > /dev/null 2>&1 & pid=$!
 for _ in $(seq 100); do pgrep -f winfer-probe > /dev/null && break; sleep 0.1; done
 kill -TERM "$pid"; code=0; wait "$pid" || code=$?
 for _ in $(seq 100); do pgrep -f winfer-probe > /dev/null || break; sleep 0.1; done
 if pgrep -f winfer-probe > /dev/null; then pkill -f winfer-probe; echo "FAILED  the import goes on after winfer-check was ended"; exit 1; fi
-{ [ "$code" = 2 ] || [ "$code" = 143 ]; } && [ $((SECONDS - start)) -lt 15 ] || { echo "FAILED  ended with exit code $code after $((SECONDS - start)) s"; exit 1; }
-echo "ok      ending it while a test hangs on import ends the import too"
+[ "$code" = 143 ] && [ $((SECONDS - start)) -lt 3 ] || { echo "FAILED  ended with exit code $code after $((SECONDS - start)) s"; exit 1; }
+echo "ok      ending it while a test hangs on import ends the import at once"
 rm tests/test_hang.py
+printf 'import unittest\n\nfrom pkg.one import ONE\n\n\nclass TestReal(unittest.TestCase):\n    def test_real(self):\n        self.assertEqual(ONE, 1)\n' > tests/test_real.py
+echo '# changed' >> pkg/one.py
+PYTEST_ADDOPTS=-q expect 2 "not checked: tests (pytest is set up in the environment" "pytest settings in the environment are not passed over" --all
+mkdir -p tests/scratch && echo 'import pytest' > tests/scratch/conftest.py && printf 'tests/scratch/\n' > .gitignore
+expect 2 "not checked: tests (pytest is set up in tests/scratch/conftest.py" "a conftest.py that git ignores is not passed over" --all
+rm -rf tests/scratch && printf '.venv\n__pycache__\n' > .gitignore
+mkdir -p "$work/once"/{pkg,tests,.github/workflows} && cd "$work/once" && git init -q .
+printf '[project]\nname = "once"\nversion = "1"\n' > pyproject.toml
+printf '.venv\n__pycache__\nimports.log\n' > .gitignore
+touch pkg/__init__.py tests/__init__.py && echo 'ONE = 1' > pkg/one.py
+printf 'import unittest\n\nwith open("imports.log", "a") as log:\n    log.write("imported\\n")\n\n\nclass TestOnce(unittest.TestCase):\n    def test_one(self):\n        self.assertEqual(1, 1)\n\n    def test_two(self):\n        self.assertEqual(1, 2)\n' > tests/test_once.py
+printf 'jobs:\n  version:\n    steps:\n      - run: python -m unittest tests.test_once.TestOnce.test_one\n' > .github/workflows/ci.yml
+commit
+echo '# changed' >> pkg/one.py
+expect 1 "FAILED tests" "a CI line that names one test does not decide what --all runs" --all
+[ "$(wc -l < imports.log)" = 1 ] || { echo "FAILED  the module was imported $(wc -l < imports.log) times"; exit 1; }
+echo "ok      a module is imported once"
+
 mkdir -p "$work/empty"/{pkg,tests} && cd "$work/empty" && git init -q .
 printf '[project]\nname = "empty"\nversion = "1"\n' > pyproject.toml
 touch pkg/__init__.py tests/__init__.py && echo 'ONE = 1' > pkg/one.py
