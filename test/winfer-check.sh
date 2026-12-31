@@ -415,6 +415,7 @@ FAILS=50 run_all
 assert "50 failures: the first in full, the others named, the file named" '[ "$got" = 1 ] && grep -qF "not ok 301 - handles input 1" <<< "$out" && grep -qF "not ok 350 - handles input 50" <<< "$out" && grep -q "^full output: " <<< "$out" && [ "${#out}" -lt 12000 ]'
 FAILS=1 GIANT=1 run_all
 assert "a 1.2 MB line after the first failure: the failure survives, the output is bounded" '[ "$got" = 1 ] && grep -qF "not ok 301 - handles input 1" <<< "$out" && [ "${#out}" -lt 12000 ] && grep -q "^full output: " <<< "$out"'
+# shellcheck disable=SC2034 # used by the assertion below
 file="$(grep '^full output: ' <<< "$out" | sed 's/^full output: //')"
 assert "the file has all of it, private to the user (0600 in a 0700 folder)" 'test -f "$file" && [ "$(wc -c < "$file")" -gt 1200000 ] && [ "$(node -e "console.log((require(\"fs\").statSync(process.argv[1]).mode & 0o777).toString(8))" "$file")" = 600 ] && [ "$(node -e "console.log((require(\"fs\").statSync(require(\"path\").dirname(process.argv[1])).mode & 0o777).toString(8))" "$file")" = 700 ]'
 assert "and nothing is left in the project's git status" '[ -z "$(git -C "$work/limit" status --porcelain)" ]'
@@ -443,5 +444,6 @@ assert "a planted link in the temp folder is not followed: no path, nothing writ
 ( cd "$work/limit" && FAILS=50 GIANT=1 "$check" --all > "$work/one.txt" 2>&1 ) &
 ( cd "$work/limit" && FAILS=50 GIANT=1 "$check" --all > "$work/two.txt" 2>&1 ) &
 wait
+# shellcheck disable=SC2034 # used by the assertion below
 one="$(grep '^full output: ' "$work/one.txt" | sed 's/^full output: //')" two="$(grep '^full output: ' "$work/two.txt" | sed 's/^full output: //')"
 assert "two at once: each names its own file, and both files exist" '[ -n "$one" ] && [ -n "$two" ] && [ "$one" != "$two" ] && test -f "$one" && test -f "$two" && grep -q "not ok 301" "$work/one.txt" && grep -q "not ok 301" "$work/two.txt"'
