@@ -38,17 +38,53 @@ function projectOf(language, file, top) {
   return weak ?? (language === 'python' ? top : null)
 }
 
+// A package.json script that really checks something: not missing, `true`, `exit 0`, `echo ...`, npm's placeholder.
+const ownTest = (script) => !!script && !/no test specified|^\s*(true|exit 0|echo)\b/.test(script)
+const pkgJson = (dir) => { try { return JSON.parse(read(path.join(dir, 'package.json'))) } catch { return {} } }
+// A package of a workspace with its own tests or types: it is a project of its own even without a lock file of its own.
+const ownPackage = (d, top) => !EXAMPLE.test(path.relative(top, d)) && (ownTest(pkgJson(d).scripts?.test) || has(d, 'tsconfig.json'))
+// Whether the root's test script runs the tests of every package by itself (so they must not run twice). Unknown: no.
+const WORKSPACE_FILES = ['vitest.workspace.ts', 'vitest.workspace.js', 'vitest.workspace.mjs', 'vitest.workspace.json', 'vitest.projects.ts', 'vitest.projects.js']
+function coversPackages(dir) {
+  const pkg = pkgJson(dir), test = pkg.scripts?.test ?? ''
+  return test.split(/&&|\|\||;/).some((seg) => !/--(filter|projects)\b|\s-F\s/.test(seg) && (
+    (/\bnpm\b.*\s(--workspaces|-ws)\b/.test(seg) && /\btest\b/.test(seg) && !!pkg.workspaces) ||
+    (/\bpnpm\b.*\s(-r|--recursive)\b/.test(seg) && /\btest\b/.test(seg) && has(dir, 'pnpm-workspace.yaml')) ||
+    (/\byarn\s+workspaces\s+run\b.*\btest\b/.test(seg) && !!pkg.workspaces) ||
+    (/\bturbo\b.*\btest\b/.test(seg) && has(dir, 'turbo.json') && /"(test|tests)"\s*:/.test(read(path.join(dir, 'turbo.json')))) ||
+    (/\bnx\s+(run-many|affected)\b.*\btest\b/.test(seg) && has(dir, 'nx.json')) ||
+    (/\blerna\s+run\b.*\btest\b/.test(seg) && has(dir, 'lerna.json'))
+  )) || (/\b(vitest|jest)\b/.test(test) && WORKSPACE_FILES.some((f) => has(dir, f)))
+}
+
 // The JavaScript project of a file: the nearest folder that has its packages for itself, else the outermost one.
 function jsProjectOf(file, top) {
   let outermost = null
   for (const d of above(path.dirname(file), top)) {
     if (!has(d, 'package.json') || MATERIAL.test(path.relative(top, d))) continue
     if (LOCKS.some((l) => has(d, l))) return d
+    if (d !== top && ownPackage(d, top)) return d
     outermost = d
   }
   return outermost
 }
 const jsProjectsBelow = (top) => unique(named(top, ['package.json']).filter((f) => !EXAMPLE.test(f)).map((f) => jsProjectOf(path.join(top, f), top)).filter(Boolean))
+
+// The workspace's packages by name, and whether a package's own entry points are built: a package that depends on one
+// that isn't (say, the root of a monorepo before its build) can't be checked, and says so instead of failing.
+const workspacePackages = (top) => new Map(named(top, ['package.json']).filter((f) => !EXAMPLE.test(f) && !MATERIAL.test(path.dirname(f)))
+  .map((f) => ({ dir: path.join(top, path.dirname(f)), name: pkgJson(path.join(top, path.dirname(f))).name })).filter((p) => p.name).map((p) => [p.name, p.dir]))
+function unbuiltDependency(dir, workspace) {
+  const deps = { ...pkgJson(dir).dependencies, ...pkgJson(dir).devDependencies }
+  for (const name of Object.keys(deps)) {
+    const at = workspace.get(name)
+    if (!at || at === dir) continue
+    const p = pkgJson(at), entries = (function list(x) { return typeof x === 'string' ? [x] : x && typeof x === 'object' ? Object.values(x).flatMap(list) : [] })([p.main, p.module, p.types, p.typings, p.exports])
+      .filter((e) => e.startsWith('./') && !e.includes('*'))
+    if (entries.length && !entries.some((e) => has(at, e))) return name
+  }
+  return null
+}
 
 // The lines in which a project writes down what it's checked with, without comments, titles and messages.
 function commandsOf(top, dir) {
@@ -411,4 +447,4 @@ function plan({ top, base, here, changed, all, fix }) {
   return out
 }
 
-module.exports = { plan, languagesIn, jsProjectOf, jsProjectsBelow, isOurs: (f) => Object.values(FILES).some((re) => re.test(f)) }
+module.exports = { plan, languagesIn, jsProjectOf, jsProjectsBelow, ownTest, coversPackages, workspacePackages, unbuiltDependency, isOurs: (f) => Object.values(FILES).some((re) => re.test(f)) }

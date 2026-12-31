@@ -450,3 +450,63 @@ wait
 # shellcheck disable=SC2034 # used by the assertion below
 one="$(grep '^full output: ' "$work/one.txt" | sed 's/^full output: //')" two="$(grep '^full output: ' "$work/two.txt" | sed 's/^full output: //')"
 assert "two at once: each names its own file, and both files exist" '[ -n "$one" ] && [ -n "$two" ] && [ "$one" != "$two" ] && test -f "$one" && test -f "$two" && grep -q "not ok 301" "$work/one.txt" && grep -q "not ok 301" "$work/two.txt"'
+
+# --- Monorepos: each package's own tests run once; the root's tests only when they are not a placeholder ---
+mono() { # <name> <root test script> <packages> [the one that fails]: npm workspaces, one lock file at the root
+  local d="$work/$1" i want
+  mkdir -p "$d/packages"; cd "$d" || exit 1
+  printf '{"name":"root","private":true,"workspaces":["packages/*"],"scripts":{"test":"%s"}}\n' "$2" > package.json
+  echo '{"name":"root","lockfileVersion":3,"requires":true,"packages":{"":{"name":"root"}}}' > package-lock.json
+  printf 'node_modules\n' > .gitignore
+  for i in $(seq "$3"); do
+    mkdir -p "packages/p$i"; printf '{"name":"p%s","scripts":{"test":"node test.js"}}\n' "$i" > "packages/p$i/package.json"
+    want=$i; [ "$i" = "${4:-0}" ] && want=0
+    printf "require('node:assert').equal(%s, %s)\n" "$i" "$want" > "packages/p$i/test.js"
+  done
+  git init -q . && git add -A && git -c user.name=t -c user.email=t@t commit -qm 1
+}
+mono placeholder 'true' 3 2
+expect 1 "FAILED tests" "a package's own failing tests are run when the root's test script is a placeholder"
+expect 1 "(in packages/p2)" "and named by package" 
+mono passing 'true' 3
+expect 0 "ok     tests in 3 packages" "passing packages are one line, not one line each"
+mono delegating 'npm test --workspaces --if-present' 3 2
+got=0; out="$("$check" --all 2>&1)" || got=$?; [ "${got}" = 1 ] && grep -qF "(all): npm test --silent" <<< "$out" && ! grep -qF "(in packages/" <<< "$out" && echo "ok      a root that runs every package's tests is not run again per package" || { echo "FAILED  root that covers packages (exit ${got:-0}): $out"; exit 1; }
+mono turbo 'turbo run test' 3 2
+printf '{"pipeline":{"test":{}}}\n' > turbo.json; mkdir -p node_modules/.bin
+printf '#!/bin/sh\nfor d in packages/*; do (cd "$d" && npm test --silent) || exit 1; done\n' > node_modules/.bin/turbo && chmod +x node_modules/.bin/turbo
+got=0; out="$("$check" --all 2>&1)" || got=$?; [ "${got}" = 1 ] && grep -qF "(all): npm test" <<< "$out" && ! grep -qF "(in packages/" <<< "$out" && echo "ok      a turbo root with a test pipeline covers the packages" || { echo "FAILED  turbo root (exit ${got:-0}): $out"; exit 1; }
+mono unknown 'node run-all.js' 3 2
+printf "const { execSync } = require('child_process'); const fs = require('fs')\nfor (const p of fs.readdirSync('packages')) execSync('npm test --silent', { cwd: 'packages/' + p, stdio: 'inherit' })\n" > run-all.js
+expect 1 "(in packages/p2)" "a root whose script can't be read: the packages are run, and the failure is named"
+mono examples 'true' 2
+mkdir -p examples/demo fixtures/bad && printf '{"name":"demo","scripts":{"test":"exit 1"}}\n' > examples/demo/package.json && printf '{"name":"bad","scripts":{"test":"exit 1"}}\n' > fixtures/bad/package.json
+printf 'node_modules\n' >> .gitignore; git add -A && git -c user.name=t -c user.email=t@t commit -qm examples
+expect 0 "ok     tests in 2 packages" "examples and fixtures with failing tests of their own are not run"
+mono placeholder-package 'true' 2
+printf '{"name":"p2","scripts":{"test":"echo \\"Error: no test specified\\" && exit 1"}}\n' > packages/p2/package.json; git add -A && git -c user.name=t -c user.email=t@t commit -qm p2
+expect 0 "ok     tests" "a package whose test script is npm's placeholder is not run"
+mono changed 'true' 3
+echo "require('node:assert').equal(2, 0)" > packages/p2/test.js
+expect 1 "(in packages/p2)" "a changed package's failing test is found without --all" ""
+mono many 'true' 50 25
+expect 1 "(in packages/p25)" "50 packages: the failing one is named, the rest are one line" 
+expect 1 "ok     tests in 49 packages" "and the 49 that pass are counted in one line"
+# A package with a tsconfig.json of its own is checked by its own types, too; the root's script is a placeholder.
+mono types 'true' 2
+ln -s "$work/tools/node_modules" node_modules
+echo '{"compilerOptions":{"noEmit":true,"strict":true},"include":["src"]}' > packages/p2/tsconfig.json
+mkdir -p packages/p2/src && echo 'export const a: number = "wrong"' > packages/p2/src/index.ts && printf '{"name":"p2","version":"1.0.0","scripts":{"test":"true"}}\n' > packages/p2/package.json
+git add -A && git -c user.name=t -c user.email=t@t commit -qm types
+expect 1 "FAILED types" "a package's type errors are found when the root has no type check"
+expect 1 "(in packages/p2)" "and named by package"
+# A package that depends on a workspace package whose entry point isn't built yet is not checked, and says so.
+mono unbuilt 'true' 2
+ln -s "$work/tools/node_modules" node_modules
+printf '{"name":"p1","main":"./dist/index.js","scripts":{"test":"true"}}\n' > packages/p1/package.json
+printf '{"name":"p2","dependencies":{"p1":"*"},"scripts":{"test":"node test.js"}}\n' > packages/p2/package.json
+echo "require('node:assert').equal(2, 2)" > packages/p2/test.js; git add -A && git -c user.name=t -c user.email=t@t commit -qm unbuilt
+expect 2 "not checked: tests in packages/p2" "a package with an unbuilt workspace dependency is not checked, and says so"
+mkdir -p packages/p1/dist && echo 'export {}' > packages/p1/dist/index.js && echo '' > packages/p1/dist/index.d.ts
+echo "require('node:assert').equal(2, 0)" > packages/p2/test.js
+expect 1 "(in packages/p2)" "and once it is built, its tests run"
