@@ -434,6 +434,9 @@ JS
 run_all
 assert "an error after 300 warnings is found and shown" '[ "$got" = 1 ] && grep -qF "error: missing thing in src/last.ts(7,3)" <<< "$out" && grep -q "300 lines left out" <<< "$out"'
 cd "$work/limit"
+mkdir "$work/kept"
+got=0; out="$(TMPDIR="$work/kept" FAILS=0 GIANT=1 "$check" --all 2>&1)" || got=$?
+assert "a long output of tests that pass leaves no file" '[ "$got" = 0 ] && [ -z "$(find "$work/kept" -path "*winfer-check-*" -type f)" ]'
 mkdir "$work/ro" && chmod 500 "$work/ro"
 got=0; out="$(TMPDIR="$work/ro" FAILS=1 GIANT=1 "$check" --all 2>&1)" || got=$?
 assert "an unwritable temp folder: the check still works and names no path" '[ "$got" = 1 ] && grep -qF "not ok 301 - handles input 1" <<< "$out" && ! grep -q "full output" <<< "$out"'

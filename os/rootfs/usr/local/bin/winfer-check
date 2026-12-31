@@ -295,19 +295,28 @@ class Capture {
     if (!this.spilled) { this.spilled = true; this.log = openLog(); this.put(this.text); this.text = this.text.slice(0, HEAD) }
     this.put(d); this.tail = (this.tail + d).slice(-2 * TAIL)
   }
-  put(s) { // the file gets at most FILE_MAX characters; a failed write ends it
+  put(s) { // the file gets at most FILE_MAX characters; one that can't be written whole goes away
     const h = this.log
     if (!h || h.written >= FILE_MAX) return
-    try { fs.writeSync(h.fd, s.slice(0, FILE_MAX - h.written)); h.written += Math.min(s.length, FILE_MAX - h.written) } catch { fs.closeSync(h.fd); this.log = null }
+    try { fs.appendFileSync(h.fd, s.slice(0, FILE_MAX - h.written)); h.written += s.length } catch { this.drop() }
   }
-  // The text the checks read, and save(): the path of the file with all of it, made only when the report cuts the output.
-  done() {
-    if (this.total > MEMORY) {
-      if (this.log) fs.closeSync(this.log.fd)
-      const tail = this.tail.slice(-TAIL)
-      return { out: `${this.text}\n… ${this.total - this.text.length - tail.length} characters left out …\n${tail}`, save: () => this.log?.file ?? null }
-    }
-    return { out: this.text, save: () => { const h = openLog(); if (!h) return null; try { fs.writeSync(h.fd, this.text.slice(0, FILE_MAX)) } finally { fs.closeSync(h.fd) } return h.file } }
+  drop() {
+    if (!this.log) return
+    try { fs.closeSync(this.log.fd) } catch {}
+    fs.rmSync(this.log.file, { force: true }); this.log = null
+  }
+  // For a failure's report that was cut: the line that names the file with all of it.
+  save() {
+    if (!this.spilled) { this.log = openLog(); this.put(this.text) }
+    const h = this.log
+    if (!h) return null
+    fs.closeSync(h.fd)
+    return h.written > FILE_MAX ? `the output's first ${FILE_MAX / 1e6} MB: ${h.file}` : `full output: ${h.file}`
+  }
+  done() { // the text the checks read
+    if (!this.spilled) return { out: this.text, save: () => this.save() }
+    const tail = this.tail.slice(-TAIL)
+    return { out: `${this.text}\n… ${this.total - this.text.length - tail.length} characters left out …\n${tail}`, save: () => this.save() }
   }
 }
 function exec(step) {
@@ -318,16 +327,18 @@ function exec(step) {
     const end = (code, signal) => {
       step.after?.()
       if (signal === 'SIGKILL') cap.add('\nKilled, most likely because the machine ran out of memory.')
+      const passed = code === 0 || step.passes?.includes(code) === true
       const { out, save } = cap.done()
       // A step that judges first (the tests of plain unittest) says so in a file, and only then runs.
       if (step.judge) {
         let said = null
         try { said = JSON.parse(fs.readFileSync(step.judge, 'utf8')) } catch {}
         fs.rmSync(path.dirname(step.judge), { recursive: true, force: true })
-        if (!said || said.why) return ok({ ok: false, out: '', notChecked: said?.why ?? (signal === 'SIGALRM' ? 'importing the tests took too long' : 'Python could not check them') })
-        if (code === 0 && !said.done) return ok({ ok: false, out: `${out}\nA test ended the whole run before the others were done.` })
+        if (!said || said.why) return cap.drop(), ok({ ok: false, out: '', notChecked: said?.why ?? (signal === 'SIGALRM' ? 'importing the tests took too long' : 'Python could not check them') })
+        if (code === 0 && !said.done) return ok({ ok: false, out: `${out}\nA test ended the whole run before the others were done.`, save })
       }
-      ok({ ok: code === 0 || step.passes?.includes(code) === true, out, save })
+      if (passed) cap.drop() // only a failure's output is shown, or kept
+      ok({ ok: passed, out, save })
     }
     p.on('error', (e) => { cap.add(e.message); end(1) })
     p.on('close', end)
@@ -391,7 +402,7 @@ async function run(name, step) {
   if (r.notChecked) { missing.push({ name, why: r.notChecked, dir: step.cwd }); return { name, ok: true, notChecked: r.notChecked, command: show(step), output: '' } }
   if (r.native) nativeFor = step.version
   const count = name === 'tests' ? step.count?.(r.out) ?? r.out.match(/^\s*Tests:?\s+(.*)/m)?.[1] : null
-  return { name, ok: r.ok, seconds: +((performance.now() - t) / 1000).toFixed(1), command: show(step), all: step.all, count, output: tidy(name, step.trim?.(r.out) ?? r.out, step.cwd, r.save) }
+  return { name, ok: r.ok, seconds: +((performance.now() - t) / 1000).toFixed(1), command: show(step), all: step.all, count, output: r.ok ? '' : tidy(name, step.trim?.(r.out) ?? r.out, step.cwd, r.save) }
 }
 let nativeFor = null // the project's TypeScript, if the native one answered in its place
 // What the agent gets of a failed check. What fits (150 lines, 8,000 characters, after the old filters) comes out as
@@ -426,7 +437,7 @@ function tidy(name, out, other, save) {
     }
   }
   const log = save?.()
-  return [first > 0 ? `… ${first} lines left out` : null, ...shown.slice(first, i), ...mid, ...shown.slice(t), log ? `full output: ${log}` : null]
+  return [first > 0 ? `… ${first} lines left out` : null, ...shown.slice(first, i), ...mid, ...shown.slice(t), log ?? null]
     .filter((x) => x !== null).join('\n')
 }
 
