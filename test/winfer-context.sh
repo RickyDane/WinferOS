@@ -198,7 +198,7 @@ TURN=again; parts3 s-order "the same prompt again in a session, with a new promp
 grep -q callback3 <<< "$(for i in 1 2 3; do text "s-order.$i"; done)" || fail "the same prompt again didn't find the new file"
 ok "the same prompt again finds the new file"
 
-# --- A file that changed, and the text of a session that a compaction or a clear forgot ---
+# --- A file that changed, repeated places blocks, and damaged state ---
 # The repository is changed in place below; each check says what it expects after each change.
 all() { for i in 1 2 3; do text "$1.$i"; done; }
 count() { all "$1" | grep -c "$2" || true; } # <session> <what>: how many times it's in the text of the three parts
@@ -217,20 +217,6 @@ all s-stale | grep -q 'a + "!"' || fail "the changed file's new text isn't given
 TURN=st3; parts3 s-stale "the same file again, unchanged" 1 2 3
 [ "$(count s-stale 'changed since')" = 0 ] && [ "$(count s-stale '^## src/callback.ts (')" = 0 ] || fail "an unchanged file is given again"
 ok "a changed file is given again, marked as changed; an unchanged one is not"
-
-# Compaction and clear: what was given is no longer in the context, so it's given again. Resume keeps the context.
-printf 'export function resolveCallback(a: string) { return a }\n' > "$repo/src/callback.ts"
-TURN=cp1; parts3 s-cp "a session before a compaction" 1 2 3
-printf '{"session_id":"s-cp","source":"resume"}' | "$script" --session-start || fail "a resumed session's SessionStart failed"
-TURN=cp2; parts3 s-cp "after a resume, the same prompt" 1 2 3
-[ "$(count s-cp '^## src/callback.ts (')" = 0 ] || fail "after a resume the given file is given again"
-printf '{"session_id":"s-cp","source":"compact"}' | "$script" --session-start || fail "a compaction's SessionStart failed"
-TURN=cp3; parts3 s-cp "after a compaction, the same prompt" 1 2 3
-[ "$(count s-cp '^## src/callback.ts (complete)')" = 1 ] || fail "after a compaction the given file isn't given again"
-printf '{"session_id":"s-cp","source":"clear"}' | "$script" --session-start || fail "a clear's SessionStart failed"
-TURN=cp4; parts3 s-cp "after a clear, the same prompt" 1 2 3
-[ "$(count s-cp '^## src/callback.ts (complete)')" = 1 ] || fail "after a clear the given file isn't given again"
-ok "compaction and clear forget what was given; resume keeps it"
 
 # Repeat: the places block of a name is given once, and again only when its lines changed.
 TURN=pl1; parts3 s-pl "places at the first prompt" 1 2 3
@@ -265,10 +251,6 @@ done
 [ "$(all s-pa-a)" = "$(all s-pa-b)" ] || fail "parallel: the two sessions differ"
 ok "parallel sessions, a changed file: each gives the change once, with the same text"
 
-# The hook never fails a prompt: a garbled or empty SessionStart is nothing to act on.
-printf 'garbage' | "$script" --session-start || fail "a garbled SessionStart failed the prompt"
-printf '' | "$script" --session-start || fail "an empty SessionStart failed the prompt"
-ok "a garbled or empty SessionStart does nothing and fails nothing"
 
 # The first prompt of a session gives what it gives today: fresh sessions agree with the reference.
 TURN=fin; parts3 s-fin "the first prompt of a new session" 1 2 3

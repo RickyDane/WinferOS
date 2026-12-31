@@ -481,20 +481,7 @@ function hook(part) {
   if (text) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } }))
 }
 
-// SessionStart after /compact or /clear: the text given is no longer in the context, so the next prompt gives it again.
-function forget() {
-  try {
-    const { session_id: id = '', source = '' } = JSON.parse(fs.readFileSync(0, 'utf8'))
-    if (!id || (source !== 'compact' && source !== 'clear')) return
-    const dir = path.join(process.env.XDG_RUNTIME_DIR || path.join(os.homedir(), '.cache'), 'winfer-context')
-    const key = path.join(dir, crypto.createHash('sha256').update(id).digest('hex').slice(0, 16))
-    fs.writeFileSync(`${key}.${process.pid}.tmp`, '{}', { mode: 0o600 })
-    fs.renameSync(`${key}.${process.pid}.tmp`, `${key}.json`)
-  } catch {} // a hook never fails a prompt
-}
-
 const args = process.argv.slice(2)
 if (args[0] === '--hook') hook(args[1] ? Number.parseInt(args[1]) : 0)
-else if (args[0] === '--session-start') forget()
 else if (args.length && args[0] !== '--help' && args[0] !== '-h') console.log(pack(gather(args.join(' '), process.cwd(), {})).filter(Boolean).join('\n'))
 else console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 11).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))

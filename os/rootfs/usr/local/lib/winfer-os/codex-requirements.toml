@@ -3,13 +3,6 @@
 [hooks]
 managed_dir = "/usr/local/bin"
 
-[[hooks.SessionStart]]
-
-[[hooks.SessionStart.hooks]]
-type = "command"
-command = "/usr/local/bin/winfer-context --session-start"
-timeout = 5
-
 [[hooks.UserPromptSubmit]]
 
 [[hooks.UserPromptSubmit.hooks]]
