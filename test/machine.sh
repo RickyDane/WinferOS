@@ -71,6 +71,7 @@ ok "the native type checker runs" has "$(agent "$LIB/typescript/lib/tsc --versio
 
 echo "--- context with the prompt"
 ok "Claude Code's settings are valid" jq -e '.hooks.UserPromptSubmit[0].hooks | length == 3' /etc/claude-code/managed-settings.d/50-winfer-os.json
+ok "and a SessionStart hook that forgets the given text after a compaction" jq -e '.hooks.SessionStart[0].hooks[0].command | endswith("winfer-context --session-start")' /etc/claude-code/managed-settings.d/50-winfer-os.json
 ok "so are Codex's" python3 -c 'import tomllib; tomllib.load(open("/etc/codex/requirements.toml", "rb"))["hooks"]["UserPromptSubmit"]'
 dir="$(runuser -u "$USER_NAME" -- mktemp -d)"
 agent "cd $dir && git init -q . && echo 'export const sayHello = () => 1' > greet.js && echo 'TOKEN=sayHello' | tee .env app.env >/dev/null && echo 'sayHello()' > use.js && echo unrelated > other.js && ln -s /etc/winfer-os.conf sayHello.md && git add -A && git -c user.name=t -c user.email=t@t commit -qm 1"

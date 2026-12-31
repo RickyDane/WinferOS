@@ -1,6 +1,13 @@
 {
   "parentSettingsBehavior": "merge",
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "/usr/local/bin/winfer-context --session-start", "timeout": 5 }
+        ]
+      }
+    ],
     "UserPromptSubmit": [
       {
         "hooks": [
