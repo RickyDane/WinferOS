@@ -129,8 +129,9 @@ function rank(root, files, about) {
   for (const f of git(root, 'log', '-n', '400', '--no-merges', '--name-only', '--format=', '--no-renames').split('\n')) if (f) often.set(f, (often.get(f) ?? 0) + 1)
   for (const e of scores.values()) e.score *= prior(e.f) * (1 + 0.25 * Math.log2(1 + (often.get(e.f) ?? 0)))
   // What a file that fits imports may be where it happens; a test names what it's about by importing it.
+  let idx = null // built the first time a file needs it
   for (const e of [...scores.values()].sort((a, b) => b.score - a.score).slice(0, 10)) {
-    const seen = importsOf(root, e.f, files)
+    const seen = importsOf(root, e.f, (idx ??= fileIndex(files)))
     for (const f of seen) {
       const to = scores.get(f) ?? { f, score: 0, hits: 0, strong: false }
       to.score += (e.score * (isTest(e.f) ? 0.5 : 0.3)) / Math.sqrt(seen.length)
@@ -145,19 +146,31 @@ function rank(root, files, about) {
   return [...scores.values()].sort((a, b) => b.score - a.score)
 }
 
+// The code files by the names an import of them would use, built once: a search of all files for each import is slow in a big repository.
+function fileIndex(files) {
+  const stem = new Map(), py = new Map(), rs = new Map()
+  const add = (m, k, x) => { const l = m.get(k); if (l) l.push(x); else m.set(k, [x]) }
+  for (const x of files) {
+    if (!isCode(x)) continue
+    add(stem, x.replace(/(\/(index|mod|__init__))?\.\w+$/, ''), x)
+    if (x.endsWith('.py')) for (let j = x.indexOf('/'); j >= 0; j = x.indexOf('/', j + 1)) add(py, x.slice(j + 1, -3), x)
+    if (x.endsWith('.rs')) { const seg = x.split('/'), last = seg.length - 1; if (last >= 1) add(rs, seg[last].slice(0, -3), x); if (seg[last] === 'mod.rs' && last >= 2) add(rs, seg[last - 1], x) }
+  }
+  return { stem, py, rs }
+}
 // The files of this repository a file imports, by what the languages' import lines look like.
-function importsOf(root, f, files) {
+function importsOf(root, f, idx) {
   const text = read(root, f)
   if (!text || !isCode(f)) return []
   const dir = path.dirname(f), out = new Set()
-  const byStem = (stem) => files.filter((x) => x.replace(/(\/(index|mod|__init__))?\.\w+$/, '') === stem && isCode(x))
+  const byStem = (stem) => idx.stem.get(stem) ?? []
   for (const m of text.matchAll(/(?:from|import|require\()\s*['"](\.[^'"]+)['"]/g)) for (const x of byStem(path.join(dir, m[1]).replace(/\.[cm]?[jt]sx?$/, ''))) out.add(x)
   for (const m of text.matchAll(/^\s*from\s+(\.*)([\w.]*)\s+import\s+\(?([\w, ]*)/gm)) {
     const name = m[2].replaceAll('.', '/')
     if (m[1]) for (const s of name ? [name] : m[3].split(/,\s*/)) for (const x of byStem(path.join(dir, '../'.repeat(m[1].length - 1), s))) out.add(x)
-    else if (name.includes('/')) for (const x of files) if (x.endsWith(`/${name}.py`)) out.add(x)
+    else if (name.includes('/')) for (const x of idx.py.get(name) ?? []) out.add(x)
   }
-  if (f.endsWith('.rs')) for (const m of text.matchAll(/\b(?:crate|super|self)::(\w+)|^\s*(?:pub )?mod (\w+);/gm)) for (const x of files) if (new RegExp(`/${m[1] ?? m[2]}(/mod)?\\.rs$`).test(x)) out.add(x)
+  if (f.endsWith('.rs')) for (const m of text.matchAll(/\b(?:crate|super|self)::(\w+)|^\s*(?:pub )?mod (\w+);/gm)) for (const x of idx.rs.get(m[1] ?? m[2]) ?? []) out.add(x)
   out.delete(f)
   return [...out].slice(0, 12)
 }
@@ -238,10 +251,23 @@ function facts(root, cwd) {
   return `${out.join('\n')}\n`
 }
 
+// The order of rg's paths: by their parts, compared as bytes, so that "a-b/x" comes after "a/x" (as rg --sort=path gives).
+const byPath = (a, b) => {
+  const x = a.split('/'), y = b.split('/')
+  for (let i = 0; i < Math.min(x.length, y.length); i++) { const c = Buffer.compare(Buffer.from(x[i]), Buffer.from(y[i])); if (c) return c }
+  return x.length - y.length
+}
 // Every line with a name, if they're spread over several files: for whoever has to change them all.
 function places(root, name) {
-  const r = spawnSync('rg', ['-n', '-w', '--no-heading', '--color=never', '--hidden', '--glob=!.git', '--max-columns=200', '--sort=path', '-F', name, '.'], { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 24, timeout: 3000 })
-  const lines = (r.stdout ?? '').split('\n').filter(Boolean).map((l) => l.slice(2)).filter((l) => !FOREIGN.test(l.split(':')[0]))
+  const r = spawnSync('rg', ['-n', '-w', '--no-heading', '--color=never', '--hidden', '--glob=!.git', '--max-columns=200', '-F', name, '.'], { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 24, timeout: 3000 })
+  // Grouped by file and sorted here: rg's own sort runs on one thread, and a file's lines stay in their order.
+  const byFile = new Map()
+  for (const l of (r.stdout ?? '').split('\n').filter(Boolean).map((l) => l.slice(2)).filter((l) => !FOREIGN.test(l.split(':')[0]))) {
+    const f = l.split(':')[0]
+    if (!byFile.has(f)) byFile.set(f, [])
+    byFile.get(f).push(l)
+  }
+  const lines = [...byFile.keys()].sort(byPath).flatMap((f) => byFile.get(f))
   const files = unique(lines.map((l) => l.split(':')[0]))
   if (files.length < 3 || lines.length > 150) return lines.length > 150 ? `## ${name}: ${lines.length} lines in ${files.length} files\n` : ''
   let out = `## Every line with the word ${name} (${lines.length} in ${files.length} files)\n`, at = ''
@@ -339,34 +365,118 @@ function pack(list) {
   return parts.map((p, i) => (p === (i ? OPEN : INTRO) ? '' : `${p}</winfer-context>`))
 }
 
+// --- The parts of a prompt ---
+
+// The parts run as processes at once, and one of them gathers for all. They meet in folders named for the session, the
+// working folder and the prompt, one per generation: `<prompt>.1`, then `<prompt>.2` and so on. A folder is made whole with
+// its owner in it and renamed into place, so it's there with an owner or not at all, and only one part can make each
+// generation. The owner writes parts.json; each part marks read-<part> once it has its text, and the last one to mark
+// removes the folder. A generation whose owner died before it wrote the parts, or that a part has read from already,
+// is superseded by the next one, and removed. Nothing waits on a timer: a folder that no part comes back to is swept
+// by a later run.
+const WAIT = 18_000 // ms a part waits for its owner; a hook is killed at 25 s
+const JOIN = 30_000 // ms: parts older than this are from an earlier prompt, which a cancelled turn may have left; siblings come within seconds
+const OLD = 600_000 // ms: a folder nothing has touched for this long is left over
+
+const readIn = (...p) => { try { return fs.readFileSync(path.join(...p), 'utf8') } catch { return null } }
+// A process's state and start time (Linux; elsewhere nothing): a pid that another process has taken since, or a zombie, is dead.
+const procOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' ') } catch { return [] } }
+const alive = (owner) => {
+  const [pid, start = ''] = owner.split(' ')
+  if (!(Number(pid) > 0)) return false
+  try { process.kill(Number(pid), 0) } catch (e) { if (e.code !== 'EPERM') return false }
+  const f = procOf(pid)
+  return f.length ? f[0] !== 'Z' && f[19] === start : start === ''
+}
+// Made whole, then renamed: the rename fails if the generation is there already.
+const claim = (dir, turn, n) => {
+  const tmp = fs.mkdtempSync(path.join(dir, 'tmp-'))
+  try {
+    fs.writeFileSync(path.join(tmp, 'owner'), `${process.pid} ${procOf(process.pid)[19] ?? ''}`, { mode: 0o600 })
+    fs.renameSync(tmp, `${turn}.${n}`)
+    return true
+  } catch (e) {
+    fs.rmSync(tmp, { recursive: true, force: true })
+    if (e.code === 'EEXIST' || e.code === 'ENOTEMPTY') return false
+    throw e
+  }
+}
+// The generations of a prompt, oldest first.
+const generations = (dir, turn) => {
+  const base = path.basename(turn)
+  return fs.readdirSync(dir).flatMap((e) => {
+    const n = e.startsWith(`${base}.`) ? Number(e.slice(base.length + 1)) : 0
+    return Number.isInteger(n) && n > 0 ? [{ n, path: path.join(dir, e) }] : []
+  }).sort((a, b) => a.n - b.n)
+}
+// A part that has read already, or parts that are old, are from a prompt that some part never came for: not to be taken.
+const stale = (folder, part) => {
+  try { return fs.existsSync(path.join(folder, `read-${part}`)) || Date.now() - fs.statSync(path.join(folder, 'parts.json')).mtimeMs > JOIN } catch { return true }
+}
+// Folders nothing will come back to: those of the session's earlier prompts (a session's prompts come one after another,
+// so theirs are over or killed), and any that nothing has touched for ten minutes.
+const sweep = (dir, session, turn) => {
+  const mine = path.basename(turn)
+  for (const e of fs.readdirSync(dir)) { // a folder that can't be read or removed is left for later
+    const p = path.join(dir, e), earlier = session !== '' && e.startsWith(`${session}.`) && !e.startsWith(`${mine}.`) && e !== mine
+    try { if (!e.endsWith('.json') && (earlier || Date.now() - fs.statSync(p).mtimeMs > OLD)) fs.rmSync(p, { recursive: true, force: true }) } catch {}
+  }
+}
+// The last part to have its text removes the folder: the prompt may come again. A part that read an older generation
+// is a member of the newest too (the older one was superseded under it), so it counts there as well.
+const finish = (dir, turn, n, part) => {
+  for (const g of generations(dir, turn)) {
+    if (g.n < n) continue
+    try {
+      fs.writeFileSync(path.join(g.path, `read-${part}`), '')
+      if (!part || Array.from({ length: PARTS }, (_, i) => fs.existsSync(path.join(g.path, `read-${i + 1}`))).every(Boolean)) fs.rmSync(g.path, { recursive: true, force: true })
+    } catch {} // the folder is gone already
+  }
+}
+
 function hook(part) {
   let event
   try { event = JSON.parse(fs.readFileSync(0, 'utf8')) } catch { return }
   const { prompt = '', cwd = process.cwd(), session_id: id = '' } = event
   const dir = path.join(process.env.XDG_RUNTIME_DIR || path.join(os.homedir(), '.cache'), 'winfer-context')
   const key = path.join(dir, crypto.createHash('sha256').update(id).digest('hex').slice(0, 16))
-  const turn = `${key}.${crypto.createHash('sha256').update(prompt).digest('hex').slice(0, 16)}`
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-  // The first of the parts' processes gathers for all.
-  let mine = true
-  try { fs.mkdirSync(`${turn}.lock`) } catch { mine = false }
-  if (mine) {
+  const turn = `${key}.${crypto.createHash('sha256').update(JSON.stringify([prompt, cwd])).digest('hex').slice(0, 16)}`
+  const pause = new Int32Array(new SharedArrayBuffer(4))
+  // This part is the owner of its folder: it gathers for all, and writes the parts for the others.
+  const gathers = (folder) => {
+    try { sweep(dir, id ? path.basename(key) : '', turn) } catch {}
     let session = {}
     try { session = JSON.parse(fs.readFileSync(`${key}.json`, 'utf8')) } catch {}
     let parts = []
     try { parts = pack(gather(prompt, cwd, session)) } catch {}
-    fs.writeFileSync(`${turn}.new`, JSON.stringify(parts), { mode: 0o600 })
-    fs.renameSync(`${turn}.new`, `${turn}.parts`)
+    fs.writeFileSync(path.join(folder, 'parts.tmp'), JSON.stringify(parts), { mode: 0o600 })
+    fs.renameSync(path.join(folder, 'parts.tmp'), path.join(folder, 'parts.json'))
     if (id) fs.writeFileSync(`${key}.json`, JSON.stringify(session), { mode: 0o600 })
+    return parts
   }
-  let parts = null
-  for (const until = Date.now() + 18_000; !parts && Date.now() < until;) {
-    try { parts = JSON.parse(fs.readFileSync(`${turn}.parts`, 'utf8')) } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5) }
+  let parts = null, n = 0
+  try {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    let known = null // the newest generation as last seen: listing the folder is slow where sessions have piled up, so only when that one is gone
+    for (const until = Date.now() + WAIT; !parts && Date.now() < until;) {
+      if (!known || !fs.existsSync(known.path)) known = generations(dir, turn).at(-1) ?? null
+      const last = known, owner = last && readIn(last.path, 'owner')
+      if (!last) { if (claim(dir, turn, 1)) { n = 1; known = { n, path: `${turn}.1` }; parts = gathers(known.path) } }
+      else if (owner !== null) {
+        const text = readIn(last.path, 'parts.json')
+        if (text !== null && !stale(last.path, part)) { n = last.n; parts = JSON.parse(text) }
+        else if ((text === null && alive(owner)) || owner === null) { /* its owner is still gathering, or it is going */ }
+        else if (claim(dir, turn, last.n + 1)) { fs.rmSync(last.path, { recursive: true, force: true }); n = last.n + 1; known = { n, path: `${turn}.${n}` }; parts = gathers(known.path) }
+      }
+      if (!parts) Atomics.wait(pause, 0, 0, 5)
+    }
+  } catch {
+    // No folder to be had (read-only, full): each part gathers for itself, which comes to the same.
+    if (!parts) try { parts = pack(gather(prompt, cwd, {})) } catch {}
   }
   const text = part ? parts?.[part - 1] : parts?.filter(Boolean).join('\n')
   if (text) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } }))
-  // Whoever is last cleans up: the same prompt may come again.
-  if (!part || part === PARTS) setTimeout(() => { fs.rmSync(`${turn}.lock`, { recursive: true, force: true }); fs.rmSync(`${turn}.parts`, { force: true }) }, part ? 300 : 0)
+  if (parts && n) finish(dir, turn, n, part)
 }
 
 const args = process.argv.slice(2)
