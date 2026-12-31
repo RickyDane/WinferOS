@@ -565,42 +565,16 @@ fn open_or_die(name: &'static [u8]) -> In {
     input(name).unwrap_or_else(|e| die(2, [b"open failed: ", &quoted_if(name)[..], b": ", error_text(e).as_bytes()].concat()))
 }
 
-/// A run read a line at a time, with the line it has ready as its head. With one plain numeric key, the number of the head is parsed once.
-struct Source { f: In, end: u8, buf: Vec<u8>, at: usize, done: bool, head: Vec<u8>, live: bool, num: HeadNum }
-
-/// The number of a line's key when the sort is by one plain numeric key, as the sort of a text has it.
-type HeadNum = Option<(bool, Vec<u8>, Vec<u8>)>;
-
-fn head_num(o: &Order, l: &[u8]) -> HeadNum {
-    match o.keys {
-        [k] if k.how.kind == b'n' && !(k.how.dictionary || k.how.fold || k.how.printing) => {
-            let (n, _) = num(k.of(l, o.sep));
-            Some((n.0, n.1.to_vec(), n.2.to_vec()))
-        }
-        _ => None,
-    }
-}
-
-/// The order of two heads: as `o.full`, with the numbers already there.
-fn cmp_heads(a: &Source, b: &Source, o: &Order) -> Ordering {
-    match (&a.num, &b.num) {
-        (Some(x), Some(y)) => {
-            let (x, y): (Num, Num) = ((x.0, &x.1[..], &x.2[..]), (y.0, &y.1[..], &y.2[..]));
-            let c = if o.keys[0].how.reverse { by_num(&y, &x) } else { by_num(&x, &y) };
-            c.then_with(|| o.last(&a.head, &b.head))
-        }
-        _ => o.full(&a.head, &b.head),
-    }
-}
+/// A run read a line at a time, with the line it has ready as its head.
+struct Source { f: In, end: u8, buf: Vec<u8>, at: usize, done: bool, head: Vec<u8>, live: bool }
 
 impl Source {
-    fn run(f: In, end: u8) -> Source { Source { f, end, buf: Vec::new(), at: 0, done: false, head: Vec::new(), live: false, num: None } }
+    fn run(f: In, end: u8) -> Source { Source { f, end, buf: Vec::new(), at: 0, done: false, head: Vec::new(), live: false } }
     /// Makes the next line the head; false at the end. A last line without an end is still a line.
-    fn advance(&mut self, o: &Order) {
+    fn advance(&mut self) {
         let mut head = std::mem::take(&mut self.head);
         self.live = self.next(&mut head);
         self.head = head;
-        self.num = if self.live { head_num(o, &self.head) } else { None };
     }
     /// The next line into `line`, without its end; false at the end.
     fn next(&mut self, line: &mut Vec<u8>) -> bool {
@@ -627,11 +601,11 @@ impl Source {
 /// Writes the lines of all sources in order. Of equal lines, the earlier source's comes first: -u keeps the first, -s the input's order.
 fn merge_sources(srcs: &mut [Source], o: &Order, out: &mut impl FnMut(&[u8])) {
     let (mut prev, mut have) = (Vec::new(), false);
-    for s in srcs.iter_mut() { s.advance(o) }
+    for s in srcs.iter_mut() { s.advance() }
     loop {
         let mut best: Option<usize> = None;
         for i in 0..srcs.len() {
-            if srcs[i].live && best.is_none_or(|b| cmp_heads(&srcs[i], &srcs[b], o) == Less) { best = Some(i) }
+            if srcs[i].live && best.is_none_or(|b| o.full(&srcs[i].head, &srcs[b].head) == Less) { best = Some(i) }
         }
         let Some(b) = best else { return };
         let s = &mut srcs[b];
@@ -639,7 +613,7 @@ fn merge_sources(srcs: &mut [Source], o: &Order, out: &mut impl FnMut(&[u8])) {
             out(&s.head);
             if o.unique { prev.clone_from(&s.head); have = true }
         }
-        s.advance(o);
+        s.advance();
     }
 }
 

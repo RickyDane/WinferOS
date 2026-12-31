@@ -196,7 +196,7 @@ def one(x):
         except ValueError: return tool, a, lang, inp, None, None
         if log:
             with open(log) as f: spilled = 'O_TMPFILE' in f.read()
-            os.remove(log); open(os.path.join(SPILL_LOG, '%s-%d' % ('spill' if spilled else 'memory', seed)), 'w').close()
+            os.remove(log); open(os.path.join(SPILL_LOG, '%s-%s-%d' % ('spill' if spilled else 'memory', 'test' if budget else 'plain', seed)), 'w').close()
         res.append(q + (tree(d) if wr else None,))
     if wr: reset(d)
     # Accepted: GNU's grep takes a repeated anchor in two ways, depending on the locale; its sed can't put copies named with * into another folder.
@@ -232,7 +232,7 @@ if __name__ == '__main__':
                             if x.get(k) != y.get(k): print('  file', k, str(x.get(k))[:120], '|', str(y.get(k))[:120]); break
             worst = max(worst, bad / n)
             print(t, 'same', ok, 'different', bad, '%.1f s' % (__import__('time').time() - began), dict(kinds), flush=True)
-            if SPILL_LOG and t == 'sort': print('sort calls of ours under strace: %d, of which wrote temporary runs: %d' % (len(os.listdir(SPILL_LOG)), sum(x.startswith('spill') for x in os.listdir(SPILL_LOG))), flush=True)
+            if SPILL_LOG and t == 'sort': print('sort calls of ours under strace: %d, of which wrote temporary runs: %d, of those without a test budget: %d' % (len(os.listdir(SPILL_LOG)), sum(x.startswith('spill') for x in os.listdir(SPILL_LOG)), sum(x.startswith('spill-plain') for x in os.listdir(SPILL_LOG))), flush=True)
     subprocess.run('chmod -R u+rwx /dev/shm/full* %s; rm -rf /dev/shm/full* %s' % (os.path.dirname(base), os.path.dirname(base)), shell=True, stderr=subprocess.DEVNULL)
     # A few known oddities of GNU's turn up in some runs (see README.md).
     sys.exit(worst > 0.005)
