@@ -62,7 +62,8 @@ jobs:
           - { arch: arm64, runner: ubuntu-24.04-arm, qemu: qemu-system-arm qemu-efi-aarch64 }
           - { arch: amd64, runner: ubuntu-24.04, qemu: qemu-system-x86 ovmf }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    # arm64 is emulated, and takes 20 to 30 minutes.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
