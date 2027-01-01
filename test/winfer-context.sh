@@ -348,6 +348,20 @@ out="$(loose "$ledger" "It fails with 'amount out of range: too large.' since to
 grep -q 'src/limits.ts' <<< "$out" && ! grep -q 'src/other.ts' <<< "$out" || fail "a quoted message that the code has isn't looked for as it is"
 ok "a quoted message that the code has is looked for as it is"
 
+# What a prompt starts with: a pasted issue's heading, its number or a path is a task, an agent's own command isn't.
+n=0
+for start in '## Describe the bug
+' '# ' '#4798 ' '/home/me/ledger: '; do
+  n=$((n + 1)); out="$(loose "$ledger" "${start}The ledgerfmt rounding is wrong for negative amounts" "start-$n")"
+  grep -q 'src/ledgerfmt.ts' <<< "$out" || fail "a prompt that starts with '$start' gets no files"
+done
+ok "a prompt that starts with a heading, an issue's number or a path gets its files"
+for start in '/review ' '/fix-issue ' '!cat '; do
+  n=$((n + 1)); out="$(loose "$ledger" "${start}the ledgerfmt rounding for negative amounts" "start-$n")"
+  [ -z "$out" ] || fail "a command ('$start') was taken for a task"
+done
+ok "an agent's own command (/review, !cat) isn't a task"
+
 # Codex has one hook for the whole text, without a part: where no folder for the state is there yet, it's made.
 whole="$(mktemp -d)"; git -C "$whole" init -q; printf 'export function roundCents(x) { return x }\n' > "$whole/cents.js"; mkdir "$whole/.run"
 git -C "$whole" add cents.js; git -C "$whole" -c user.name=t -c user.email=t@t commit -qm init
