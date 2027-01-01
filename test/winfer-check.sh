@@ -549,23 +549,23 @@ printf '{"name":"root","workspaces":["p/*"],"scripts":{"test":"npm run test:all"
 out="$(node -e "const l=require('$lib'); console.log(l.rootTestCoverage(process.cwd()))")"; [ "$out" = covers ] && echo "ok      vitest projects in its config are followed through npm run" || { echo "FAILED  vitest projects: $out"; exit 1; }
 
 # What the check before the packages' own tests found must still be found.
-commit() { git add -A && git -c user.name=t -c user.email=t@t commit -qm more; }
+save_all() { git add -A && git -c user.name=t -c user.email=t@t commit -qm more; }
 for root in 'npm test --workspaces' 'node all.js' true; do
   mono "deleted-${root//[^a-z]/}" "$root" 2
   echo 'require("child_process").execSync("npm test --workspaces", { stdio: "inherit" })' > all.js
-  echo 'require("./x.js")' > packages/p1/test.js; echo > packages/p1/x.js; commit; rm packages/p1/x.js
+  echo 'require("./x.js")' > packages/p1/test.js; echo > packages/p1/x.js; save_all; rm packages/p1/x.js
   expect 1 "FAILED tests" "a deleted file of a package breaks its tests, with the root's test script '$root'" ""
 done
 mono own-lock 'node all.js' 2; echo > all.js
 mkdir -p site/node_modules && echo '{"name":"site","dependencies":{"p1":"1"},"scripts":{"test":"exit 3"}}' > site/package.json && echo '{}' > site/package-lock.json
-echo '{"name":"p1","main":"dist/index.js"}' > packages/p1/package.json; commit
+echo '{"name":"p1","main":"dist/index.js"}' > packages/p1/package.json; save_all
 expect 1 "(in site)" "a folder with its own lock file is checked whatever the root runs, and with its dependencies from the registry"
-mono echoing 'x' 1; echo '{"name":"root","workspaces":["packages/*"],"scripts":{"test":"echo testing && exit 3"}}' > package.json; commit
+mono echoing 'x' 1; echo '{"name":"root","workspaces":["packages/*"],"scripts":{"test":"echo testing && exit 3"}}' > package.json; save_all
 expect 1 "FAILED tests" "a test script that says something first is a test script"
-mono not-watching 'npm test -w p2' 2 2; printf '{"name":"p1","scripts":{"test":"node test.js --watchAll=false"}}\n' > packages/p1/package.json; commit
+mono not-watching 'npm test -w p2' 2 2; printf '{"name":"p1","scripts":{"test":"node test.js --watchAll=false"}}\n' > packages/p1/package.json; save_all
 expect 1 "FAILED tests" "npm's -w names a workspace, it doesn't wait for changes"
-sed -i.bak 's/npm test -w p2/true/' package.json; rm package.json.bak; echo 'process.exit(3)' > packages/p1/test.js; commit
+sed -i.bak 's/npm test -w p2/true/' package.json; rm package.json.bak; echo 'process.exit(3)' > packages/p1/test.js; save_all
 expect 1 "(in packages/p1)" "--watchAll=false doesn't wait for changes"
 mono root-runner true 2; echo '{"name":"root","workspaces":["packages/*"],"devDependencies":{"vitest":"3"}}' > package.json
-mkdir -p node_modules/.bin && printf '#!/bin/sh\nexit 0\n' > node_modules/.bin/vitest && chmod +x node_modules/.bin/vitest; commit
+mkdir -p node_modules/.bin && printf '#!/bin/sh\nexit 0\n' > node_modules/.bin/vitest && chmod +x node_modules/.bin/vitest; save_all
 expect 0 "weren't run separately" "the root's vitest runs without a test script, and the packages' tests not a second time"
