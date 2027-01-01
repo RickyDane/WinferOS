@@ -21,11 +21,13 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const opt = { fix: false, all: false, exact: false, json: false, prepare: false, 'only-js': false, since: 'HEAD' }
+const opt = { fix: false, all: false, exact: false, json: false, prepare: false, 'only-js': false, checks: null, since: 'HEAD', budget: 0 }
 const args = process.argv.slice(2)
 while (args.length) {
   const a = args.shift()
   if (/^--(fix|all|exact|json|prepare|only-js)$/.test(a)) opt[a.slice(2)] = true
+  else if (a.startsWith('--checks=')) opt.checks = new Set(a.slice(9).split(','))
+  else if (/^--budget=\d+$/.test(a)) opt.budget = Number(a.slice(9))
   else if (a === '--since' && args.length) opt.since = args.shift()
   else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 16).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0) }
   else quit(`unknown option: ${a}`)
@@ -33,20 +35,24 @@ while (args.length) {
 function quit(text) { console.error(`winfer-check: ${text}`); process.exit(2) }
 
 // Ends what it started, too: an agent's time limit may reach only this process.
+function endChildren() {
+  const children = new Map()
+  try {
+    for (const p of fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
+      let stat = ''
+      try { stat = fs.readFileSync(`/proc/${p}/stat`, 'utf8') } catch { continue }
+      const parent = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
+      children.set(parent, [...(children.get(parent) ?? []), Number(p)])
+    }
+  } catch {}
+  const all = [...(children.get(process.pid) ?? [])]
+  for (const p of all) all.push(...(children.get(p) ?? []))
+  for (const p of all) try { process.kill(p, 'SIGTERM') } catch {}
+}
 for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]]) {
   process.on(signal, () => {
-    const children = new Map()
-    try {
-      for (const p of fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
-        let stat = ''
-        try { stat = fs.readFileSync(`/proc/${p}/stat`, 'utf8') } catch { continue }
-        const parent = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
-        children.set(parent, [...(children.get(parent) ?? []), Number(p)])
-      }
-    } catch {}
-    const all = [...(children.get(process.pid) ?? [])]
-    for (const p of all) all.push(...(children.get(p) ?? []))
-    for (const p of all) try { process.kill(p, 'SIGTERM') } catch {}
+    endChildren()
+    try { partial() } catch {}
     process.exit(code)
   })
 }
@@ -65,12 +71,21 @@ if (!base) quit("no project here or above; run the project's own checks")
 const pkg = root ? JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) : {}
 const scripts = pkg.scripts ?? {}
 const deps = { ...pkg.dependencies, ...pkg.devDependencies }
+// What the root's tests do with the packages' ('none', 'covers', 'unknown', see check-languages). A vitest or jest of the
+// root's is run here even without a test script, and looks for tests in all folders.
+const runner = ['vitest', 'jest'].some((t) => deps[t] && bins().some((d) => fs.existsSync(path.join(d, t))))
+const coverage = root ? languages.rootTestCoverage(root) : 'none', rootCover = coverage === 'none' && runner ? 'unknown' : coverage
+const allowed = (name) => !opt.checks || opt.checks.has(name)
 
 const git = (...a) => spawnSync('git', a, { cwd: base, encoding: 'utf8', maxBuffer: 2 ** 28 })
 const list = (r) => r.stdout.split('\0').filter(Boolean)
 let changed = [], others = [] // others: those for check-languages.js, with the deleted ones
 // JavaScript projects of their own in folders below this one: they're checked there. With their changed files.
-const nested = new Map()
+const nested = new Map() // folder -> its changed files (a folder with a lock file of its own, or a package whose tests run)
+const scope = new Map() // folder -> { checks: 'tests,types' (only these), all: run all its tests }
+const scoped = (dir) => scope.get(dir) ?? {}
+const ownChecks = (dir) => { const c = languages.packageChecks(dir); return [c.tests && 'tests', c.types && 'types'].filter(Boolean).join(',') }
+const runTests = (dir, all) => { nested.set(dir, [...(nested.get(dir) ?? [])]); scope.set(dir, { checks: languages.hasLock(dir) ? null : ownChecks(dir) || null, all: all || !!scoped(dir).all }) }
 if (!opt.prepare && (!opt.all || opt.fix)) {
   const diff = git('diff', '--name-only', '--relative', '--no-renames', '-z', '--diff-filter=d', opt.since, '--')
   if (diff.status !== 0 && !opt.all) quit(diff.stderr.trim().split('\n')[0] || 'git diff failed; use --all')
@@ -79,19 +94,34 @@ if (!opt.prepare && (!opt.all || opt.fix)) {
   changed = [...new Set([...list(diff), ...list(git('ls-files', '--others', '--exclude-standard', '-z'))])]
   if (!changed.length && !deleted.length && !opt.all) quit(`nothing differs from ${opt.since} in ${base}; use --since <ref> or --all`)
   others = [...changed, ...deleted].filter(languages.isOurs).map((f) => path.join(base, f))
+  // What every test may depend on (a lock file, the root's manifest or config): then the root's tests all run.
+  const shared = /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|(vite|vitest|jest|babel)\.config\.\w+)$/
+  const manifest = /(^|\/)(package\.json|tsconfig[^/]*\.json)$/
+  let allTests = false
   const elsewhere = new Set()
   for (const f of [...changed, ...deleted]) {
-    const dir = languages.isOurs(f) ? null : languages.jsProjectOf(path.join(base, f), base)
-    if (!dir || dir === root) continue
-    elsewhere.add(f)
-    nested.set(dir, [...(nested.get(dir) ?? []), f])
+    if (languages.isOurs(f)) continue
+    const abs = path.join(base, f), dir = languages.packageDirOf(abs, base), locked = languages.jsProjectOf(abs, base)
+    if (locked && locked !== root && languages.hasLock(locked)) { elsewhere.add(f); nested.set(locked, [...(nested.get(locked) ?? []), f]); continue }
+    if (!dir) { if (shared.test(f) || manifest.test(f) || deleted.includes(f)) allTests = true; continue }
+    // Inside a package: its own tests, when the root doesn't run the packages' tests itself (else the root runs all).
+    if (manifest.test(f) || shared.test(f) || deleted.includes(f)) { if (rootCover === 'none') { if (ownChecks(dir)) runTests(dir, true) } else allTests = true; continue }
+    if (rootCover === 'none' && ownChecks(dir)) runTests(dir, false)
   }
   changed = changed.filter((f) => !elsewhere.has(f))
   deleted = deleted.filter((f) => !elsewhere.has(f) && !languages.isOurs(f))
-  // What every test may depend on: then all tests run.
-  if (deleted.length || changed.some((f) => /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|tsconfig[^/]*\.json|(vite|vitest|jest|babel)\.config\.\w+)$/.test(f))) opt.allTests = true
+  if (allTests) opt.allTests = true
+  // With all changed, the root's own tests run whole: each package's tests then run as they are, once.
+  if (opt.allTests && rootCover === 'none') for (const dir of languages.packageDirsBelow(base)) if (dir !== root && !nested.has(dir) && (languages.hasLock(dir) || ownChecks(dir))) runTests(dir, true)
 }
-if (opt.all) for (const dir of languages.jsProjectsBelow(base)) if (dir !== root && !nested.has(dir)) nested.set(dir, [])
+// --all: a package with a lock file of its own is checked as before; one without, by its own tests and types,
+// when the root's test script doesn't run the packages' tests (else the root does, or is all there is).
+if (opt.all) for (const dir of languages.packageDirsBelow(base)) {
+  if (dir === root || nested.has(dir)) continue
+  if (languages.hasLock(dir)) { nested.set(dir, []); scope.set(dir, { all: true }); continue }
+  if (rootCover !== 'none') continue
+  if (ownChecks(dir)) { nested.set(dir, []); scope.set(dir, { checks: ownChecks(dir), all: true }) }
+}
 const code = changed.filter((f) => /\.([cm]?[jt]sx?|vue|svelte)$/.test(f))
 
 // The project's own tools, from node_modules here or in a workspace root above.
@@ -229,7 +259,10 @@ function tests() {
     return code.length ? { cmd: bin('jest'), args: ['--coverage=false', '--passWithNoTests', '--findRelatedTests', ...code] } : null
   }
   // No way to tell which tests a change concerns: run them all.
-  if (installed && scripts.test && !/no test specified/.test(scripts.test) && (opt.all || code.length || opt.allTests)) return { cmd: 'npm', args: ['test', '--silent'], all: true }
+  if (installed && languages.ownTest(scripts.test) && (opt.all || code.length || opt.allTests)) {
+    if (languages.watches(scripts.test)) { missing.push({ name: 'tests', why: 'its test script waits for changes, so it would never end here: run it by hand', dir: root, minor: false }); return null }
+    return { cmd: 'npm', args: ['test', '--silent'], all: true }
+  }
   return null
 }
 
@@ -338,7 +371,7 @@ function exec(step) {
         if (code === 0 && !said.done) return ok({ ok: false, out: `${out}\nA test ended the whole run before the others were done.`, save })
       }
       if (passed) cap.drop() // only a failure's output is shown, or kept
-      ok({ ok: passed, out, save })
+      ok({ ok: passed, out, save, code })
     }
     p.on('error', (e) => { cap.add(e.message); end(1) })
     p.on('close', end)
@@ -386,11 +419,19 @@ async function types(step) {
   return own
 }
 
+// What ended is kept, for a time limit's report (see partial).
 async function run(name, step) {
+  const r = await runStep(name, step)
+  const again = finished.findIndex((f) => f.name === name && !f.where) // after a fix it has run a second time
+  if (again >= 0) finished.splice(again, 1)
+  if (!r.notChecked) finished.push(r)
+  return r
+}
+async function runStep(name, step) {
   if (step.parts) {
     const t = performance.now(), todo = [...step.parts], done = []
     // Each takes a core and some hundred megabytes.
-    const next = async () => { for (let s; (s = todo.shift());) done.push(await run(name, s)) }
+    const next = async () => { for (let s; (s = todo.shift());) done.push(await runStep(name, s)) }
     await Promise.all(Array.from({ length: Math.max(1, Math.min(4, Math.floor(os.totalmem() / 2 ** 31))) }, next))
     // Parts that were not checked are missing, not results; the others still are.
     const real = done.filter((r) => !r.notChecked)
@@ -402,7 +443,7 @@ async function run(name, step) {
   if (r.notChecked) { missing.push({ name, why: r.notChecked, dir: step.cwd }); return { name, ok: true, notChecked: r.notChecked, command: show(step), output: '' } }
   if (r.native) nativeFor = step.version
   const count = name === 'tests' ? step.count?.(r.out) ?? r.out.match(/^\s*Tests:?\s+(.*)/m)?.[1] : null
-  return { name, ok: r.ok, seconds: +((performance.now() - t) / 1000).toFixed(1), command: show(step), all: step.all, count, output: r.ok ? '' : tidy(name, step.trim?.(r.out) ?? r.out, step.cwd, r.save) }
+  return { name, ok: r.ok, seconds: +((performance.now() - t) / 1000).toFixed(1), command: show(step), all: step.all, count, output: r.ok ? '' : tidy(name, step.trim?.(r.out) ?? r.out, step.cwd, r.save) || `no output; exit code ${r.code}` }
 }
 let nativeFor = null // the project's TypeScript, if the native one answered in its place
 // What the agent gets of a failed check. What fits (150 lines, 8,000 characters, after the old filters) comes out as
@@ -448,6 +489,7 @@ function together(own, more) {
 }
 
 // The JavaScript project in a folder below, by a winfer-check of its own.
+let workspace = null
 async function inFolder(dir, files) {
   const where = path.relative(process.cwd(), dir) || '.'
   const { dependencies, devDependencies } = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
@@ -455,7 +497,17 @@ async function inFolder(dir, files) {
     missing.push({ name: 'JavaScript', why: "its packages aren't installed", dir, minor: !files.length })
     return []
   }
-  const flags = ['fix', 'all', 'exact'].filter((o) => opt[o]).map((o) => `--${o}`)
+  // With a lock file of its own it has them from the registry, built.
+  const needs = languages.hasLock(dir) ? null : languages.unbuiltDependency(dir, workspace ??= languages.workspacePackages(base))
+  if (needs) {
+    // Everything that would run here needs the build, or the linters that don't: all of them are named.
+    const c = languages.packageChecks(dir), deps = { ...dependencies, ...devDependencies }
+    const linters = Object.keys(deps).some((d) => /^(eslint|prettier|@biomejs\/biome|oxlint)$/.test(d))
+    const names = [c.tests && allowed('tests') && 'tests', c.types && allowed('types') && 'types', allowed('lint') && linters && 'lint'].filter(Boolean)
+    for (const name of names.length ? names : ['tests']) missing.push({ name, why: `${needs} isn't built: its entry point is missing`, dir, minor: false })
+    return []
+  }
+  const flags = [opt.fix && '--fix', opt.exact && '--exact', (opt.all || scoped(dir).all) && '--all', scoped(dir).checks && `--checks=${scoped(dir).checks}`].filter(Boolean)
   const r = await exec({ cmd: process.execPath, args: [__filename, '--only-js', '--json', '--since', opt.since, ...flags], cwd: dir })
   let answer
   try { answer = JSON.parse(r.out) } catch {
@@ -463,7 +515,46 @@ async function inFolder(dir, files) {
     return []
   }
   missing.push(...answer.missing)
-  return answer.checks.map((c) => ({ ...c, command: `${c.command} (in ${where})`, where }))
+  return answer.checks.map((c) => ({ ...c, command: `${c.command} (in ${where})`, where, note: packageNote(c) }))
+}
+
+// A package's own test that fails while the root has no test script that runs the packages': the line says so, and
+// names a service or setting that the output asks for. It still fails.
+function packageNote(c) {
+  if (c.name !== 'tests' || c.ok || rootCover !== 'none') return undefined
+  const need = /\b(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|getaddrinfo|Connection refused|DATABASE_URL|REDIS_URL|MONGO(DB)?_URI|environment variable)\b/i.exec(c.output ?? '')
+  return `the package's own test script; the root has none${need ? `; it may need a service or setting (${need[0]})` : ''}`
+}
+
+// The checks as they're shown: the root's, the failures below, and the packages' passes as one line per check.
+function arrange(top, below) {
+  const passedBelow = below.filter((r) => r.ok && r.where)
+  const collapsed = [...Map.groupBy(passedBelow, (r) => r.name)].flatMap(([name, rs]) => rs.length > 1 ? [{ name, ok: true, group: rs.length, seconds: Math.max(...rs.map((r) => r.seconds)) }] : rs)
+  return [...top, ...below.filter((r) => !r.ok || !r.where), ...collapsed].filter((r) => !r.notChecked)
+}
+
+// The lines of a report: the checks, what wasn't checked, the notes, then the output of each failure.
+function report(shown, results, notes) {
+  const place = (dir) => { const at = dir && path.relative(process.cwd(), dir); return at ? ` in ${at}` : '' }
+  const lines = []
+  for (const r of shown) {
+    if (r.group) { lines.push(`ok     ${r.name} in ${r.group} packages, the slowest ${r.seconds}s`); continue }
+    lines.push(`${r.ok ? 'ok    ' : 'FAILED'} ${r.name} ${r.seconds}s${r.name === 'tests' ? ` (${r.all ? 'all' : 'related to the change'}${r.count ? `: ${r.count}` : ''})` : ''}: ${r.command.length > 110 ? `${r.command.slice(0, 110)}…` : r.command}${r.note ? ` — ${r.note}` : ''}`)
+  }
+  for (const [text, group] of Map.groupBy(missing, (m) => `${m.name}|${m.why}`)) lines.push(`not checked: ${text.split('|')[0]}${group.length > 3 ? ` in ${group.length} folders, such as${place(group[0].dir).slice(3)}` : group.map((m) => place(m.dir)).filter(Boolean).join(' and')} (${group[0].why})`)
+  lines.push(...notes)
+  for (const r of results.filter((r) => !r.ok)) lines.push(`\n--- ${r.name}${r.where ? ` in ${r.where}` : ''}\n${r.output}`)
+  return lines
+}
+
+// A time limit (a hook gives --all 15 seconds) ends it with SIGTERM: what had ended is still reported, and the rest is
+// named as not checked, so that nothing ended is lost.
+const finished = []
+function partial() {
+  const ended = finished.filter((r) => !r.notChecked)
+  if (opt.json) return fs.writeSync(1, `${JSON.stringify({ ok: false, incomplete: true, checks: ended.map((r) => ({ ...r, output: r.ok ? undefined : r.output })), missing, skipped: [] }, null, 1)}\n`)
+  const notes = ['not checked: the rest, because the time ran out before they had ended']
+  fs.writeSync(1, `${report(arrange(ended.filter((r) => !r.where), ended.filter((r) => r.where)), ended, notes).join('\n')}\n`)
 }
 
 async function main() {
@@ -474,11 +565,14 @@ async function main() {
     return
   }
   const contents = () => (opt.all ? hash(git('diff', opt.since).stdout) : '') + changed.map((f) => { try { return hash(fs.readFileSync(path.join(base, f))) } catch { return '' } }).join()
+  // A root whose test script is real but isn't known to run the packages' tests: they weren't run separately, and say so.
+  const own = rootCover === 'unknown' && !opt['only-js'] ? languages.packageDirsBelow(base).filter((d) => d !== root && (languages.packageChecks(d).tests || languages.packageChecks(d).types)) : []
+  if (own.length && (opt.all || changed.some((f) => own.includes(languages.packageDirOf(path.join(base, f), base))))) missing.push({ name: 'tests', why: "the packages' own tests and types weren't run separately: the root's test script isn't known to run them", minor: true })
   const more = opt['only-js'] ? { types: [], tests: [], lint: [], format: [], missing: [], examples: [] } : languages.plan({ top: repository ?? base, base, here, changed: others, all: opt.all, fix: opt.fix })
   missing.push(...more.missing)
   if (!installed && (opt.all || code.length)) missing.push({ name: 'JavaScript', why: "its packages aren't installed", dir: root })
-  const check = [['types', together(root && typeCheck(), more.types)], ['tests', together(root && tests(), more.tests)]].filter(([, s]) => s)
-  const fixLint = together(root && lint(opt.fix), more.lint), fixFormat = together(root && format(opt.fix), more.format)
+  const check = [['types', allowed('types') && together(root && typeCheck(), more.types)], ['tests', allowed('tests') && together(root && tests(), more.tests)]].filter(([, s]) => s)
+  const fixLint = allowed('lint') ? together(root && lint(opt.fix), more.lint) : null, fixFormat = allowed('lint') ? together(root && format(opt.fix), more.format) : null
   const tidyUp = [['lint', fixLint], ['format', fixFormat]].filter(([, s]) => s)
   // The fixes run beside the checks, as they rarely change more than the looks.
   const before = contents()
@@ -494,35 +588,36 @@ async function main() {
     return done
   }
   const folders = opt['only-js'] ? [] : [...nested], below = []
-  const nextFolder = async () => { for (let f; (f = folders.shift());) below.push(...(await inFolder(...f))) }
+  const nextFolder = async () => { for (let f; (f = folders.shift());) { const got = await inFolder(...f); below.push(...got); finished.push(...got.filter((r) => !r.notChecked)) } }
+  const workers = Math.max(2, Math.min(os.cpus().length, Math.floor(os.totalmem() / 2 ** 30), 4))
   let [checked, tidied] = await Promise.all([
     Promise.all(check.map(([n, s]) => run(n, s))),
     opt.fix ? fixes() : Promise.all(tidyUp.map(([n, s]) => run(n, s))),
-    nextFolder(),
-    nextFolder(),
+    ...Array.from({ length: workers }, nextFolder),
   ])
   // A linter's fix can change what the code does, and a check may have read a file half written.
   if (opt.fix && contents() !== before) {
     checked = await Promise.all(checked.map((r, i) => (linted !== before || !r.ok ? run(...check[i]) : r)))
   }
   const results = [...checked, ...tidied, ...below].filter((r) => !r.notChecked)
-  const place = (dir) => { const at = dir && path.relative(process.cwd(), dir); return at ? ` in ${at}` : '' }
+  const shown = arrange([...checked, ...tidied], below)
   if (!results.length && !missing.length) quit("found no type check, tests, linter or formatter to run here; run the project's own checks")
   const names = new Set([...results, ...missing].map((r) => r.name))
   const skipped = ['types', 'tests', 'lint', 'format'].filter((n) => !names.has(n))
   const passed = results.every((r) => r.ok), complete = missing.every((m) => m.minor)
   if (opt.json) console.log(JSON.stringify({ ok: passed && complete, checks: results.map((r) => ({ ...r, output: r.ok ? undefined : r.output })), missing, skipped }, null, 1))
   else {
-    for (const r of results) {
-      console.log(`${r.ok ? 'ok    ' : 'FAILED'} ${r.name} ${r.seconds}s${r.name === 'tests' ? ` (${r.all ? 'all' : 'related to the change'}${r.count ? `: ${r.count}` : ''})` : ''}: ${r.command.length > 110 ? `${r.command.slice(0, 110)}…` : r.command}`)
-    }
-    for (const [text, group] of Map.groupBy(missing, (m) => `${m.name}|${m.why}`)) console.log(`not checked: ${text.split('|')[0]}${group.length > 3 ? ` in ${group.length} folders, such as${place(group[0].dir).slice(3)}` : group.map((m) => place(m.dir)).filter(Boolean).join(' and')} (${group[0].why})`)
-    if (more.examples.length) console.log(`not checked: ${more.examples.length > 3 ? `${more.examples.length} examples with projects of their own` : more.examples.map((d) => path.relative(process.cwd(), d)).join(', ')} (run it there)`)
-    if (skipped.length) console.log(`not run: ${skipped.join(', ')} (nothing found for it, or the change has no such files)`)
-    if (passed && !missing.length) console.log("These are the project's own tools: running them again gives the same result.")
-    if (nativeFor) console.log(`Types: by the native TypeScript, which found the same as the project's ${nativeFor} here (--exact runs that one).`)
-    for (const r of results.filter((r) => !r.ok)) console.log(`\n--- ${r.name}${r.where ? ` in ${r.where}` : ''}\n${r.output}`)
+    const notes = []
+    if (more.examples.length) notes.push(`not checked: ${more.examples.length > 3 ? `${more.examples.length} examples with projects of their own` : more.examples.map((d) => path.relative(process.cwd(), d)).join(', ')} (run it there)`)
+    if (skipped.length) notes.push(`not run: ${skipped.join(', ')} (nothing found for it, or the change has no such files)`)
+    if (passed && !missing.length) notes.push("These are the project's own tools: running them again gives the same result.")
+    if (nativeFor) notes.push(`Types: by the native TypeScript, which found the same as the project's ${nativeFor} here (--exact runs that one).`)
+    const text = report(shown, results, notes).join('\n')
+    if (text) console.log(text)
   }
   process.exitCode = !passed ? 1 : complete ? 0 : 2
 }
+// --budget=N: the report of what had ended, at N seconds, and the children ended, before a caller's own limit ends it: a
+// pipe that the caller has closed by then takes nothing.
+if (opt.budget) setTimeout(() => { endChildren(); try { partial() } catch {}; process.exit(124) }, opt.budget * 1000).unref()
 main()
