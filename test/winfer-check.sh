@@ -653,3 +653,8 @@ project running-fail '{"test":"node slow-fail.js"}'; commit
 echo 'console.log("not ok 1 - broke"); setTimeout(() => {}, 60000)' > slow-fail.js
 got=0; out="$("$check" --all --budget=3 2>&1)" || got=$?
 assert "a time limit shows the first failure of a check still running, marked as incomplete" '[ "$got" = 124 ] && grep -q "incomplete: still running" <<< "$out" && grep -q "not ok 1 - broke" <<< "$out"'
+
+project empty-lines '{"test":"node empty-lines.js"}'; commit
+echo 'process.stdout.write("\n".repeat(200000) + "  Tests: 3 passed\n")' > empty-lines.js
+got=0; out="$(timeout 10 "$check" --all 2>&1)" || got=$?
+assert "a run that prints 200,000 empty lines takes no longer for it" '[ "$got" = 0 ] && grep -q "ok     tests.*3 passed" <<< "$out"'
