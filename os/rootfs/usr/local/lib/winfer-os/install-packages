@@ -61,13 +61,18 @@ unknown() { # prints the names that aren't packages
 }
 # apt's words for a link that's gone. A 404 or a bad checksum is not that: the lists or the mirror are out of date.
 offline() { printf '%s\n' "$1" | grep -Eq 'Could not (resolve|connect)|Temporary failure resolving|Network is unreachable|Unable to connect|Connection (failed|reset by peer|refused|timed out)|Error reading from server'; }
-# apt again while the link is only flaky: a reset, or a moment without it. apt keeps its partial files and goes on from
-# there. Gives up once the link has been gone for 40 s.
+# How many bytes apt has so far, from its partial files: a retry goes on from them, and progress resets the wait.
+progress() { du -sk /var/cache/apt/archives/partial /var/lib/apt/lists/partial 2>/dev/null | awk '{s += $1} END {print s + 0}'; }
+# apt again while the link is only flaky: a reset, a silence of 10 s, or a moment without it. apt keeps its partial files
+# and goes on from them. Until a byte has come it gives up after 40 s; after that, after 240 s without progress: what
+# 2.2 could take, its apt's 120 s silence and then one more try of the whole install.
 apt_retry() {
-  start="$(date +%s)" pause=1
+  pause=1 got=0 seen="$(progress)" quiet="$(date +%s)"
   while :; do
     rc=0; out="$(apt_get "$@")" || rc=$?
-    if ! offline "$out" || [ $(($(date +%s) - start)) -ge 40 ]; then printf '%s\n' "$out"; return $rc; fi
+    t="$(date +%s)"; cur="$(progress)"
+    [ "$cur" = "$seen" ] || { seen="$cur" got=1 quiet="$t"; }
+    if [ "$rc" = 0 ] || ! offline "$out" || [ $((t - quiet)) -ge $((got ? 240 : 40)) ]; then printf '%s\n' "$out"; return $rc; fi
     sleep "$pause"
     [ "$pause" -ge 8 ] || pause=$((pause * 2))
   done
@@ -78,14 +83,20 @@ gone() { # <what>: says so, and leaves a note, with the time, for the ones that 
   exit 1
 }
 
-# The network was gone for the one before this one, which this one had been waiting behind: its answer is this one's.
-# What's in apt's cache still installs without the network, so that's tried first.
+# A caller that was waiting when the network went takes its answer, unless the link is back: one bounded request
+# to the first package source, of its own, settles that. What's in apt's cache installs without the network first.
+link_back() {
+  uri="$(apt-get indextargets --format '$(URI)' 2>/dev/null | sed -n 's|^\(https\{0,1\}://[^ ]*\)$|\1|p' | head -n 1)"
+  [ -n "$uri" ] && curl -s -o /dev/null --connect-timeout 2 --max-time 3 -- "$uri"
+}
 if why="$(refused)"; then
-  apt_get install -y --no-download --no-remove -- "$@" >/dev/null && installed "$@" || { say "$why (the install before this one found that)"; exit 1; }
-  apt-get clean
-  rm -f "$NOTE"
-  say "done in $(($(date +%s) - started)) s"
-  exit 0
+  if apt_get install -y --no-download --no-remove -- "$@" >/dev/null && installed "$@"; then
+    apt-get clean
+    rm -f "$NOTE"
+    say "done in $(($(date +%s) - started)) s"
+    exit 0
+  fi
+  link_back || { say "$why (the install before this one found that)"; exit 1; }
 fi
 
 updated=0 offline_lists=0
