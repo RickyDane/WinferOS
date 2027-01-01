@@ -36,18 +36,7 @@ function quit(text) { console.error(`winfer-check: ${text}`); process.exit(2) }
 
 // Ends what it started, too: an agent's time limit may reach only this process.
 function endChildren() {
-  const children = new Map()
-  try {
-    for (const p of fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
-      let stat = ''
-      try { stat = fs.readFileSync(`/proc/${p}/stat`, 'utf8') } catch { continue }
-      const parent = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
-      children.set(parent, [...(children.get(parent) ?? []), Number(p)])
-    }
-  } catch {}
-  const all = [...(children.get(process.pid) ?? [])]
-  for (const p of all) all.push(...(children.get(p) ?? []))
-  for (const p of all) try { process.kill(p, 'SIGTERM') } catch {}
+  for (const p of descendants(process.pid)) try { process.kill(p, 'SIGTERM') } catch {}
 }
 for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]]) {
   process.on(signal, () => {
@@ -134,6 +123,8 @@ function bins(from = root) {
 }
 const isInstalled = (dir, needs) => !Object.keys(needs).length || bins(dir).some((d) => fs.existsSync(path.dirname(d)) || fs.existsSync(path.join(d, '../../.pnp.cjs')))
 const installed = !root || isInstalled(root, deps)
+// The install that gives the project its packages, by its lock file.
+const installCommand = (dir = root ?? here) => { const has = (n) => fs.existsSync(path.join(dir, n)); return has('pnpm-lock.yaml') ? 'pnpm install' : has('yarn.lock') ? 'yarn install' : has('bun.lock') || has('bun.lockb') ? 'bun install' : has('package-lock.json') ? 'npm ci' : 'npm install' }
 const bin = (name) => bins().map((d) => path.join(d, name)).find((f) => fs.existsSync(f)) ?? null
 const uses = (tool) => Object.values(scripts).some((s) => new RegExp(`(^|[\\s;&|])${tool}(\\s|$)`).test(s))
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16)
@@ -277,6 +268,7 @@ function script(name, tool, fix) {
 }
 
 function lint(fix) {
+  if (!installed) return null // its tools are in node_modules: without them nothing is run, and the note says so
   const own = script(/(^|:)lint$/, '(vp lint|eslint|biome|oxlint)', fix)
   if (own) return own
   const files = opt.all && !fix ? ['.'] : code
@@ -289,6 +281,7 @@ function lint(fix) {
 }
 
 function format(fix) {
+  if (!installed) return null
   const own = script(/(^|:)(format|fmt|prettier)(:check)?$/, '(vp fmt|prettier|biome)', fix)
   if (own) return own
   const files = opt.all && !fix ? ['.'] : changed
@@ -352,16 +345,95 @@ class Capture {
     return { out: `${this.text}\n… ${this.total - this.text.length - tail.length} characters left out …\n${tail}`, save: () => this.save() }
   }
 }
-function exec(step) {
+// The children of a process, and theirs, from /proc.
+function descendants(pid) {
+  const children = new Map()
+  try {
+    for (const p of fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
+      let stat = ''
+      try { stat = fs.readFileSync(`/proc/${p}/stat`, 'utf8') } catch { continue }
+      const parent = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
+      children.set(parent, [...(children.get(parent) ?? []), Number(p)])
+    }
+  } catch {}
+  const all = [...(children.get(pid) ?? [])]
+  for (const p of all) all.push(...(children.get(p) ?? []))
+  return all
+}
+// Clock ticks of CPU time used by a process and its children: it moves while the run works.
+function cpuOf(pid) {
+  let ticks = 0
+  for (const p of [pid, ...descendants(pid)]) {
+    try { const v = fs.readFileSync(`/proc/${p}/stat`, 'utf8').slice(0).split(')').pop().trim().split(' '); ticks += Number(v[11]) + Number(v[12]) } catch {}
+  }
+  return ticks
+}
+function stopTree(pid) {
+  const all = [pid, ...descendants(pid)]
+  for (const p of all) try { process.kill(p, 'SIGTERM') } catch {}
+  setTimeout(() => { for (const p of new Set([...all, ...descendants(pid)])) try { process.kill(p, 'SIGKILL') } catch {} }, 2000).unref()
+}
+
+// The summary of a test run that had failures: from here on it can only be FAILED.
+// (The space at a line's start is the line's own: \s takes line ends too, and many empty lines then take minutes.)
+const FAILED_SUMMARY = new RegExp([
+  /^[^\S\r\n\u2028\u2029]*[1-9]\d* failing\b/, // mocha
+  /^[^\S\r\n\u2028\u2029]*Tests:?\s+(?:[^\n]*\|\s*)?[1-9]\d* failed\b/, // jest, vitest
+  /^# fail [1-9]\d*\s*$/, // node:test
+  /^=+ .*\b[1-9]\d* failed\b.* in [\d.]+s\b/, // pytest
+].map((e) => e.source).join('|'), 'm')
+// The program a shell says it doesn't have: 'sh: 1: eslint: not found', 'bash: eslint: command not found'.
+function missingTool(out) {
+  const m = /(?:^|\n)(?:(?:sh|bash|dash|zsh): (?:\d+: |line \d+: )?)?([\w@./-]+): (?:not found|command not found)/.exec(out)
+  return m ? path.basename(m[1]) : null
+}
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const namedIn = (text, tool) => new RegExp(`(^|[^\\w@./-])${escapeRe(tool)}($|[^\\w@./-])`).test(text)
+// What a step runs, with the script of the project behind npm test or npm run X.
+function stepText(step) {
+  const base = step.shown ?? [path.basename(step.cmd), ...(step.args ?? [])].join(' ')
+  const args = step.cmd === 'npm' ? step.args ?? [] : []
+  const own = args[0] === 'test' ? scripts.test : args[0] === 'run' ? scripts[args[1]] : ''
+  return `${base} ${own ?? ''}`
+}
+
+// The checks that are running now: a time limit's report shows the first failure one of them has printed so far.
+const running = new Set()
+const IDLE_MS = 10_000, WINDOW = 4000
+function exec(step, name = '') {
   return new Promise((ok) => {
     const p = spawn(step.cmd, step.args, { cwd: step.cwd ?? root, env: { ...process.env, CI: process.env.CI || 'true', ...cached, ...step.env }, stdio: ['ignore', 'pipe', 'pipe'] })
     const cap = new Capture()
-    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => cap.add(d))
-    const end = (code, signal) => {
+    const entry = { name, step, cap, started: Date.now() }
+    running.add(entry)
+    let recent = '', failures = false, quiet = Date.now(), busy = Date.now(), cpu = -1, stopped = false
+    // A run that printed a summary with failures, and then nothing for 10 seconds while it used no CPU, doesn't end by
+    // itself (a server it left open, say): it's stopped, as its result is known. No other run is: with all passed, more
+    // may come, and ok needs the exit code.
+    const watch = setInterval(() => {
+      if (!failures || stopped) return
+      const now = Date.now(), t = cpuOf(p.pid)
+      if (t - cpu >= 10) busy = now
+      cpu = t
+      if (now - Math.max(quiet, busy) >= IDLE_MS) { stopped = true; stopTree(p.pid) }
+    }, 1000)
+    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { quiet = Date.now(); if (!failures) { recent = (recent + d).slice(-WINDOW - d.length); failures = FAILED_SUMMARY.test(recent); recent = recent.slice(-WINDOW) } cap.add(d) })
+    const end = (code, signal, waited) => {
+      // A limit from outside ends the whole group, this process too: its own signal is about to come, and reports.
+      if (!stopped && !waited && (signal === 'SIGTERM' || code === 143)) return void setTimeout(end, 500, code, signal, true)
+      clearInterval(watch)
+      running.delete(entry)
       step.after?.()
       if (signal === 'SIGKILL') cap.add('\nKilled, most likely because the machine ran out of memory.')
-      const passed = code === 0 || step.passes?.includes(code) === true
+      if (stopped) cap.add(`\nThe run printed its failures and then nothing for ${IDLE_MS / 1000} s, with no CPU use: it doesn't end by itself, so winfer-check stopped it.`)
       const { out, save } = cap.done()
+      if (stopped) return ok({ ok: false, out, save, code: null })
+      // A program the script names and the shell doesn't have: not a failure of the code, nothing was checked.
+      if (code === 127) {
+        const tool = missingTool(out)
+        if (tool && namedIn(stepText(step), tool)) { cap.drop(); return ok({ ok: false, out: '', notChecked: `${tool} isn't installed here, so it did not run` }) }
+      }
+      const passed = code === 0 || step.passes?.includes(code) === true
       // A step that judges first (the tests of plain unittest) says so in a file, and only then runs.
       if (step.judge) {
         let said = null
@@ -374,7 +446,7 @@ function exec(step) {
       ok({ ok: passed, out, save, code })
     }
     p.on('error', (e) => { cap.add(e.message); end(1) })
-    p.on('close', end)
+    p.on('close', (code, signal) => end(code, signal))
   })
 }
 
@@ -439,10 +511,10 @@ async function runStep(name, step) {
     return { name, ok: real.every((r) => r.ok), seconds: +((performance.now() - t) / 1000).toFixed(1), command: real.map((r) => r.command).join(' && '), all: real.every((r) => r.all), count: real.map((r) => r.count).filter(Boolean).join(', '), output: real.filter((r) => !r.ok).map((r) => r.output).join('\n') }
   }
   const t = performance.now()
-  const r = await (step.native ? types(step) : exec(step))
+  const r = await (step.native ? types(step) : exec(step, name))
   if (r.notChecked) { missing.push({ name, why: r.notChecked, dir: step.cwd }); return { name, ok: true, notChecked: r.notChecked, command: show(step), output: '' } }
   if (r.native) nativeFor = step.version
-  const count = name === 'tests' ? step.count?.(r.out) ?? r.out.match(/^\s*Tests:?\s+(.*)/m)?.[1] : null
+  const count = name === 'tests' ? step.count?.(r.out) ?? r.out.match(/^[^\S\r\n\u2028\u2029]*Tests:?\s+(.*)/m)?.[1] : null
   return { name, ok: r.ok, seconds: +((performance.now() - t) / 1000).toFixed(1), command: show(step), all: step.all, count, output: r.ok ? '' : tidy(name, step.trim?.(r.out) ?? r.out, step.cwd, r.save) || `no output; exit code ${r.code}` }
 }
 let nativeFor = null // the project's TypeScript, if the native one answered in its place
@@ -494,7 +566,7 @@ async function inFolder(dir, files) {
   const where = path.relative(process.cwd(), dir) || '.'
   const { dependencies, devDependencies } = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
   if (!isInstalled(dir, { ...dependencies, ...devDependencies })) {
-    missing.push({ name: 'JavaScript', why: "its packages aren't installed", dir, minor: !files.length })
+    missing.push({ name: 'JavaScript', why: `its packages aren't installed: run \`${installCommand(dir)}\` first`, dir, minor: !files.length })
     return []
   }
   // With a lock file of its own it has them from the registry, built.
@@ -539,7 +611,7 @@ function report(shown, results, notes) {
   const lines = []
   for (const r of shown) {
     if (r.group) { lines.push(`ok     ${r.name} in ${r.group} packages, the slowest ${r.seconds}s`); continue }
-    lines.push(`${r.ok ? 'ok    ' : 'FAILED'} ${r.name} ${r.seconds}s${r.name === 'tests' ? ` (${r.all ? 'all' : 'related to the change'}${r.count ? `: ${r.count}` : ''})` : ''}: ${r.command.length > 110 ? `${r.command.slice(0, 110)}…` : r.command}${r.note ? ` — ${r.note}` : ''}`)
+    lines.push(`${r.ok ? 'ok    ' : 'FAILED'} ${r.name} ${r.seconds}s${r.name === 'tests' ? ` (${r.all ? 'all' : 'related to the change'}${r.count ? `: ${r.count}` : ''})` : ''}${r.incomplete ? ' (incomplete: still running when the time ran out)' : ''}: ${r.command.length > 110 ? `${r.command.slice(0, 110)}…` : r.command}${r.note ? ` — ${r.note}` : ''}`)
   }
   for (const [text, group] of Map.groupBy(missing, (m) => `${m.name}|${m.why}`)) lines.push(`not checked: ${text.split('|')[0]}${group.length > 3 ? ` in ${group.length} folders, such as${place(group[0].dir).slice(3)}` : group.map((m) => place(m.dir)).filter(Boolean).join(' and')} (${group[0].why})`)
   lines.push(...notes)
@@ -550,8 +622,17 @@ function report(shown, results, notes) {
 // A time limit (a hook gives --all 15 seconds) ends it with SIGTERM: what had ended is still reported, and the rest is
 // named as not checked, so that nothing ended is lost.
 const finished = []
+let reported = false // once, whoever comes first
 function partial() {
+  if (reported) return
+  reported = true
   const ended = finished.filter((r) => !r.notChecked)
+  // A check still running: the first failure it has printed so far is shown, marked as incomplete.
+  for (const e of running) {
+    const so = e.cap.text + (e.cap.spilled ? e.cap.tail : '')
+    if (!e.name || !(TEST_START.test(so) || FAILED_SUMMARY.test(so))) continue
+    ended.push({ name: e.name, ok: false, incomplete: true, seconds: +((Date.now() - e.started) / 1000).toFixed(1), command: show(e.step), all: e.step.all, output: tidy(e.name, e.step.trim?.(so) ?? so, e.step.cwd) })
+  }
   if (opt.json) return fs.writeSync(1, `${JSON.stringify({ ok: false, incomplete: true, checks: ended.map((r) => ({ ...r, output: r.ok ? undefined : r.output })), missing, skipped: [] }, null, 1)}\n`)
   const notes = ['not checked: the rest, because the time ran out before they had ended']
   fs.writeSync(1, `${report(arrange(ended.filter((r) => !r.where), ended.filter((r) => r.where)), ended, notes).join('\n')}\n`)
@@ -570,7 +651,7 @@ async function main() {
   if (own.length && (opt.all || changed.some((f) => own.includes(languages.packageDirOf(path.join(base, f), base))))) missing.push({ name: 'tests', why: "the packages' own tests and types weren't run separately: the root's test script isn't known to run them", minor: true })
   const more = opt['only-js'] ? { types: [], tests: [], lint: [], format: [], missing: [], examples: [] } : languages.plan({ top: repository ?? base, base, here, changed: others, all: opt.all, fix: opt.fix })
   missing.push(...more.missing)
-  if (!installed && (opt.all || code.length)) missing.push({ name: 'JavaScript', why: "its packages aren't installed", dir: root })
+  if (!installed && (opt.all || code.length)) missing.push({ name: 'JavaScript', why: `its packages aren't installed: run \`${installCommand()}\` first`, dir: root })
   const check = [['types', allowed('types') && together(root && typeCheck(), more.types)], ['tests', allowed('tests') && together(root && tests(), more.tests)]].filter(([, s]) => s)
   const fixLint = allowed('lint') ? together(root && lint(opt.fix), more.lint) : null, fixFormat = allowed('lint') ? together(root && format(opt.fix), more.format) : null
   const tidyUp = [['lint', fixLint], ['format', fixFormat]].filter(([, s]) => s)
@@ -601,6 +682,8 @@ async function main() {
   }
   const results = [...checked, ...tidied, ...below].filter((r) => !r.notChecked)
   const shown = arrange([...checked, ...tidied], below)
+  if (reported) return
+  reported = true
   if (!results.length && !missing.length) quit("found no type check, tests, linter or formatter to run here; run the project's own checks")
   const names = new Set([...results, ...missing].map((r) => r.name))
   const skipped = ['types', 'tests', 'lint', 'format'].filter((n) => !names.has(n))
@@ -609,7 +692,7 @@ async function main() {
   else {
     const notes = []
     if (more.examples.length) notes.push(`not checked: ${more.examples.length > 3 ? `${more.examples.length} examples with projects of their own` : more.examples.map((d) => path.relative(process.cwd(), d)).join(', ')} (run it there)`)
-    if (skipped.length) notes.push(`not run: ${skipped.join(', ')} (nothing found for it, or the change has no such files)`)
+    if (skipped.length && installed) notes.push(`not run: ${skipped.join(', ')} (nothing found for it, or the change has no such files)`)
     if (passed && !missing.length) notes.push("These are the project's own tools: running them again gives the same result.")
     if (nativeFor) notes.push(`Types: by the native TypeScript, which found the same as the project's ${nativeFor} here (--exact runs that one).`)
     const text = report(shown, results, notes).join('\n')

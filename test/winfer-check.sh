@@ -389,7 +389,7 @@ echo 'export const a: number = 1' > page/src/a.ts
 commit
 echo 'export const a: number = "wrong"' > page/src/a.ts
 printf '\n// changed\n' >> server/one/one.go
-expect 2 "not checked: JavaScript in page (its packages aren't installed)" "a page beside a server that can't be checked is named" ""
+expect 2 "not checked: JavaScript in page (its packages aren't installed: run " "a page beside a server that can't be checked is named" ""
 ln -s "$work/tools/node_modules" page/node_modules
 expect 1 TS2322 "and checked if it can be" ""
 (cd server && expect 1 TS2322 "from the server's folder, too" "")
@@ -586,7 +586,7 @@ for p in packages/p*; do printf '{"name":"%s","scripts":{"test":"node slow.js"}}
 for p in packages/p*; do echo 'setTimeout(() => {}, 2000)' > "$p/slow.js"; done; save_all
 got=0; out="$(timeout 4 "$check" --all 2>&1)" || got=$?
 sleep 1
-assert "a time limit keeps the check that ended and names the rest as not checked" '[ "$got" != 0 ] && grep -q "FAILED types" <<< "$out" && grep -q "TS9 root type error" <<< "$out" && grep -q "^not checked: the rest" <<< "$out" && ! grep -q "everything passes" <<< "$out"'
+assert "a time limit keeps the check that ended and names the rest as not checked" '[ "$got" != 0 ] && grep -q "FAILED types" <<< "$out" && grep -q "TS9 root type error" <<< "$out" && grep -q "^not checked: the rest" <<< "$out" && ! grep -q "everything passes" <<< "$out" && [ "$(grep -c "^FAILED types" <<< "$out")" = 1 ]'
 assert "a time limit ends the tests of the packages too" '! pgrep -f "node slow.js" > /dev/null'
 # --budget=N (the hook's 12 seconds): what had ended is reported at N seconds, exit 124, and the children are ended
 got=0; out="$("$check" --all --budget=3 2>&1)" || got=$?
@@ -596,3 +596,65 @@ assert "a budget ends the packages' tests as well" '! pgrep -f "node slow.js" > 
 # The caller of the hook (spawnSync with its own limit) still gets what was reported: the report is written before its limit
 got=0; out="$(node -e 'const r = require("node:child_process").spawnSync(process.argv[1], ["--all", "--budget=3"], { encoding: "utf8", timeout: 8000 }); process.stdout.write(String(r.stdout))' "$check" 2>&1)" || got=$?
 assert "a caller that has its own limit gets the report of what had ended" 'grep -q "FAILED types" <<< "$out" && grep -q "^not checked: the rest" <<< "$out"'
+
+# --- Tools that aren't installed, and runs that end by themselves: a runner that prints its summary and stays open ---
+fresh() { # <name> <scripts JSON> <devDependencies JSON>: no node_modules, as in a fresh clone
+  mkdir -p "$work/$1/src"; cd "$work/$1" || exit 1
+  printf '{"name":"x","scripts":%s,"devDependencies":%s}\n' "$2" "$3" > package.json
+  printf 'node_modules\n' > .gitignore; echo 'export const a = 1' > src/a.ts
+  git init -q . && commit
+}
+fresh fresh-clone '{"lint":"eslint ."}' '{"eslint":"9"}'
+run_all
+assert "a fresh clone without its packages: lint isn't run, and it is not called FAILED" '[ "$got" = 2 ] && ! grep -q "FAILED" <<< "$out" && grep -q "not checked: JavaScript" <<< "$out" && grep -q "run .npm install. first" <<< "$out"'
+
+project missing-named '{"lint":"eslint ."}'; commit
+run_all
+assert "a program that the script names and the shell does not have: not checked, with its name" '[ "$got" = 2 ] && grep -q "eslint isn.t installed here" <<< "$out" && ! grep -q "FAILED" <<< "$out"'
+
+project missing-unnamed '{"test":"node check.js"}'; commit
+echo 'console.error("sh: 1: nonexistent-tool-z: not found"); process.exit(127)' > check.js
+expect 1 "FAILED tests" "a test whose own code misses a program it doesn't name is still FAILED"
+
+project stall-fail '{"test":"node stall.js"}'; commit
+echo 'console.log("  1 passing (3ms)"); console.log("  1 failing"); console.log("  1) broke"); setInterval(() => {}, 1000)' > stall.js
+got=0; out="$(timeout 60 "$check" --all 2>&1)" || got=$?
+assert "a runner that prints its failures and stays open is stopped after 10 seconds: FAILED, with its output" '[ "$got" = 1 ] && grep -q "1 failing" <<< "$out" && grep -q "doesn.t end by itself" <<< "$out"'
+
+project stall-long '{"test":"node stall.js"}'; commit
+echo 'process.on("SIGTERM", () => {}); console.log("  9 failing"); for (let i = 0; i < 300; i++) console.log(`  ${i}) expected this and got that in some place`); setInterval(() => {}, 1000)' > stall.js
+got=0; out="$(timeout 60 "$check" --all 2>&1)" || got=$?
+assert "also when much comes after the summary, and when the run doesn't heed the signal" '[ "$got" = 1 ] && grep -q "9 failing" <<< "$out" && ! pgrep -f "node stall.js" > /dev/null'
+
+project quiet-pass '{"test":"node quiet.js"}'; commit
+echo 'console.log("  2 passing (3ms)\ntest result: ok. 3 passed"); setTimeout(() => console.log("  1 passing (14s)"), 14000)' > quiet.js
+got=0; out="$(timeout 60 "$check" --all 2>&1)" || got=$?
+assert "a run where all passed so far is never stopped, however quiet the next tests are" '[ "$got" = 0 ] && grep -q "^ok     tests" <<< "$out"'
+
+project busy-summaries '{"test":"node busy.js"}'; commit
+echo 'console.log("Tests:       1 failed, 2 passed, 3 total"); const t = Date.now(); while (Date.now() - t < 12000) {}; console.log("Tests:       1 failed, 2 passed, 3 total"); process.exit(1)' > busy.js
+got=0; out="$(timeout 60 "$check" --all 2>&1)" || got=$?
+assert "a run that prints a summary and then works (CPU) is not stopped" '[ "$got" = 1 ] && grep -q "FAILED tests" <<< "$out" && ! grep -q "doesn.t end by itself" <<< "$out"'
+
+project silent-suite '{"test":"node silent.js"}'; commit
+echo 'setTimeout(() => { console.log("Tests:       1 failed, 2 passed, 3 total"); process.exit(1) }, 15000)' > silent.js
+got=0; out="$(timeout 120 "$check" --all 2>&1)" || got=$?
+assert "a suite silent for 15 seconds before its summary is not stopped" '[ "$got" = 1 ] && grep -q "FAILED tests" <<< "$out" && ! grep -q "doesn.t end by itself" <<< "$out"'
+
+project group-limit '{"test":"node slow.js"}'; commit
+echo 'console.log("started"); setTimeout(() => {}, 60000)' > slow.js
+for _ in 1 2 3 4 5; do
+  got=0; out="$(timeout 2 "$check" --all 2>&1)" || got=$?
+  [ "$(grep -c "^not checked: the rest" <<< "$out")" = 1 ] && ! grep -q "^FAILED" <<< "$out" || { echo "FAILED  a limit for the whole group: $out"; exit 1; }
+done
+echo "ok      a limit that ends the whole group at once: one report, and no FAILED for tests that it ended"
+
+project running-fail '{"test":"node slow-fail.js"}'; commit
+echo 'console.log("not ok 1 - broke"); setTimeout(() => {}, 60000)' > slow-fail.js
+got=0; out="$("$check" --all --budget=3 2>&1)" || got=$?
+assert "a time limit shows the first failure of a check still running, marked as incomplete" '[ "$got" = 124 ] && grep -q "incomplete: still running" <<< "$out" && grep -q "not ok 1 - broke" <<< "$out"'
+
+project empty-lines '{"test":"node empty-lines.js"}'; commit
+echo 'process.stdout.write("\n".repeat(200000) + "  Tests: 3 passed\n")' > empty-lines.js
+got=0; out="$(timeout 10 "$check" --all 2>&1)" || got=$?
+assert "a run that prints 200,000 empty lines takes no longer for it" '[ "$got" = 0 ] && grep -q "ok     tests.*3 passed" <<< "$out"'
