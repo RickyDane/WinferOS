@@ -100,6 +100,8 @@ umount "$root/boot/efi" && umount -R "$root/dev" && umount -R "$root/sys" && umo
 rm -rf "$root"/etc/ssh/ssh_host_* "$root"/var/lib/apt/lists/* "$root"/var/cache/apt/*.bin "$root"/var/log/* "$root"/tmp/* "$root"/var/tmp/* \
   "$root"/var/lib/systemd/random-seed "$root"/var/lib/dbus/machine-id "$root"/root/.[!.]* "$root"/run/*
 : > "$root/etc/machine-id"
+# With this folder, which Debian's systemd brings, the logs are on the disk and survive a restart.
+in_root install -d -m 2755 -g systemd-journal /var/log/journal
 install -m 0755 os/rootfs/usr/sbin/policy-rc.d "$root/usr/sbin/policy-rc.d"
 ln -sf ../run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
 echo winfer-os > "$root/etc/hostname"

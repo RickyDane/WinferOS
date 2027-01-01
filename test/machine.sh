@@ -24,6 +24,7 @@ LIB=/usr/local/lib/winfer-os
 echo "--- system"
 ok "winfer-os reports the machine as ready" bash -c 'winfer-os | jq -e ".os == \"WinferOS\" and .winferd == \"running\""'
 ok "nothing failed to start" is "$(systemctl --failed --no-legend)" ""
+ok "logs are on the disk, where they survive a restart" has "$(journalctl --header -q)" "File path: /var/log/journal/"
 ok "swap is compressed memory" has "$(swapon --show=NAME --noheadings)" /dev/zram0
 [ "$(getconf PAGESIZE)" != 16384 ] || ok "16 KB pages keep no memory back for fragmentation" is "$(sysctl -n vm.watermark_boost_factor)" 0
 ok "SSH takes no passwords" has "$(sshd -T)" "passwordauthentication no"
