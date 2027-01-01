@@ -621,10 +621,15 @@ echo 'console.log("  1 passing (3ms)"); console.log("  1 failing"); console.log(
 got=0; out="$(timeout 60 "$check" --all 2>&1)" || got=$?
 assert "a runner that prints its failures and stays open is stopped after 10 seconds: FAILED, with its output" '[ "$got" = 1 ] && grep -q "1 failing" <<< "$out" && grep -q "doesn.t end by itself" <<< "$out"'
 
-project stall-pass '{"test":"node stall.js"}'; commit
-echo 'console.log("  2 passing (3ms)"); setInterval(() => {}, 1000)' > stall.js
+project stall-long '{"test":"node stall.js"}'; commit
+echo 'process.on("SIGTERM", () => {}); console.log("  9 failing"); for (let i = 0; i < 300; i++) console.log(`  ${i}) expected this and got that in some place`); setInterval(() => {}, 1000)' > stall.js
 got=0; out="$(timeout 60 "$check" --all 2>&1)" || got=$?
-assert "a runner that prints that all passed and stays open: not checked, with the reason, never ok" '[ "$got" = 2 ] && grep -q "exit code is unknown" <<< "$out" && ! grep -q "ok     tests\|ok    tests" <<< "$out"'
+assert "also when much comes after the summary, and when the run doesn't heed the signal" '[ "$got" = 1 ] && grep -q "9 failing" <<< "$out" && ! pgrep -f "node stall.js" > /dev/null'
+
+project quiet-pass '{"test":"node quiet.js"}'; commit
+echo 'console.log("  2 passing (3ms)\ntest result: ok. 3 passed"); setTimeout(() => console.log("  1 passing (14s)"), 14000)' > quiet.js
+got=0; out="$(timeout 60 "$check" --all 2>&1)" || got=$?
+assert "a run where all passed so far is never stopped, however quiet the next tests are" '[ "$got" = 0 ] && grep -q "^ok     tests" <<< "$out"'
 
 project busy-summaries '{"test":"node busy.js"}'; commit
 echo 'console.log("Tests:       1 failed, 2 passed, 3 total"); const t = Date.now(); while (Date.now() - t < 12000) {}; console.log("Tests:       1 failed, 2 passed, 3 total"); process.exit(1)' > busy.js
@@ -632,9 +637,9 @@ got=0; out="$(timeout 60 "$check" --all 2>&1)" || got=$?
 assert "a run that prints a summary and then works (CPU) is not stopped" '[ "$got" = 1 ] && grep -q "FAILED tests" <<< "$out" && ! grep -q "doesn.t end by itself" <<< "$out"'
 
 project silent-suite '{"test":"node silent.js"}'; commit
-echo 'setTimeout(() => { console.log("Tests:       1 failed, 2 passed, 3 total"); process.exit(1) }, 60000)' > silent.js
+echo 'setTimeout(() => { console.log("Tests:       1 failed, 2 passed, 3 total"); process.exit(1) }, 15000)' > silent.js
 got=0; out="$(timeout 120 "$check" --all 2>&1)" || got=$?
-assert "a suite silent for 60 seconds before its summary is not stopped" '[ "$got" = 1 ] && grep -q "FAILED tests" <<< "$out" && ! grep -q "doesn.t end by itself" <<< "$out"'
+assert "a suite silent for 15 seconds before its summary is not stopped" '[ "$got" = 1 ] && grep -q "FAILED tests" <<< "$out" && ! grep -q "doesn.t end by itself" <<< "$out"'
 
 project running-fail '{"test":"node slow-fail.js"}'; commit
 echo 'console.log("not ok 1 - broke"); setTimeout(() => {}, 60000)' > slow-fail.js

@@ -368,22 +368,19 @@ function cpuOf(pid) {
   }
   return ticks
 }
-function stopTree(pid) { for (const p of [pid, ...descendants(pid)]) try { process.kill(p, 'SIGTERM') } catch {} }
+function stopTree(pid) {
+  const all = [pid, ...descendants(pid)]
+  for (const p of all) try { process.kill(p, 'SIGTERM') } catch {}
+  setTimeout(() => { for (const p of new Set([...all, ...descendants(pid)])) try { process.kill(p, 'SIGKILL') } catch {} }, 2000).unref()
+}
 
-// A runner's final summary, as the newest output shows it: 'fail' with failures, 'pass' without.
-const SUMMARY = [
-  ['fail', /^\s*\d+ failing\b/m], // mocha
-  ['fail', /^\s*Tests:?\s+(?:[^\n]*\|\s*)?[1-9]\d* failed\b/m], // jest, vitest
-  ['fail', /^# fail [1-9]\d*\s*$/m], // node:test
-  ['fail', /^=+ .*\b[1-9]\d* failed\b.* in [\d.]+s\b/m], // pytest
-  ['fail', /^test result: FAILED\./m], // cargo
-  ['pass', /^\s*\d+ passing\b/m], // mocha
-  ['pass', /^# pass \d+\s*$/m], // node:test
-  ['pass', /^\s*Tests:?\s+(?:[^\n]*\|\s*)?\d+ passed\b/m], // jest, vitest
-  ['pass', /^=+ .*\b\d+ passed\b.* in [\d.]+s\b/m], // pytest
-  ['pass', /^test result: ok\./m], // cargo
-]
-const summaryOf = (text) => SUMMARY.find(([, re]) => re.test(text))?.[0] ?? null
+// The summary of a test run that had failures: from here on it can only be FAILED.
+const FAILED_SUMMARY = new RegExp([
+  /^\s*[1-9]\d* failing\b/, // mocha
+  /^\s*Tests:?\s+(?:[^\n]*\|\s*)?[1-9]\d* failed\b/, // jest, vitest
+  /^# fail [1-9]\d*\s*$/, // node:test
+  /^=+ .*\b[1-9]\d* failed\b.* in [\d.]+s\b/, // pytest
+].map((e) => e.source).join('|'), 'm')
 // The program a shell says it doesn't have: 'sh: 1: eslint: not found', 'bash: eslint: command not found'.
 function missingTool(out) {
   const m = /(?:^|\n)(?:(?:sh|bash|dash|zsh): (?:\d+: |line \d+: )?)?([\w@./-]+): (?:not found|command not found)/.exec(out)
@@ -408,25 +405,26 @@ function exec(step, name = '') {
     const cap = new Capture()
     const entry = { name, step, cap, started: Date.now() }
     running.add(entry)
-    let recent = '', kind = null, quiet = Date.now(), busy = Date.now(), cpu = -1, stopped = null
-    // A run that printed its summary, then nothing for 10 seconds and no CPU use, doesn't end by itself: it is stopped.
-    // A run that works (output, or CPU) is never stopped here, and one with no summary yet isn't either.
+    let recent = '', failures = false, quiet = Date.now(), busy = Date.now(), cpu = -1, stopped = false
+    // A run that printed a summary with failures, and then nothing for 10 seconds while it used no CPU, doesn't end by
+    // itself (a server it left open, say): it's stopped, as its result is known. No other run is: with all passed, more
+    // may come, and ok needs the exit code.
     const watch = setInterval(() => {
+      if (!failures || stopped) return
       const now = Date.now(), t = cpuOf(p.pid)
       if (t - cpu >= 10) busy = now
       cpu = t
-      if (kind && !stopped && now - Math.max(quiet, busy) >= IDLE_MS) { stopped = kind; stopTree(p.pid) }
+      if (now - Math.max(quiet, busy) >= IDLE_MS) { stopped = true; stopTree(p.pid) }
     }, 1000)
-    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { quiet = Date.now(); recent = (recent + d).slice(-WINDOW); kind = summaryOf(recent); cap.add(d) })
+    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { quiet = Date.now(); if (!failures) { recent = (recent + d).slice(-WINDOW - d.length); failures = FAILED_SUMMARY.test(recent); recent = recent.slice(-WINDOW) } cap.add(d) })
     const end = (code, signal) => {
       clearInterval(watch)
       running.delete(entry)
       step.after?.()
       if (signal === 'SIGKILL') cap.add('\nKilled, most likely because the machine ran out of memory.')
-      if (stopped) cap.add(`\nThe run printed ${stopped === 'fail' ? 'its failures' : 'its summary'} and then nothing for ${IDLE_MS / 1000} s, with no CPU use: it doesn't end by itself, so winfer-check stopped it.`)
+      if (stopped) cap.add(`\nThe run printed its failures and then nothing for ${IDLE_MS / 1000} s, with no CPU use: it doesn't end by itself, so winfer-check stopped it.`)
       const { out, save } = cap.done()
-      if (stopped === 'pass') { cap.drop(); return ok({ ok: false, out: '', notChecked: "its summary says all passed, but it doesn't end by itself, so its exit code is unknown" }) }
-      if (stopped === 'fail') return ok({ ok: false, out, save, code: null })
+      if (stopped) return ok({ ok: false, out, save, code: null })
       // A program the script names and the shell doesn't have: not a failure of the code, nothing was checked.
       if (code === 127) {
         const tool = missingTool(out)
@@ -626,7 +624,7 @@ function partial() {
   // A check still running: the first failure it has printed so far is shown, marked as incomplete.
   for (const e of running) {
     const so = e.cap.text + (e.cap.spilled ? e.cap.tail : '')
-    if (!e.name || !(TEST_START.test(so) || summaryOf(so) === 'fail')) continue
+    if (!e.name || !(TEST_START.test(so) || FAILED_SUMMARY.test(so))) continue
     ended.push({ name: e.name, ok: false, incomplete: true, seconds: +((Date.now() - e.started) / 1000).toFixed(1), command: show(e.step), all: e.step.all, output: tidy(e.name, e.step.trim?.(so) ?? so, e.step.cwd) })
   }
   if (opt.json) return fs.writeSync(1, `${JSON.stringify({ ok: false, incomplete: true, checks: ended.map((r) => ({ ...r, output: r.ok ? undefined : r.output })), missing, skipped: [] }, null, 1)}\n`)
