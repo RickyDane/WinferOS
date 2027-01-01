@@ -29,6 +29,9 @@ os="$(. /etc/os-release && printf '%s %s' "${ID:-}" "${VERSION_ID:-}")"
 step "WinferOS $OS_VERSION"
 # First, as apt and dpkg follow some of them. Without the owner they have here.
 cp -R --preserve=mode,links "$HERE/rootfs/." /
+# The 16 KB kernel (the image for Apple chips) kills programs while memory is free unless its reserve for fragmentation
+# is off. image/ sets that for new machines; this is for those made before. 4 KB kernels keep the default.
+if [ "$(getconf PAGESIZE)" = 16384 ]; then printf 'vm.watermark_boost_factor = 0\n' > /etc/sysctl.d/61-winfer-os-16k.conf; fi
 # Some packages, Java's for one, link their man pages without asking whether there's a place for them.
 for n in 1 2 3 4 5 6 7 8 9; do mkdir -p "/usr/share/man/man$n"; done
 

@@ -56,6 +56,9 @@ printf '#!/bin/sh\nexit 101\n' > "$root/usr/sbin/policy-rc.d"
 chmod 0755 "$root/usr/sbin/policy-rc.d"
 
 cp -R --preserve=mode,links image/rootfs/. "$root/"
+# The 16 KB kernel keeps no memory back against fragmentation: with it, programs get killed while memory is
+# free (144 MB of reserve here). base.sh does the same for machines made before. 4 KB kernels keep the default.
+[ "$ARCH" != arm64 ] || printf 'vm.watermark_boost_factor = 0\n' > "$root/etc/sysctl.d/61-winfer-os-16k.conf"
 mkdir -p "$root/opt/build"
 cp -R os/. "$root/opt/build/"
 rm "$root/opt/build/rootfs/usr/sbin/policy-rc.d"
