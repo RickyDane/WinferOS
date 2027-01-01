@@ -53,6 +53,8 @@ path-exclude=/usr/lib/modules/*/kernel/drivers/i2c/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/iio/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/infiniband/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/input/*
+# logind hears through this one that the power button was pressed, which is how Lima and clouds shut a VM down.
+path-include=/usr/lib/modules/*/kernel/drivers/input/evdev.ko*
 path-exclude=/usr/lib/modules/*/kernel/drivers/leds/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/media/*
 path-exclude=/usr/lib/modules/*/kernel/drivers/memstick/*

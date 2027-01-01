@@ -68,6 +68,16 @@ if [ -n "$SSH_KEY" ] && [ -f "$SSH_KEY" ]; then SSH_KEY="$(cat "$SSH_KEY")"; fi
 case "$SSH_KEY" in *"PRIVATE KEY"*) die "--ssh-key wants the public key (the .pub file)" ;; esac
 
 home_of() { getent passwd "$1" | cut -d: -f6; }
+# What's on stdin becomes this file, whole or not at all, also if the power goes: without the sync, XFS can leave an
+# empty file under the new name. (sudo and sshd don't read names like the temporary one's.)
+put() { # <file> <mode>
+  new="$(dirname "$1")/.$(basename "$1").new"
+  cat > "$new"
+  chmod "$2" "$new"
+  sync "$new"
+  mv -fT "$new" "$1"
+  sync "$(dirname "$1")"
+}
 has_key() { [ -s "$1/.ssh/authorized_keys" ] && grep -Eq '^[^#]*(ssh-|ecdsa-|sk-)[^ ]* +AAAA' "$1/.ssh/authorized_keys"; }
 if [ -n "$SSH_KEY" ]; then
   printf '%s\n' "$SSH_KEY" | grep -Eq '^(ssh-|ecdsa-|sk-)[^ ]* +AAAA' || die "--ssh-key is neither a public key nor a file with one"
@@ -83,7 +93,7 @@ step "User $USER_NAME"
 getent passwd "$USER_NAME" >/dev/null || useradd --create-home --skel "$LIB/skel" --shell /bin/bash "$USER_NAME"
 HOME_DIR="$(home_of "$USER_NAME")"
 USER_ID="$(id -u "$USER_NAME")"
-printf '%s\n' "USER_NAME=$USER_NAME" "CHANNEL=$CHANNEL" "AGENTS=$(printf '%s' "${AGENTS:-none}" | tr ' ' ',')" "BROWSER=$BROWSER" "LAN=$LAN" "SUDO=$SUDO" > "$CONF"
+printf '%s\n' "USER_NAME=$USER_NAME" "CHANNEL=$CHANNEL" "AGENTS=$(printf '%s' "${AGENTS:-none}" | tr ' ' ',')" "BROWSER=$BROWSER" "LAN=$LAN" "SUDO=$SUDO" | put "$CONF" 0644
 
 # Runs a command as the user, in their home, with a login's environment.
 as_user() {
@@ -98,10 +108,13 @@ if [ -n "$SSH_KEY" ]; then
   as_user sh -c '
     umask 077
     mkdir -p .ssh
-    touch .ssh/authorized_keys
+    # Whole or not at all, like put. It may be a link.
+    file="$(readlink -f .ssh/authorized_keys)"
+    { [ ! -s "$file" ] || awk 1 "$file"; } > "$file.new"
     printf "%s\n" "$1" | while IFS= read -r key; do
-      [ -z "$key" ] || grep -qxF -- "$key" .ssh/authorized_keys || printf "%s\n" "$key" >> .ssh/authorized_keys
-    done' sh "$SSH_KEY"
+      [ -z "$key" ] || grep -qxF -- "$key" "$file.new" || printf "%s\n" "$key" >> "$file.new"
+    done
+    if cmp -s "$file.new" "$file"; then rm "$file.new"; else sync "$file.new"; mv -f "$file.new" "$file"; sync "$(dirname "$file")"; fi' sh "$SSH_KEY"
 fi
 
 sudoers=/etc/sudoers.d/winfer-os
@@ -116,10 +129,9 @@ else
     may="$may, /usr/local/bin/winfer-os update$options"
   done
 fi
-printf '%s ALL=%s\n' "$USER_NAME" "$may" > "$sudoers.new"
-chmod 0440 "$sudoers.new"
-visudo -cqf "$sudoers.new" || { rm -f "$sudoers.new"; die "sudo refused the rule for $USER_NAME"; }
-mv -f "$sudoers.new" "$sudoers"
+rule="$USER_NAME ALL=$may"
+printf '%s\n' "$rule" | visudo -cqf - || die "sudo refused the rule for $USER_NAME"
+printf '%s\n' "$rule" | put "$sudoers" 0440
 
 for browser in chromium-headless-shell chromium; do
   if [ "$BROWSER" = 1 ]; then ln -sf "$LIB/on-demand" "/usr/games/$browser"; else rm -f "/usr/games/$browser"; fi
@@ -139,6 +151,7 @@ else
     "$HOME_DIR/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin:/usr/games" > "$path.new"
 fi
 chmod 0644 "$path.new"
+sync "$path.new"
 if [ -s "$path.new" ]; then mv -f "$path.new" "$path"; else rm -f "$path.new"; fi
 sshd -t || { rm -f "$path"; die "sshd refused the PATH for $USER_NAME"; }
 cmp -s "$path" "$path.old" || systemctl try-reload-or-restart ssh
@@ -148,7 +161,7 @@ lan=/etc/nftables.d/51-winfer-os-lan.nft
 if [ "$LAN" = 1 ]; then
   # winferd listens on a port the kernel picks, so the whole range it picks from.
   range="$(awk '{ print $1 "-" $2 }' /proc/sys/net/ipv4/ip_local_port_range)"
-  printf '# WinferOS --lan: winferd.\nadd rule inet winfer_os input ip saddr @private4 tcp dport %s accept\n' "$range" > "$lan"
+  printf '# WinferOS --lan: winferd.\nadd rule inet winfer_os input ip saddr @private4 tcp dport %s accept\n' "$range" | put "$lan" 0644
 else
   rm -f "$lan"
 fi
@@ -200,7 +213,7 @@ for p in $pids; do wait "${p#*:}" || { failed="$failed ${p%%:*}"; tail -n 20 "$t
 
 # The guide for agents, less the line about sudo where it isn't so. What somebody else put there stays.
 guide() { if [ "$SUDO" = 1 ]; then cat "$LIB/AGENTS.md"; else grep -v '^- `sudo`' "$LIB/AGENTS.md"; fi; }
-! grep -qF "Written by WinferOS" /etc/claude-code/CLAUDE.md || guide > /etc/claude-code/CLAUDE.md
+! grep -qF "Written by WinferOS" /etc/claude-code/CLAUDE.md || guide | put /etc/claude-code/CLAUDE.md 0644
 case " $AGENTS " in *" codex "*)
   # Claude Code reads /etc/claude-code; Codex only its user's folder.
   # shellcheck disable=SC2016
@@ -244,6 +257,8 @@ other_winferd() {
 [ -n "$VERSION" ] || other_winferd || say "Warning: winferd stays as it is for now. Running this again tries again."
 # An update restarts it.
 winferd_up
+# The rest of it, winferd and the agents too: once this has said that it's done, a power cut takes none of it.
+sync
 
 admin="${SUDO_USER:-root}"
 if [ "$SUDO" = 0 ] && ! has_key /root && ! has_key "$(home_of "$admin")"; then

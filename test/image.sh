@@ -42,7 +42,7 @@ case "$image" in
 esac
 if [ "$(uname -m)" = "$native" ] && [ -w /dev/kvm ]; then accel=(-accel kvm -cpu host); else accel=(-accel "tcg,thread=multi" -cpu max); fi
 cp "$vars" "$work/vars.fd"
-"${machine[@]}" "${accel[@]}" -smp 4 -m 3072 -display none -monitor none \
+"${machine[@]}" "${accel[@]}" -smp 4 -m 3072 -display none -monitor "unix:$work/monitor,server=on,wait=off" \
   -drive "if=pflash,format=raw,readonly=on,file=$firmware" -drive "if=pflash,format=raw,file=$work/vars.fd" \
   -drive "if=virtio,format=qcow2,file=$image,snapshot=on" -drive "if=virtio,format=raw,readonly=on,file=$work/cidata.iso" \
   -device "virtio-net-pci,netdev=n0,mac=$mac" -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$port-:22" \
@@ -61,3 +61,16 @@ on 'test -e /run/lima-boot-done && test "$(hostname)" = image-test' < /dev/null 
 # A Nebula build with the winferd it will have.
 on "case \$(. /etc/os-release; echo \$IMAGE_VERSION) in *-*) c=nebula ;; *) c=stable ;; esac; sudo /usr/local/lib/winfer-os/setup --channel \$c --name image-test --agents none --ssh-key '$(cat "$work/key.pub")'" < /dev/null || fail "setup"
 on sudo bash -s < "$here/machine.sh"
+
+# The power button, which is how Lima and clouds ask a VM to shut down. Left alone it ends by itself; half a
+# minute later Lima would cut its power.
+python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.recv(999); s.sendall(b"system_powerdown\n"); s.recv(999)' "$work/monitor"
+started="$(date +%s)"
+while kill -0 "$qemu" 2>/dev/null; do
+  [ $(($(date +%s) - started)) -lt 30 ] || fail "it doesn't shut down when its power button is pressed"
+  sleep 0.2
+done
+# 0 only when the system in there turned the machine off.
+wait "$qemu" || fail "QEMU stopped with an error"
+qemu=""
+echo "ok      it shuts down when its power button is pressed ($(($(date +%s) - started)) s)"
