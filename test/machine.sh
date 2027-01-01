@@ -117,10 +117,14 @@ ended() { [ "$1" = 0 ] || { echo "exit code $1: $(tail -n 5 "$2")"; return 1; };
 ok "also the first one" ended "$code" "$log"
 rm -f -- "$log"
 # The locks that apt itself doesn't wait for: somebody else gets the package lists, or only downloads.
-for lock in /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
+for lock in /var/cache/apt/archives/lock /var/lib/apt/lists/lock; do
+  if [ "$lock" = /var/lib/apt/lists/lock ]; then
+    # Getting the lists anew takes an emulated processor (arm64 in CI) almost three minutes.
+    [ "$(systemd-detect-virt)" != qemu ] || { echo "skipped: winfer-install waits for $lock (this processor is emulated)"; continue; }
+    # Lists of five days ago, so that it gets them.
+    find /var/lib/apt/lists -maxdepth 1 -name '*_Packages*' -exec touch -d '5 days ago' {} +
+  fi
   DEBIAN_FRONTEND=noninteractive apt-get -qq purge -y tree >/dev/null 2>&1
-  # Lists of five days ago, so that it gets them anew.
-  find /var/lib/apt/lists -maxdepth 1 -name '*_Packages*' -exec touch -d '5 days ago' {} +
   held="$(mktemp)"
   python3 -I -c 'import fcntl, sys, time
 f = open(sys.argv[1], "a"); fcntl.lockf(f, fcntl.LOCK_EX); print("held", flush=True); time.sleep(4)' "$lock" > "$held" & holder=$!
@@ -128,6 +132,8 @@ f = open(sys.argv[1], "a"); fcntl.lockf(f, fcntl.LOCK_EX); print("held", flush=T
   ok "winfer-install waits for $lock" agent 'winfer-install tree'
   wait "$holder"; rm -f -- "$held"
 done
+# The lists that hadn't changed still have that date: the next installs would get them again.
+find /var/lib/apt/lists -maxdepth 1 -name '*_Packages*' -exec touch {} +
 agent 'winfer-install rsync redis-server' >/dev/null 2>&1
 ok "a service in a package stays off, also at the next boot" is "$(systemctl is-enabled redis-server.service 2>&1; systemctl is-active redis-server.service)" $'disabled\ninactive'
 for name in "" - -o --help 'a b' ../x ./x.deb /tmp/x.deb bash=1 bash/sid 'ba*' 'ba.h' BASH; do
