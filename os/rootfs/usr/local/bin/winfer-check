@@ -376,9 +376,10 @@ function stopTree(pid) {
 }
 
 // The summary of a test run that had failures: from here on it can only be FAILED.
+// (The space at a line's start is the line's own: \s takes line ends too, and many empty lines then take minutes.)
 const FAILED_SUMMARY = new RegExp([
-  /^\s*[1-9]\d* failing\b/, // mocha
-  /^\s*Tests:?\s+(?:[^\n]*\|\s*)?[1-9]\d* failed\b/, // jest, vitest
+  /^[^\S\r\n\u2028\u2029]*[1-9]\d* failing\b/, // mocha
+  /^[^\S\r\n\u2028\u2029]*Tests:?\s+(?:[^\n]*\|\s*)?[1-9]\d* failed\b/, // jest, vitest
   /^# fail [1-9]\d*\s*$/, // node:test
   /^=+ .*\b[1-9]\d* failed\b.* in [\d.]+s\b/, // pytest
 ].map((e) => e.source).join('|'), 'm')
@@ -518,7 +519,7 @@ async function runStep(name, step) {
   const r = await (step.native ? types(step) : exec(step, name))
   if (r.notChecked) { missing.push({ name, why: r.notChecked, dir: step.cwd, minor: step.minor }); return { name, ok: true, notChecked: r.notChecked, command: show(step), output: '' } }
   if (r.native) nativeFor = step.version
-  const count = name === 'tests' ? step.count?.(r.out) ?? r.out.match(/^\s*Tests:?\s+(.*)/m)?.[1] : null
+  const count = name === 'tests' ? step.count?.(r.out) ?? r.out.match(/^[^\S\r\n\u2028\u2029]*Tests:?\s+(.*)/m)?.[1] : null
   return { name, ok: r.ok, seconds: +((performance.now() - t) / 1000).toFixed(1), command: show(step), all: step.all, count, output: r.ok ? '' : tidy(name, step.trim?.(r.out) ?? r.out, step.cwd, r.save) || `no output; exit code ${r.code}` }
 }
 let nativeFor = null // the project's TypeScript, if the native one answered in its place

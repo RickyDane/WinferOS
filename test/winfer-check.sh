@@ -802,3 +802,8 @@ blank; fixture gradle-why; echo > settings.gradle; mkdir -p build/test-results/t
 ATest > t FAILED' 1
 echo '<testsuite name="ATest" tests="1" skipped="0" failures="1" errors="0"><testcase name="t" classname="ATest" time="0.1"><failure message="expected:&lt;1&gt; but was:&lt;7&gt;" type="x">' > build/test-results/test/a.xml
 expect 1 "ATest > t: expected:<1> but was:<7>" "Gradle: a failed test is shown with what was expected"
+
+project empty-lines '{"test":"node empty-lines.js"}'; commit
+echo 'process.stdout.write("\n".repeat(200000) + "  Tests: 3 passed\n")' > empty-lines.js
+got=0; out="$(timeout 10 "$check" --all 2>&1)" || got=$?
+assert "a run that prints 200,000 empty lines takes no longer for it" '[ "$got" = 0 ] && grep -q "ok     tests.*3 passed" <<< "$out"'
