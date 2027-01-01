@@ -257,3 +257,13 @@ TURN=fin; parts3 s-fin "the first prompt of a new session" 1 2 3
 TURN=fin2; parts3 s-fin2 "the first prompt of another new session" 1 2 3
 [ "$(all s-fin)" = "$(all s-fin2)" ] || fail "two new sessions differ"
 ok "new sessions give the same text"
+
+# A session's file goes after a week without a change, and only then: the folder is in memory.
+age() { node -e 'const t = Date.now() / 1000 - process.argv[2] * 86400; require("node:fs").utimesSync(process.argv[1], t, t)' "$(state "$1")" "$2"; }
+age s-fin 8; age s-fin2 6
+TURN=week; parts3 s-week "a prompt after a week" 1 2 3
+[ ! -e "$(state s-fin)" ] && [ -e "$(state s-fin2)" ] && [ -e "$(state s-week)" ] && [ -z "$(left)" ] || fail "session files after a week: $(ls "$XDG_RUNTIME_DIR/winfer-context")"
+ok "a session's file goes after a week, and a newer one stays"
+TURN=late; parts3 s-fin "a session that goes on after its file is gone" 1 2 3
+[ "$(all s-fin)" = "$(all s-fin2)" ] || fail "a session that goes on after a week doesn't get its files once more"
+ok "and that session gets its files once more"

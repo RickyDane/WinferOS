@@ -416,11 +416,12 @@ const drop = (folder) => {
   fs.renameSync(folder, gone)
   fs.rmSync(gone, { recursive: true, force: true })
 }
-// Folders that nothing has touched for OLD; the session files stay, as they say what was given.
+// Folders that nothing has touched for OLD. The session files say what was given, and are kept in memory: they go after a
+// week, and a session that goes on after that gets its files once more.
 const sweep = (dir, keep) => {
   for (const e of fs.readdirSync(dir)) {
     const p = path.join(dir, e)
-    try { if (p !== keep && !e.endsWith('.json') && Date.now() - fs.statSync(p).mtimeMs > OLD) drop(p) } catch {}
+    try { if (p !== keep && Date.now() - fs.statSync(p).mtimeMs > (e.endsWith('.json') ? 7 * 86_400_000 : OLD)) drop(p) } catch {}
   }
 }
 // The parts of this prompt from its folder: the owner's, or null when this part has to look up by itself.
