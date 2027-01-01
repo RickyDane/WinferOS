@@ -370,11 +370,13 @@ function failures(cwd, prompt) {
   return r.status === 0 && !/^not checked/m.test(r.stdout) ? '## winfer-check --all, just now: everything passes\n' : `## winfer-check --all, just now\n${r.stdout}`.slice(0, PART - 100)
 }
 
+// A command for the agent (/review, !ls), not a task. A heading is one: a pasted issue starts with it. So is a path.
+const COMMAND = /^\s*(!|\/[^\s/]*(\s|$))/
 function gather(prompt, cwd, session) {
   const inRepo = git(cwd, 'rev-parse', '--show-toplevel').trim()
   const scope = inRepo ? null : looseScope(cwd)
   const root = inRepo || scope?.root || ''
-  if (!root || prompt.trim().length < 12 || /^\s*[/!#]/.test(prompt)) return []
+  if (!root || prompt.trim().length < 12 || COMMAND.test(prompt)) return []
   const first = !session.given
   const files = scope ? scope.files : git(root, 'ls-files', '-z', '-co', '--exclude-standard').split('\0').filter((f) => f && !SKIP.test(f))
   const about = terms(prompt, quotesIn(prompt, root))
