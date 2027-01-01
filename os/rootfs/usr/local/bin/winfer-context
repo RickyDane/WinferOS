@@ -72,7 +72,14 @@ function terms(prompt) {
   for (const n of names) add(`${escape(n)}`, /[A-Z_-]/.test(n) ? 5 : 3, true)
   const words = text.match(/[A-Za-z]+|[^\sA-Za-z]+/g)?.map((w) => w.toLowerCase()) ?? []
   const stem = (w) => (/(ss|us|is)$/.test(w) || w.length < 5 ? w : w.replace(/ies$/, 'y').replace(/(?<=(s|x|ch|sh))es$/, '').replace(/s$/, ''))
-  words.forEach((w, i) => {
+  // A long prompt (over 1,000 words and symbols): its 40 terms are the rarest, and then those nearest either end. Repeated
+  // filler in a pasted text must not use them up, and the point is often at its start or its end.
+  const count = new Map()
+  for (const w of words) count.set(w, (count.get(w) ?? 0) + 1)
+  const n = words.length, near = (i) => Math.min(i, n - 1 - i)
+  const order = words.map((_, i) => i).sort((a, b) => (n > 1000 ? count.get(words[a]) - count.get(words[b]) || near(a) - near(b) : a - b))
+  order.forEach((i) => {
+    const w = words[i]
     if (!/^[a-z]/.test(w)) return
     if (w.length > 3 && !STOP.has(w)) add(stem(w), 1)
     // Two words beside each other are often one name: "request ID" is requestId, request-id or request_id.
@@ -231,7 +238,7 @@ function blocks(root, f, found, room) {
   return [`## ${f} (parts; ${lines.length} lines)\n${fence}\n${out.join('\n')}\n${fence}\n`.slice(0, PART - 200)]
 }
 
-function facts(root, cwd) {
+function facts(root, cwd, scope) {
   const out = []
   let dir = cwd
   while (dir.startsWith(root) && !fs.existsSync(path.join(dir, 'package.json')) && dir !== root) dir = path.dirname(dir)
@@ -246,10 +253,51 @@ function facts(root, cwd) {
   if (rust) out.push(`Cargo.toml in ${at(rust)}`)
   if (go) out.push(`go.mod in ${at(go)}`)
   if (python) out.push(`Python project in ${at(python)}; its .venv ${there(python, '.venv')}`)
-  const status = git(root, 'status', '--short', '--branch').trimEnd().split('\n')
-  out.push(`git: ${status[0]?.replace(/^## /, '') ?? ''}${status.length > 1 ? `\n${status.slice(1, 25).join('\n')}${status.length > 25 ? `\n… ${status.length - 25} more` : ''}` : ', nothing changed'}\nLast commits:\n${git(root, 'log', '--oneline', '-n', '4', '--no-decorate').trimEnd()}`)
-  out.push(`In ${path.relative(root, cwd) || 'the root'}: ${fs.readdirSync(cwd, { withFileTypes: true }).filter((e) => e.name !== '.git').map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).slice(0, 60).join(' ')}`)
+  if (!scope) out.push(gitState(root, 'git'))
+  else if (scope.repos.length) out.push(`Repositories in this folder, no repository above it: ${scope.repos.join(', ')}. Their files are listed with their folder in front.`)
+  else out.push('Not a git repository: the files are those of this folder, as rg lists them (.gitignore applies).')
+  out.push(`In ${path.relative(root, cwd) || 'the root'}: ${fs.readdirSync(cwd, { withFileTypes: true }).filter((e) => e.name !== '.git' && !(scope && e.name.startsWith('.'))).map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).slice(0, 60).join(' ')}`)
   return `${out.join('\n')}\n`
+}
+
+// The git state of a repository: its branch, changes and last commits.
+function gitState(dir, label) {
+  const status = git(dir, 'status', '--short', '--branch').trimEnd().split('\n')
+  return `${label}: ${status[0]?.replace(/^## /, '') ?? ''}${status.length > 1 ? `\n${status.slice(1, 25).join('\n')}${status.length > 25 ? `\n… ${status.length - 25} more` : ''}` : ', nothing changed'}\nLast commits:\n${git(dir, 'log', '--oneline', '-n', '4', '--no-decorate').trimEnd()}`
+}
+
+// The folder when it is no repository. Its files: the list of rg (.gitignore applies, and without hidden files, which are often settings and logins); or, when
+// repositories are one or two folders down, each one's git list, with the folder's name in front. Limits: the home
+// folder, what's hidden in it, / and /tmp as a whole are never looked through; more than MAX_FILES files or MAX_MS of listing gives nothing.
+// Nothing is read outside the folder (rg and git don't follow links). Secret files are never listed.
+const MAX_FILES = 20_000, MAX_MS = 3_000, MAX_REPOS = 30
+function looseScope(cwd) {
+  const at = path.resolve(cwd)
+  if ([os.homedir(), '/', '/tmp', '/private/tmp', '/var/tmp'].some((d) => path.resolve(d) === at) || path.relative(os.homedir(), at).startsWith('.') && !path.relative(os.homedir(), at).startsWith('..')) return null
+  const t0 = Date.now()
+  const dirs = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules').map((e) => e.name) } catch { return [] } }
+  const isRepo = (...p) => fs.existsSync(path.join(cwd, ...p, '.git'))
+  const repos = []
+  for (const a of dirs(cwd)) {
+    if (isRepo(a)) repos.push(a)
+    else for (const b of dirs(path.join(cwd, a))) if (isRepo(a, b)) repos.push(`${a}/${b}`)
+  }
+  let list = []
+  if (repos.length) {
+    if (repos.length > MAX_REPOS) return null
+    for (const r of repos) {
+      const o = spawnSync('git', ['-C', path.join(cwd, r), 'ls-files', '-z', '-co', '--exclude-standard'], { encoding: 'utf8', maxBuffer: 2 ** 26, timeout: MAX_MS })
+      if (o.status !== 0) continue
+      for (const f of o.stdout.split('\0')) if (f && !SKIP.test(f)) list.push(`${r}/${f}`)
+      if (list.length > MAX_FILES || Date.now() - t0 > MAX_MS) return null
+    }
+  } else {
+    const r = spawnSync('rg', ['--files', '--no-require-git', '--null'], { cwd, encoding: 'utf8', maxBuffer: 2 ** 26, timeout: MAX_MS })
+    if (r.error || r.status === null || (r.status !== 0 && r.status !== 1)) return null
+    list = (r.stdout ?? '').split('\0').filter((f) => f && !SKIP.test(f))
+    if (list.length > MAX_FILES) return null
+  }
+  return { root: cwd, files: list.filter((f) => !SECRET.test(f)).sort(), repos }
 }
 
 // The order of rg's paths: by their parts, compared as bytes, so that "a-b/x" comes after "a/x" (as rg --sort=path gives).
@@ -259,11 +307,11 @@ const byPath = (a, b) => {
   return x.length - y.length
 }
 // Every line with a name, if they're spread over several files: for whoever has to change them all.
-function places(root, name) {
+function places(root, name, only) { // only: the files that may be shown, where there's no repository
   const r = spawnSync('rg', ['-n', '-w', '--no-heading', '--color=never', '--hidden', '--glob=!.git', '--max-columns=200', '-F', name, '.'], { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 24, timeout: 3000 })
   // Grouped by file and sorted here: rg's own sort runs on one thread, and a file's lines stay in their order.
   const byFile = new Map()
-  for (const l of (r.stdout ?? '').split('\n').filter(Boolean).map((l) => l.slice(2)).filter((l) => !FOREIGN.test(l.split(':')[0]))) {
+  for (const l of (r.stdout ?? '').split('\n').filter(Boolean).map((l) => l.slice(2)).filter((l) => !FOREIGN.test(l.split(':')[0]) && (!only || only.has(l.split(':')[0])))) {
     const f = l.split(':')[0]
     if (!byFile.has(f)) byFile.set(f, [])
     byFile.get(f).push(l)
@@ -308,11 +356,13 @@ function failures(cwd, prompt) {
 }
 
 function gather(prompt, cwd, session) {
-  const root = git(cwd, 'rev-parse', '--show-toplevel').trim()
+  const inRepo = git(cwd, 'rev-parse', '--show-toplevel').trim()
+  const scope = inRepo ? null : looseScope(cwd)
+  const root = inRepo || scope?.root || ''
   if (!root || prompt.trim().length < 12 || /^\s*[/!#]/.test(prompt)) return []
   const first = !session.given
   const about = terms(prompt)
-  const files = git(root, 'ls-files', '-z', '-co', '--exclude-standard').split('\0').filter((f) => f && !SKIP.test(f))
+  const files = scope ? scope.files : git(root, 'ls-files', '-z', '-co', '--exclude-standard').split('\0').filter((f) => f && !SKIP.test(f))
   // Its types can be checked natively once that was compared with the project's compiler: while the model thinks.
   if (first && fs.existsSync(path.join(cwd, 'node_modules')) && fs.existsSync(path.join(cwd, 'package.json'))) {
     spawn('nice', ['winfer-check', '--prepare'], { cwd, detached: true, stdio: 'ignore' }).on('error', () => {}).unref()
@@ -334,11 +384,11 @@ function gather(prompt, cwd, session) {
     out.push(...texts)
     return true
   }
-  if (first) put(facts(root, cwd))
+  if (first) put(facts(root, cwd, scope))
   if (failed) put(failed)
   // Names only: a word in backticks can be anywhere. Unless it's to be changed everywhere.
   for (const n of about.names.filter((n) => /[a-z][A-Z]|_/.test(n) || /\b(rename|replace|remove|delete|everywhere|all (uses|usages|places|callers))\b/i.test(prompt)).slice(0, 3)) {
-    const p = places(root, n)
+    const p = places(root, n, scope && new Set(files))
     if (p && placed[n] !== digest(p) && put(p)) placed[n] = digest(p) // once, unless its lines changed
   }
   const chosen = []
@@ -363,6 +413,9 @@ function gather(prompt, cwd, session) {
       if (i === 1 && !chosen.some(isTest)) { const t = ranked.find((x) => isTest(x.f)); if (t) take(t.f, 6000) }
     }
   }
+  // Several repositories in the folder: the git state of the one the chosen files are in, and of no other.
+  const repo = scope?.repos.find((r) => chosen.some((f) => f.startsWith(`${r}/`)))
+  if (repo) out.push(gitState(path.join(cwd, repo), `git in ${repo}`))
   const more = ranked.filter((e) => !chosen.includes(e.f)).slice(0, first ? 12 : 5).map((e) => e.f)
   if (more.length && (first || chosen.length)) out.push(`Also found: ${more.join(', ').slice(0, 700)}\n`)
   session.given = [...new Set([...given, ...chosen])]

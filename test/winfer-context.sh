@@ -212,7 +212,7 @@ TURN=st1; parts3 s-stale "a file is given at the first prompt" 1 2 3
 printf 'export function resolveCallback(a: string) { return a + "!" }\n' > "$repo/src/callback.ts"
 TURN=st2; parts3 s-stale "a changed file, named again" 1 2 3
 [ "$(count s-stale '^## src/callback.ts (changed since it was given; complete)')" = 1 ] || fail "the changed file isn't given again, marked as changed"
-all s-stale | grep -q 'a + "!"' || fail "the changed file's new text isn't given"
+grep -q 'a + "!"' <<< "$(all s-stale)" || fail "the changed file's new text isn't given"
 [ "$(count s-stale '^## src/app.ts (')" = 0 ] || fail "a file that didn't change is given again"
 TURN=st3; parts3 s-stale "the same file again, unchanged" 1 2 3
 [ "$(count s-stale 'changed since')" = 0 ] && [ "$(count s-stale '^## src/callback.ts (')" = 0 ] || fail "an unchanged file is given again"
@@ -225,7 +225,7 @@ TURN=pl2; parts3 s-pl "places, unchanged" 1 2 3
 [ "$(count s-pl 'Every line with the word')" = 0 ] || fail "an unchanged places block is given again"
 printf 'import { resolveCallback } from "./callback"\nexport const x = resolveCallback("a")\nexport const z = resolveCallback("c")\n' > "$repo/src/app.ts"
 TURN=pl3; parts3 s-pl "places, a line changed" 1 2 3
-[ "$(count s-pl 'Every line with the word resolveCallback')" = 1 ] && all s-pl | grep -q 'resolveCallback("c")' || fail "a changed places block isn't given"
+[ "$(count s-pl 'Every line with the word resolveCallback')" = 1 ] && grep -q 'resolveCallback("c")' <<< "$(all s-pl)" || fail "a changed places block isn't given"
 ok "a places block is given once, and again when its lines changed"
 
 # Damaged or old-format state: no fault, the text is as before; an old state keeps what it gave.
@@ -267,6 +267,70 @@ ok "a session's file goes after a week, and a newer one stays"
 TURN=late; parts3 s-fin "a session that goes on after its file is gone" 1 2 3
 [ "$(all s-fin)" = "$(all s-fin2)" ] || fail "a session that goes on after a week doesn't get its files once more"
 ok "and that session gets its files once more"
+
+# --- Folders that are no repository, and a long prompt ---
+# Each check runs the hook on a folder of its own, with the prompt's own cwd. The old code gives nothing for these folders.
+loose() { # <cwd> <prompt> <session>: the hook's text for one prompt, all parts at once
+  local ev
+  ev="$(jq -cn --arg p "$2" --arg c "$1" --arg s "$3" '{prompt:$p, cwd:$c, session_id:$s}')"
+  printf '%s' "$ev" | "$script" --hook | jq -r '.hookSpecificOutput.additionalContext // ""'
+}
+plain="$work/plain"; mkdir -p "$plain/src"
+printf 'export function resolveCallback(a: string) { return a }\n' > "$plain/src/callback.ts"
+printf 'import { resolveCallback } from "./callback"\n' > "$plain/src/app.ts"
+printf 'API_KEY=secret-value-here\nresolveCallback=1\n' > "$plain/.env"
+printf 'resolveCallback = "private-token"\n' > "$plain/.settings"
+out="$(loose "$plain" 'Rename resolveCallback to resolveHtmlCallback everywhere in the folder' nogit)"
+grep -q 'src/callback.ts' <<< "$out" || fail "a folder without git: the file that has the name isn't named: $out"
+grep -q 'Not a git repository' <<< "$out" || fail "a folder without git doesn't say so"
+grep -q 'secret-value-here' <<< "$out" && fail "a secret file's content is given"
+grep -q 'private-token\|\.settings' <<< "$out" && fail "a hidden file is given"
+grep -q '^## \.env' <<< "$out" && fail "a secret file is given as a block"
+grep -q 'Also found: .*\.env' <<< "$out" && fail "a secret file is in the list of files" || true
+ok "a folder without git: the files with the name are given, secret files are not"
+
+multi="$work/multi"; mkdir -p "$multi/app/src" "$multi/other/src"
+git -C "$multi/app" init -q && git -C "$multi/other" init -q
+printf 'export function resolveCallback(a: string) { return a }\n' > "$multi/app/src/callback.ts"
+printf 'export const other = 1\n' > "$multi/other/src/other.ts"
+git -C "$multi/app" add -A && git -C "$multi/app" -c user.name=t -c user.email=t@t commit -qm init
+git -C "$multi/other" add -A && git -C "$multi/other" -c user.name=t -c user.email=t@t commit -qm init
+out="$(loose "$multi" 'Rename resolveCallback to resolveHtmlCallback everywhere in the app' multi)"
+grep -q 'app/src/callback.ts' <<< "$out" || fail "a folder with repositories: the file in the repository isn't named with its folder: $out"
+grep -q 'git in app' <<< "$out" || fail "a folder with repositories: the git state of the repository the prompt is about is missing"
+grep -q 'git in other' <<< "$out" && fail "a folder with repositories: the git state of a repository the prompt isn't about is given"
+ok "a folder with repositories: their files with the folder in front, and the git state of the one the prompt is about only"
+
+big="$work/big"; mkdir -p "$big"
+seq -f "$big/f%g" 1 20001 | xargs touch
+out="$(loose "$big" 'Rename resolveCallback to resolveHtmlCallback everywhere in the folder' big)"
+[ -z "$out" ] || [ "$(grep -c '^## ' <<< "$out")" = 0 ] || fail "a folder over the file limit gave files"
+ok "a folder over the file limit gives no files"
+
+home_dir="$work/home"; printf 'resolveCallback\n' > "$home_dir/notes.txt"
+out="$(loose "$HOME" 'Rename resolveCallback to resolveHtmlCallback everywhere in the folder' home)"
+grep -q 'notes.txt' <<< "$out" && fail "the home folder itself was looked through"
+mkdir -p "$HOME/.tool/src"; printf 'resolveCallback\n' > "$HOME/.tool/src/notes.txt"
+out="$(loose "$HOME/.tool/src" 'Rename resolveCallback to resolveHtmlCallback everywhere in the folder' hidden)"
+grep -q 'notes.txt' <<< "$out" && fail "a hidden folder of the home folder was looked through"
+ok "the home folder itself and what's hidden in it are never looked through"
+
+# A long prompt: the point at the end, after filler, which uses up the old 40 terms. The point at the start is kept too.
+words=(meeting notes agenda quarter budget vendor schedule office kitchen parking coffee report weekend garden window traffic bridge harbor lunch holiday train letter painting concert ticket museum library market bicycle recipe weather forecast mountain river island candle blanket)
+filler() { local i; for ((i = 0; i < 5000; i++)); do printf '%s ' "${words[(i * i + 3 * i) % ${#words[@]}]}"; done; }
+ledger="$work/ledger"; mkdir -p "$ledger/src"; git -C "$ledger" init -q
+printf 'export function roundCents(x: number) { return Math.round(x * 100) / 100 }\n' > "$ledger/src/ledgerfmt.ts"
+git -C "$ledger" add -A && git -C "$ledger" -c user.name=t -c user.email=t@t commit -qm init
+out="$(loose "$ledger" "$(filler)
+
+Now the request: the ledgerfmt rounding is wrong for negative amounts." long-end)"
+grep -q 'src/ledgerfmt.ts' <<< "$out" || fail "a long prompt with the point at the end: its file isn't given"
+ok "a long prompt with the point at the end: the file is given"
+out="$(loose "$ledger" "Now the request: the ledgerfmt rounding is wrong for negative amounts.
+
+$(filler)" long-start)"
+grep -q 'src/ledgerfmt.ts' <<< "$out" || fail "a long prompt with the point at the start: its file isn't given"
+ok "a long prompt with the point at the start: the file is given"
 
 # Codex has one hook for the whole text, without a part: where no folder for the state is there yet, it's made.
 whole="$(mktemp -d)"; git -C "$whole" init -q; printf 'export function roundCents(x) { return x }\n' > "$whole/cents.js"; mkdir "$whole/.run"
