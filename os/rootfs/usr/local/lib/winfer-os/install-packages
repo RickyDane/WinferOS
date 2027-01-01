@@ -31,7 +31,22 @@ exec 9> /run/winfer-install.lock
 flock 9
 installed "$@" && exit 0
 
-apt_get() { apt-get -qq -o DPkg::Lock::Timeout=300 -o Dpkg::Use-Pty=0 "$@" 2>&1; }
+# apt waits for dpkg's lock. For those of its package lists and downloads it doesn't, and fails at once: so wait here.
+apt_get() {
+  tries=300
+  while :; do
+    code=0
+    got="$(apt-get -qq -o DPkg::Lock::Timeout=300 -o Dpkg::Use-Pty=0 "$@" 2>&1)" || code=$?
+    case "$code:$got" in
+      0:*) ;;
+      *"Could not get lock "*/lists/lock* | *"Could not get lock "*/archives/lock*)
+        tries=$((tries - 1))
+        [ "$tries" = 0 ] || { sleep 1; continue; } ;;
+    esac
+    printf '%s\n' "$got"
+    return "$code"
+  done
+}
 # By its exact name: apt itself also takes patterns, and "name-" as an order to remove.
 known() { [ "$(apt-cache show --no-all-versions -- "$1" 2>/dev/null | sed -n 's/^Package: //p' | head -n 1)" = "$1" ]; }
 updated=0
@@ -58,5 +73,5 @@ if ! out="$(install "$@")"; then
   update
   out="$(install "$@")" || { printf '%s\n' "$out" | tail -n 20 >&2; exit 1; }
 fi
-apt-get clean
+apt-get clean 2>/dev/null || true # somebody else is downloading
 say "done in $(($(date +%s) - started)) s"
