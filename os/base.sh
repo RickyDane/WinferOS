@@ -76,8 +76,10 @@ apt_get() { apt-get -qq -o DPkg::Lock::Timeout=300 "$@" >/dev/null; }
 apt_get update
 apt_get install -y ca-certificates curl
 # Node from NodeSource: Debian 13 has version 20, which gets no fixes any more.
+# Gives up on a download that moves less than 1 KB/s for 30 s, or stalls, and tries again up to 3 times.
+curl_net() { curl -fsSL --connect-timeout 20 --speed-time 30 --speed-limit 1000 --retry 3 "$@"; }
 mkdir -p /etc/apt/keyrings
-curl -fsSL --retry 3 https://deb.nodesource.com/gpgkey/nodesource.gpg.key -o /etc/apt/keyrings/nodesource.asc.new ||
+curl_net https://deb.nodesource.com/gpgkey/nodesource.gpg.key -o /etc/apt/keyrings/nodesource.asc.new ||
   die "couldn't download NodeSource's key"
 mv -f /etc/apt/keyrings/nodesource.asc.new /etc/apt/keyrings/nodesource.asc
 chmod 0644 /etc/apt/keyrings/nodesource.asc
@@ -111,7 +113,7 @@ esac
 if [ -n "$cpu" ] && [ "$(jq -r .version "$lib/typescript/package.json" 2>/dev/null)" != "$TYPESCRIPT" ]; then
   rm -rf "$lib/typescript" "$lib/typescript.new"
   mkdir -p "$lib/typescript.new"
-  curl -fsSL --retry 3 "https://registry.npmjs.org/@typescript/typescript-linux-$cpu/-/typescript-linux-$cpu-$TYPESCRIPT.tgz" -o "$lib/typescript.tgz" ||
+  curl_net "https://registry.npmjs.org/@typescript/typescript-linux-$cpu/-/typescript-linux-$cpu-$TYPESCRIPT.tgz" -o "$lib/typescript.tgz" ||
     die "couldn't download TypeScript"
   echo "$sha512  $lib/typescript.tgz" | sha512sum -c --quiet || die "the downloaded TypeScript isn't the expected one"
   tar -xzf "$lib/typescript.tgz" -C "$lib/typescript.new" --strip-components=1 --no-same-owner

@@ -36,7 +36,7 @@ esac
 
 dir="$(mktemp -d /run/winfer-os-upgrade.XXXXXX)"
 trap 'rm -rf "$dir"' EXIT
-curl -fsSL --retry 3 --max-time 60 "$url" -o "$dir/install.sh" || fail 1 "couldn't download $url"
+curl -fsSL --connect-timeout 20 --speed-time 30 --speed-limit 1000 --retry 3 "$url" -o "$dir/install.sh" || fail 1 "couldn't download $url"
 # The installer carries the version it's from.
 new="$(sed -n 's/^RELEASE="${WINFER_OS_VERSION:-v\([0-9][0-9.-]*\)}"$/\1/p' "$dir/install.sh")"
 [ -n "$new" ] || fail 1 "what came from $url isn't WinferOS's installer"

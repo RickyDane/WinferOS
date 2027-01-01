@@ -350,7 +350,17 @@ if [ -z "$RELEASE${WINFER_OS_BASE_URL:-}" ] && [ -f "$0" ] && [ "$(basename "$0"
   [ -f "$here/os/base.sh" ] || here=""
 fi
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
-fetch() { curl -fsSL --retry 3 "$1" -o "$2" || die "couldn't download $1"; }
+# Gives up on a download that stalls or moves under 1 KB/s for 30 s, and tries again up to 3 times.
+curl_net() { curl -fsSL --connect-timeout 20 --speed-time 30 --speed-limit 1000 --retry 3 "$@"; }
+# A connection that breaks is tried again, twice; an HTTP error (curl's 22, with -f) is not: it wouldn't change.
+fetch() {
+  for try in 1 2 3; do
+    rc=0; curl_net "$1" -o "$2" || rc=$?
+    [ "$rc" = 0 ] && return 0
+    case "$rc" in 18 | 56) sleep 2 ;; *) break ;; esac
+  done
+  die "couldn't download $1"
+}
 published() { fetch "$base/$1.sha256" "$tmp/$1.sha256"; digest="$(cut -d' ' -f1 "$tmp/$1.sha256")"; } # sets digest
 
 # Puts WinferOS on a Debian that runs already, or a newer one over an older.
@@ -378,7 +388,7 @@ if [ "$MODE" = vm ]; then
       HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet lima >&2 || die "Homebrew couldn't install Lima"
     else
       lima=https://github.com/lima-vm/lima/releases
-      tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$lima/latest" | sed 's|.*/v||')"
+      tag="$(curl_net -I -o /dev/null -w '%{url_effective}' "$lima/latest" | sed 's|.*/v||')"
       file="lima-$tag-Darwin-$(uname -m).tar.gz"
       fetch "$lima/download/v$tag/$file" "$tmp/$file"
       fetch "$lima/download/v$tag/SHA256SUMS" "$tmp/lima.sums"
