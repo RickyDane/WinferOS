@@ -361,3 +361,9 @@ for start in '/review ' '/fix-issue ' '!cat '; do
   [ -z "$out" ] || fail "a command ('$start') was taken for a task"
 done
 ok "an agent's own command (/review, !cat) isn't a task"
+
+# A data file of many megabytes that the prompt names: only its name, as reading it would take seconds and gigabytes.
+awk 'BEGIN { for (i = 0; i < 400000; i++) print i ",ledgerfmt,some,more,data" }' > "$ledger/rates.csv"; git -C "$ledger" add -A; git -C "$ledger" -c user.name=t -c user.email=t@t commit -qm data
+out="$(loose "$ledger" 'The ledgerfmt import of rates.csv skips the last row' big-file)"
+grep -q 'rates.csv' <<< "$out" && grep -q 'src/ledgerfmt.ts' <<< "$out" && ! grep -q '7,ledgerfmt,some' <<< "$out" || fail "a data file of 10 MB: not its name only"
+ok "of a data file of 10 MB only the name is given"

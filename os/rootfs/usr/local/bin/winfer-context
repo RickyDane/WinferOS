@@ -211,7 +211,16 @@ function testsOf(f, files) {
 // --- What to print ---
 
 // Not what a link leads to, which may be outside.
-const read = (root, f) => { try { if (fs.lstatSync(path.join(root, f)).isSymbolicLink()) return null; const s = fs.readFileSync(path.join(root, f), 'utf8'); return s.includes('\0') ? null : s } catch { return null } }
+// Nor a file of more than 4 MB (a data file, a dump): reading it takes seconds and gigabytes for a few lines of it.
+const BIG_FILE = 4 * 2 ** 20
+const read = (root, f) => {
+  try {
+    const at = path.join(root, f), stat = fs.lstatSync(at)
+    if (stat.isSymbolicLink() || stat.size > BIG_FILE) return null
+    const s = fs.readFileSync(at, 'utf8')
+    return s.includes('\0') ? null : s
+  } catch { return null }
+}
 // A file whole, or the places in it that fit best.
 function blocks(root, f, found, room) {
   const text = read(root, f)
