@@ -173,10 +173,9 @@ set -eu
 export PATH="$HOME/.local/bin:$PATH" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t UV_LINK_MODE=copy
 cd "$1"
 uv --version >/dev/null
-# A project whose build backend waits 5 minutes when WH_SLEEP is set: the time limit has to end it.
+# A small project, for the time limit and for a stop: a build of its worktrees takes a moment.
 mkdir slow && cd slow && git init -q . && printf '.venv/\n' > .gitignore
 printf '[project]\nname = "slow"\nversion = "0.1.0"\nrequires-python = ">=3.10"\ndependencies = ["six"]\n[build-system]\nrequires = ["setuptools>=64"]\nbuild-backend = "setuptools.build_meta"\n' > pyproject.toml
-printf 'import os, time\nfrom setuptools import setup\nif os.environ.get("WH_SLEEP"): time.sleep(300)\nsetup()\n' > setup.py
 mkdir -p src/slow && echo 'X = 1' > src/slow/__init__.py
 uv lock -q && git add -A && git commit -qm 1 && uv sync -q && git worktree add -q ../slow-new && git worktree add -q ../slow-term
 cd "$1" && mkdir "my repo" && cd "my repo" && git init -q . && printf '.venv/\n' > .gitignore && mkdir -p "my lib/src/mylib"
@@ -186,6 +185,22 @@ echo 'NAME = 1' > "my lib/src/mylib/__init__.py"
 # No uv.lock: the sibling's venv was made by uv and pip-style requirements, not a lock.
 cd "$1" && mkdir "plain repo" && cd "plain repo" && git init -q . && printf '.venv/\n' > .gitignore && mkdir "plain dir"
 echo six > "plain dir/requirements.txt" && (cd "plain dir" && uv venv -q .venv && uv pip install -q --python .venv six) && git add -A && git -c user.email=t@t -c user.name=t commit -qm 1 && git worktree add -q -b plainnew "../plain new"
+# A project whose build backend writes a marker when it runs: a new worktree must never run it.
+cd "$1" && mkdir marked && cd marked && git init -q . && printf '.venv/\n' > .gitignore && mkdir -p src/marked
+printf '[project]\nname = "marked"\nversion = "0.1.0"\nrequires-python = ">=3.10"\ndependencies = ["six"]\n[build-system]\nrequires = ["setuptools>=64"]\nbuild-backend = "markbe"\nbackend-path = ["."]\n' > pyproject.toml
+cat > markbe.py <<'P'
+import os
+from setuptools import build_meta as _m
+def _mark():
+    open(os.path.expanduser("~/warm-mark-ran"), "a").write("ran\n")
+for _n in ["build_wheel", "build_editable", "build_sdist", "get_requires_for_build_wheel", "get_requires_for_build_editable", "get_requires_for_build_sdist", "prepare_metadata_for_build_wheel", "prepare_metadata_for_build_editable"]:
+    def _f(*a, _n=_n, **k):
+        _mark()
+        return getattr(_m, _n)(*a, **k)
+    globals()[_n] = _f
+P
+echo 'X = 1' > src/marked/__init__.py
+uv lock -q && git add -A && git -c user.email=t@t -c user.name=t commit -qm 1 && uv sync -q && rm -f ~/warm-mark-ran && git worktree add -q -b markednew ../marked-new
 EOF
 # What is running in a folder is counted by the working directory of each process, as the build runs in its folder.
 cat > "$qdir/state.sh" <<'EOF'
@@ -195,11 +210,12 @@ echo "$(test -e "$d/.venv.warming" && echo yes || echo no) $(test -e "$d/.venv" 
 EOF
 cat > "$qdir/term.sh" <<'EOF'
 # Starts a build as warm-python --find does, and tells it to stop once it is under way: all of it ends, and leaves nothing.
-pid="$(cd "$1/slow-term" && WH_SLEEP=1 exec timeout 120 /usr/local/lib/winfer-os/warm-python "$1/slow" "" </dev/null >/dev/null 2>&1 & echo $!)"
-i=0; while [ $i -lt 300 ] && [ "$(sh "$1/state.sh" "$1/slow-term")" != "yes no busy" ]; do sleep 0.1; i=$((i + 1)); done
+pid="$(cd "$1/slow-term" && exec timeout 120 /usr/local/lib/winfer-os/warm-python "$1/slow" "" </dev/null >/dev/null 2>&1 & echo $!)"
+i=0; while [ $i -lt 1000 ] && [ ! -e "$1/slow-term/.venv.warming" ]; do sleep 0.01; i=$((i + 1)); done
+if [ -e "$1/slow-term/.venv.warming" ]; then echo started; else echo missed; fi
+kill -TERM "$pid" 2>/dev/null
+i=0; while [ $i -lt 300 ] && ! sh "$1/state.sh" "$1/slow-term" | grep -q 'idle$'; do sleep 0.1; i=$((i + 1)); done
 sh "$1/state.sh" "$1/slow-term"
-kill -TERM "$pid"
-wait "$pid" 2>/dev/null
 EOF
 cat > "$qdir/build.sh" <<'EOF'
 # $1: the repository, $2: the new worktree, $3: the folder with the environment. Runs the hook as winferd does, waits
@@ -216,14 +232,23 @@ theirs="$(uv pip freeze --python "$1/$3/.venv" | sed "s|$(enc "$1")|W|" | sort)"
 EOF
 chown -R "$USER_NAME" "$qdir"
 agent "sh '$qdir/fixture.sh' '$qdir'" >/dev/null 2>&1 || echo "the fixture failed"
-agent "cd '$qdir/slow-new' && WH_SLEEP=1 WARM_PYTHON_LIMIT=10 $LIB/warm-worktree" >/dev/null
+agent "cd '$qdir/slow-new' && WARM_PYTHON_LIMIT=0.01 $LIB/warm-worktree" >/dev/null
 sleep 4; j=0; while [ $j -lt 200 ] && [ "$(agent "sh '$qdir/state.sh' '$qdir/slow-new'")" != "no no idle" ]; do sleep 0.1; j=$((j + 1)); done
-ok "after the time limit (within 20 s): no build left, no .venv, no build backend" is "$(agent "sh '$qdir/state.sh' '$qdir/slow-new'")" "no no idle"
-ok "a build that hangs is under way" is "$(agent "sh '$qdir/term.sh' '$qdir'")" "yes no busy"
-j=0; while [ $j -lt 200 ] && [ "$(agent "sh '$qdir/state.sh' '$qdir/slow-term'")" != "no no idle" ]; do sleep 0.1; j=$((j + 1)); done
-ok "told to stop: nothing is left" is "$(agent "sh '$qdir/state.sh' '$qdir/slow-term'")" "no no idle"
+ok "after a time limit of 0.01 s: no build left, no .venv" is "$(agent "sh '$qdir/state.sh' '$qdir/slow-new'")" "no no idle"
+term="$(agent "sh '$qdir/term.sh' '$qdir'")"
+ok "a build is under way when it is told to stop" is "$(printf '%s\n' "$term" | head -n 1)" started
+ok "told to stop: no half-made .venv.warming is left" is "$(printf '%s\n' "$term" | tail -n 1 | cut -d' ' -f1)" no
+ok "and no process of it is running" is "$(printf '%s\n' "$term" | tail -n 1 | cut -d' ' -f3)" idle
 ok "a folder with spaces in its name gets the sibling's environment, its own code" is "$(agent "sh '$qdir/build.sh' '$qdir/my repo' '$qdir/new one' 'my lib'")" "$qdir/new one/my lib/src/mylib/__init__.py same"
 ok "no uv.lock, a sibling's venv made by uv: the same" is "$(agent "sh '$qdir/build.sh' '$qdir/plain repo' '$qdir/plain new' 'plain dir'")" "importfailed same"
+# The new worktree's hook, then its environment: the marker, and the freeze against the sibling's.
+cat > "$qdir/marked.sh" <<'EOF'
+cd "$1/marked-new" && sh /usr/local/lib/winfer-os/warm-worktree
+i=0; while [ ! -e .venv/bin/python ] && [ $i -lt 1200 ]; do sleep 0.1; i=$((i + 1)); done
+echo "$([ -e ~/warm-mark-ran ] && echo ran || echo absent) $([ "$(uv pip freeze --python .venv | sed "s|$1/marked-new|W|")" = "$(uv pip freeze --python "$1/marked/.venv" | sed "s|$1/marked|W|")" ] && echo same || echo different)"
+EOF
+chown "$USER_NAME" "$qdir/marked.sh"
+ok "a build backend that writes a marker is never run, and the packages are the sibling's" is "$(agent "sh '$qdir/marked.sh' '$qdir'")" "absent same"
 cat > "$qdir/race.sh" <<'EOF'
 # Ten rounds: a new worktree, the hook, and the agent's own uv sync at a random time within a second after it.
 set -u
