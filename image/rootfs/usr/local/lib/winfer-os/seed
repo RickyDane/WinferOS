@@ -4,7 +4,27 @@
 # https://lima-vm.io/docs/dev/internals/ describes the disk.
 set -eu
 
-[ -e /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key
+# What's on stdin becomes this file, whole or not at all, also if the power goes.
+put() { # <file> <mode> [owner]
+  new="$(dirname "$1")/.$(basename "$1").new"
+  (umask 077 && cat > "$new")
+  [ -z "${3:-}" ] || chown "$3" "$new"
+  chmod "$2" "$new"
+  if cmp -s "$new" "$1"; then rm "$new"; return; fi
+  sync "$new"
+  mv -fT "$new" "$1"
+  sync "$(dirname "$1")"
+}
+
+# An empty one is from a start that lost its power: sshd wouldn't run with it.
+hostkey=/etc/ssh/ssh_host_ed25519_key
+if [ ! -s "$hostkey" ]; then
+  keys="$(mktemp -d /run/winfer-seed.XXXXXX)"
+  ssh-keygen -q -t ed25519 -N "" -f "$keys/k"
+  put "$hostkey.pub" 0644 < "$keys/k.pub"
+  put "$hostkey" 0600 < "$keys/k"
+  rm -r "$keys"
+fi
 
 # A server there has no such disk; seed-vultr does this later, over the network.
 [ "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)" != Vultr ] || exit 0
@@ -28,7 +48,7 @@ awk -v q="'" '
   }' network-config
 
 name="$(value NAME)"
-[ "$(cat /etc/hostname 2>/dev/null)" = "$name" ] || echo "$name" > /etc/hostname
+[ "$(cat /etc/hostname 2>/dev/null)" = "$name" ] || echo "$name" | put /etc/hostname 0644
 hostname "$name"
 grep -q "[[:space:]]$name\$" /etc/hosts || printf '127.0.1.1\t%s\n' "$name" >> /etc/hosts
 
@@ -38,11 +58,8 @@ home="$(value HOME)"
 if ! getent passwd "$user" >/dev/null; then
   useradd --create-home --home-dir "$home" --uid "$(value UID)" --shell /bin/bash "$user"
 fi
-printf '%s ALL=(ALL) NOPASSWD:ALL\n' "$user" > /etc/sudoers.d/lima-admin
-chmod 0440 /etc/sudoers.d/lima-admin
+printf '%s ALL=(ALL) NOPASSWD:ALL\n' "$user" | put /etc/sudoers.d/lima-admin 0440
 install -d -m 0700 -o "$user" -g "$user" "$home/.ssh"
-sed -n 's/^ *- "\{0,1\}\(\(ssh\|ecdsa\|sk\)-[^"]*\).*/\1/p' user-data > "$home/.ssh/authorized_keys"
-chown "$user:$user" "$home/.ssh/authorized_keys"
-chmod 0600 "$home/.ssh/authorized_keys"
+sed -n 's/^ *- "\{0,1\}\(\(ssh\|ecdsa\|sk\)-[^"]*\).*/\1/p' user-data | put "$home/.ssh/authorized_keys" 0600 "$user:$user"
 
 exec ./boot.sh

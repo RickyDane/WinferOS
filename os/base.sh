@@ -32,6 +32,12 @@ cp -R --preserve=mode,links "$HERE/rootfs/." /
 # The 16 KB kernel (the image for Apple chips) kills programs while memory is free unless its reserve for fragmentation
 # is off. image/ sets that for new machines; this is for those made before. 4 KB kernels keep the default.
 if [ "$(getconf PAGESIZE)" = 16384 ]; then printf 'vm.watermark_boost_factor = 0\n' > /etc/sysctl.d/61-winfer-os-16k.conf; fi
+# Images before 2.3 came without the driver that logind hears the power button through, so a VM that was asked to shut
+# down didn't, and lost its power half a minute later. Later kernels bring it, and this gets it for those that are here.
+image_files=/etc/dpkg/dpkg.cfg.d/winfer-os-image
+if [ -f "$image_files" ] && ! grep -q evdev "$image_files"; then
+  printf 'path-include=/usr/lib/modules/*/kernel/drivers/input/evdev.ko*\n' >> "$image_files"
+fi
 # Some packages, Java's for one, link their man pages without asking whether there's a place for them.
 for n in 1 2 3 4 5 6 7 8 9; do mkdir -p "/usr/share/man/man$n"; done
 
@@ -89,6 +95,20 @@ if dpkg-query -W npm >/dev/null 2>&1; then apt_get purge -y npm; fi
 apt_get install -y $packages
 # Rust from before 2.1 came without its faster linker.
 [ ! -x /usr/bin/rustup ] || apt_get install -y mold
+if [ "$IMAGE" = 0 ] && [ -f "$image_files" ]; then
+  for kernel in /usr/lib/modules/*; do
+    kernel="${kernel##*/}"
+    ! modprobe -qn -S "$kernel" evdev || continue
+    step "The power button's driver for $kernel"
+    dir="$(mktemp -d /var/tmp/winfer-os-kernel.XXXXXX)"
+    # Debian keeps only the newest few kernels. Without this one's package, the next kernel has to do.
+    { (cd "$dir" && apt-get -qq -o APT::Sandbox::User=root download "linux-image-$kernel" && dpkg-deb -x ./*.deb x) 2>/dev/null &&
+      install -D -m 0644 -t "/usr/lib/modules/$kernel/kernel/drivers/input" "$dir/x/usr/lib/modules/$kernel/kernel/drivers/input/evdev.ko"* &&
+      depmod "$kernel"; } || step "not to be had: it comes with the next kernel"
+    rm -rf "$dir"
+  done
+  modprobe -q evdev || true
+fi
 apt-get clean
 # A server may have its own there.
 for link in fd=fdfind python=python3; do
@@ -156,7 +176,7 @@ done
 # The guide for agents; one that somebody else put there stays.
 MARK="Written by WinferOS"
 mkdir -p /etc/claude-code
-if [ ! -e /etc/claude-code/CLAUDE.md ] || grep -qF "$MARK" /etc/claude-code/CLAUDE.md; then
+if [ ! -s /etc/claude-code/CLAUDE.md ] || grep -qF "$MARK" /etc/claude-code/CLAUDE.md; then
   install -m 0644 "$lib/AGENTS.md" /etc/claude-code/CLAUDE.md
 fi
 # Claude Code and Codex look up what a prompt is about before the model gets it. Beside other rules for
@@ -168,7 +188,7 @@ if [ -n "$(find /etc/claude-code/managed-settings.json "$settings" -name '*.json
 else
   install -m 0644 "$lib/claude-settings.json" "$settings/50-winfer-os.json"
 fi
-if [ ! -e /etc/codex/requirements.toml ] || grep -qF "$MARK" /etc/codex/requirements.toml; then
+if [ ! -s /etc/codex/requirements.toml ] || grep -qF "$MARK" /etc/codex/requirements.toml; then
   install -m 0644 "$lib/codex-requirements.toml" /etc/codex/requirements.toml
 fi
 
@@ -187,6 +207,8 @@ IMAGE_VERSION=$OS_VERSION
 HOME_URL="https://github.com/RickyDane/WinferOS"
 EOF
 } > /etc/os-release.new
+# The new version is only there when all before it is on the disk: after a power cut, an update starts again.
+sync
 mv -f /etc/os-release.new /etc/os-release # replaces the link; writing through it would change Debian's file
 # Nobody reads greetings here.
 : > /etc/motd
