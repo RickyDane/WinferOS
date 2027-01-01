@@ -331,3 +331,12 @@ out="$(loose "$ledger" "Now the request: the ledgerfmt rounding is wrong for neg
 $(filler)" long-start)"
 grep -q 'src/ledgerfmt.ts' <<< "$out" || fail "a long prompt with the point at the start: its file isn't given"
 ok "a long prompt with the point at the start: the file is given"
+
+# Codex has one hook for the whole text, without a part: where no folder for the state is there yet, it's made.
+whole="$(mktemp -d)"; git -C "$whole" init -q; printf 'export function roundCents(x) { return x }\n' > "$whole/cents.js"; mkdir "$whole/.run"
+git -C "$whole" add cents.js; git -C "$whole" -c user.name=t -c user.email=t@t commit -qm init
+codex() { printf '{"prompt":"roundCents is wrong for negative amounts","cwd":"%s","session_id":"codex"}' "$whole" | XDG_RUNTIME_DIR="$whole/.run" "$script" --hook; }
+grep -q 'cents.js (complete)' <<< "$(codex)" || fail "a hook without parts doesn't give the file"
+grep -q 'cents.js (complete)' <<< "$(codex)" && fail "a hook without parts gives the same file with every prompt"
+rm -rf -- "$whole"
+ok "a hook without parts (Codex) gives a file once, also in the first session"
