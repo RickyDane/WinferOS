@@ -7,13 +7,39 @@
 # downloaded: a package that isn't in the cache makes it stop.
 set -u
 export LC_ALL=C
+
+# warm-python --find <worktree>: for each folder of the worktree with a Python project and no .venv, the newest
+# siblings' .venv there (three at most), each built by warm-python below under a time limit. The folders come from
+# git's own list of files, so nothing else of a big repository is read; without any, it stops at once.
+find_work() {
+  here="$1"; cd "$here" || exit 1
+  git ls-files -z -- '*uv.lock' '*pyproject.toml' '*requirements*.txt' '*setup.py' '*setup.cfg' '*.python-version' |
+    awk 'BEGIN { RS = "\0" } { d = "."; if (match($0, /\/[^\/]*$/)) d = substr($0, 1, RSTART - 1); print d }' | sort -u |
+    while IFS= read -r d; do
+      [ "$d" = . ] && d=""
+      [ ! -e "$here${d:+/$d}/.venv" ] || continue
+      git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r other; do
+        [ "$other" != "$here" ] && [ -x "$other${d:+/$d}/.venv/bin/python" ] || continue
+        printf '%s\n' "$(stat -c %Y "$other${d:+/$d}/.venv/bin/python") $other"
+      done | sort -rn | head -n 3 | while IFS= read -r line; do
+        [ ! -e "$here${d:+/$d}/.venv" ] || break
+        timeout 10 "$0" "${line#* }" "$d" </dev/null >/dev/null 2>&1
+      done
+    done
+}
+if [ "${1:-}" = --find ]; then find_work "$2"; exit 0; fi
+
 sib="$1"; dir="$2"
 here="$(git rev-parse --show-toplevel)" || exit 1
 new="$here${dir:+/$dir}"
 v="$new/.venv"; w="$new/.venv.warming"
 sibs="$sib${dir:+/$dir}"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/warm-python.XXXXXX")" || exit 1
-trap 'rm -rf -- "$w" "$tmp"' EXIT
+# Whatever ends this, a signal included, leaves no .venv.warming behind: the build's children have had the signal too,
+# and a shell runs its traps only after the command it waits for has ended. A SIGKILL can't be trapped: the next run clears it.
+cleanup() { rm -rf -- "$w" "$tmp"; }
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 
 # Nothing to do if there's a .venv already, or it wouldn't be ignored by git (it must never show as a change).
 [ ! -e "$v" ] || exit 0
@@ -22,7 +48,8 @@ git -C "$here" check-ignore -q -- "${dir:+$dir/}.venv/" || exit 1
 # The same definitions of the environment, byte for byte: the lock files, the requirements and the projects' settings.
 defs() { git -C "$1" ls-files -- '*pyproject.toml' 'uv.lock' '*requirements*.txt' '*setup.cfg' '*setup.py' '.python-version'; }
 [ "$(defs "$sib")" = "$(defs "$here")" ] || exit 1
-for p in $(defs "$here"); do cmp -s -- "$sib/$p" "$here/$p" || exit 1; done
+defs "$here" > "$tmp/defs"
+while IFS= read -r p; do cmp -s -- "$sib/$p" "$here/$p" || exit 1; done < "$tmp/defs"
 
 # The sibling's interpreter, which the new venv is made with: the same version, whatever the default is here.
 [ -x "$sibs/.venv/bin/python" ] || exit 1
@@ -42,12 +69,16 @@ grep -v -e '==' -e '^-e file://' "$tmp/freeze" && exit 1
 grep '==' "$tmp/freeze" | sort > "$tmp/pins"
 : > "$tmp/editable"; : > "$tmp/expected"
 cat "$tmp/pins" >> "$tmp/expected"
-grep '^-e file://' "$tmp/freeze" | sed 's|^-e file://||' | while IFS= read -r path; do
+# uv writes a path in a file URL: a space as %20. Any other escape is refused, not guessed at.
+unurl() { p="$(printf '%s' "$1" | sed 's/%20/ /g')"; case "$p" in *%*) return 1 ;; esac; printf '%s\n' "$p"; }
+url() { printf '%s' "$1" | sed 's/ /%20/g'; }
+grep '^-e file://' "$tmp/freeze" | sed 's|^-e file://||' | while IFS= read -r encoded; do
+  path="$(unurl "$encoded")" || exit 1
   case "$path" in "$sib" | "$sib"/*) ;; *) exit 1 ;; esac
   rel="${path#"$sib"}"
   [ -f "$here$rel/pyproject.toml" ] || [ -f "$here$rel/setup.py" ] || [ -f "$here$rel/setup.cfg" ] || exit 1
   printf '%s\n' "$here$rel" >> "$tmp/editable"
-  printf -- '-e file://%s\n' "$here$rel" >> "$tmp/expected"
+  printf -- '-e file://%s\n' "$(url "$here$rel")" >> "$tmp/expected"
 done || exit 1
 sort -o "$tmp/expected" "$tmp/expected"
 
@@ -89,12 +120,13 @@ build() {
   # The projects installed in place, where the lock file didn't install them.
   timeout 5 "$uv" pip freeze --python "$w/bin/python" 2>/dev/null | grep '^-e file://' | sort > "$tmp/have-e" || return 1
   while IFS= read -r path; do
-    grep -qxF -- "-e file://$path" "$tmp/have-e" && continue
+    grep -qxF -- "-e file://$(url "$path")" "$tmp/have-e" && continue
     timeout 10 "$uv" pip install -q --offline --no-deps --python "$w/bin/python" -e "$path" || return 1
   done < "$tmp/editable"
   return 0
 }
 case "$(stat -f -c %T "$here")" in xfs | btrfs) export UV_LINK_MODE=clone ;; *) export UV_LINK_MODE=copy ;; esac
+rm -rf -- "$w"
 build || { rm -rf -- "$w"; export UV_LINK_MODE=copy; build || exit 1; }
 
 # The same packages as the sibling's, under the new worktree's paths. Anything else is a mismatch.
@@ -106,6 +138,9 @@ esc() { printf '%s' "$1" | sed 's/[][\\.*^$|/]/\\&/g'; }
 grep -rIl -F -- "$w" "$w/bin" "$w/pyvenv.cfg" 2>/dev/null | while IFS= read -r f; do
   sed -i "s|$(esc "$w")|$(esc "$v")|g" "$f"
 done
-[ ! -e "$v" ] || exit 1
-mv -- "$w" "$v" || exit 1
+# An agent's own uv sync may have made a .venv meanwhile. -T: nothing is ever moved into it (a bare mv would put the
+# build inside it); -n: an existing one is never replaced. Then the build is in place only if its inode is at .venv.
+ino="$(stat -c %i "$w")" || exit 1
+mv -n -T -- "$w" "$v" || exit 1
+[ "$(stat -c %i "$v" 2>/dev/null)" = "$ino" ] || exit 1
 exit 0
