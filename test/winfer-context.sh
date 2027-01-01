@@ -347,3 +347,12 @@ printf 'throw new Error("amount out of range: too large")\n' > "$ledger/src/limi
 out="$(loose "$ledger" "It fails with 'amount out of range: too large.' since today" quote-exact)"
 grep -q 'src/limits.ts' <<< "$out" && ! grep -q 'src/other.ts' <<< "$out" || fail "a quoted message that the code has isn't looked for as it is"
 ok "a quoted message that the code has is looked for as it is"
+
+# Codex has one hook for the whole text, without a part: where no folder for the state is there yet, it's made.
+whole="$(mktemp -d)"; git -C "$whole" init -q; printf 'export function roundCents(x) { return x }\n' > "$whole/cents.js"; mkdir "$whole/.run"
+git -C "$whole" add cents.js; git -C "$whole" -c user.name=t -c user.email=t@t commit -qm init
+codex() { printf '{"prompt":"roundCents is wrong for negative amounts","cwd":"%s","session_id":"codex"}' "$whole" | XDG_RUNTIME_DIR="$whole/.run" "$script" --hook; }
+grep -q 'cents.js (complete)' <<< "$(codex)" || fail "a hook without parts doesn't give the file"
+grep -q 'cents.js (complete)' <<< "$(codex)" && fail "a hook without parts gives the same file with every prompt"
+rm -rf -- "$whole"
+ok "a hook without parts (Codex) gives a file once, also in the first session"
