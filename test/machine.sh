@@ -164,6 +164,8 @@ ok "without uv here, none, and nothing is installed" fails test -e "$pdir/nouv/.
 rm -rf -- "$pdir"
 
 echo "--- warm Python builds: time limit, a stop, names with spaces, no lock file"
+# An emulated processor (arm64 in CI) needs over ten minutes for these, and their timing means nothing there.
+if [ "$(systemd-detect-virt)" = qemu ]; then echo "skipped: this processor is emulated"; else
 # Scripts for the agent's shell, written here and run as the agent. Each prints what the tests compare.
 qdir="$(runuser -u "$USER_NAME" -- mktemp -d -p "$AGENT_HOME")"
 cat > "$qdir/fixture.sh" <<'EOF'
@@ -171,10 +173,10 @@ set -eu
 export PATH="$HOME/.local/bin:$PATH" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t UV_LINK_MODE=copy
 cd "$1"
 uv --version >/dev/null
-# A project whose build backend waits 30 s when WH_SLEEP is set: the time limit has to end it.
+# A project whose build backend waits 5 minutes when WH_SLEEP is set: the time limit has to end it.
 mkdir slow && cd slow && git init -q . && printf '.venv/\n' > .gitignore
 printf '[project]\nname = "slow"\nversion = "0.1.0"\nrequires-python = ">=3.10"\ndependencies = ["six"]\n[build-system]\nrequires = ["setuptools>=64"]\nbuild-backend = "setuptools.build_meta"\n' > pyproject.toml
-printf 'import os, time\nfrom setuptools import setup\nif os.environ.get("WH_SLEEP"): time.sleep(30)\nsetup()\n' > setup.py
+printf 'import os, time\nfrom setuptools import setup\nif os.environ.get("WH_SLEEP"): time.sleep(300)\nsetup()\n' > setup.py
 mkdir -p src/slow && echo 'X = 1' > src/slow/__init__.py
 uv lock -q && git add -A && git commit -qm 1 && uv sync -q && git worktree add -q ../slow-new && git worktree add -q ../slow-term
 cd "$1" && mkdir "my repo" && cd "my repo" && git init -q . && printf '.venv/\n' > .gitignore && mkdir -p "my lib/src/mylib"
@@ -192,10 +194,10 @@ n=$(for p in /proc/[0-9]*; do [ "$(readlink "$p/cwd" 2>/dev/null)" = "$d" ] && e
 echo "$(test -e "$d/.venv.warming" && echo yes || echo no) $(test -e "$d/.venv" && echo yes || echo no) $([ "$n" -gt 0 ] && echo busy || echo idle)"
 EOF
 cat > "$qdir/term.sh" <<'EOF'
-# Starts a build as warm-python --find does, and after four seconds tells it to stop: all of it ends, and leaves nothing.
+# Starts a build as warm-python --find does, and tells it to stop once it is under way: all of it ends, and leaves nothing.
 pid="$(cd "$1/slow-term" && WH_SLEEP=1 exec timeout 120 /usr/local/lib/winfer-os/warm-python "$1/slow" "" </dev/null >/dev/null 2>&1 & echo $!)"
-sleep 4
-echo "building=$(sh "$1/state.sh" "$1/slow-term" | cut -d" " -f1)"
+i=0; while [ $i -lt 300 ] && [ "$(sh "$1/state.sh" "$1/slow-term")" != "yes no busy" ]; do sleep 0.1; i=$((i + 1)); done
+sh "$1/state.sh" "$1/slow-term"
 kill -TERM "$pid"
 wait "$pid" 2>/dev/null
 EOF
@@ -215,11 +217,9 @@ EOF
 chown -R "$USER_NAME" "$qdir"
 agent "sh '$qdir/fixture.sh' '$qdir'" >/dev/null 2>&1 || echo "the fixture failed"
 agent "cd '$qdir/slow-new' && WH_SLEEP=1 WARM_PYTHON_LIMIT=10 $LIB/warm-worktree" >/dev/null
-sleep 4
-ok "a build past its time limit is under way" is "$(agent "sh '$qdir/state.sh' '$qdir/slow-new'")" "yes no busy"
-j=0; while [ $j -lt 200 ] && [ "$(agent "sh '$qdir/state.sh' '$qdir/slow-new'")" != "no no idle" ]; do sleep 0.1; j=$((j + 1)); done
+sleep 4; j=0; while [ $j -lt 200 ] && [ "$(agent "sh '$qdir/state.sh' '$qdir/slow-new'")" != "no no idle" ]; do sleep 0.1; j=$((j + 1)); done
 ok "after the time limit (within 20 s): no build left, no .venv, no build backend" is "$(agent "sh '$qdir/state.sh' '$qdir/slow-new'")" "no no idle"
-agent "sh '$qdir/term.sh' '$qdir'" >/dev/null
+ok "a build that hangs is under way" is "$(agent "sh '$qdir/term.sh' '$qdir'")" "yes no busy"
 j=0; while [ $j -lt 200 ] && [ "$(agent "sh '$qdir/state.sh' '$qdir/slow-term'")" != "no no idle" ]; do sleep 0.1; j=$((j + 1)); done
 ok "told to stop: nothing is left" is "$(agent "sh '$qdir/state.sh' '$qdir/slow-term'")" "no no idle"
 ok "a folder with spaces in its name gets the sibling's environment, its own code" is "$(agent "sh '$qdir/build.sh' '$qdir/my repo' '$qdir/new one' 'my lib'")" "$qdir/new one/my lib/src/mylib/__init__.py same"
@@ -246,6 +246,7 @@ chown "$USER_NAME" "$qdir/race.sh"
 agent "sh '$qdir/race.sh' '$qdir'" | tail -1 > "$qdir/race.out"
 ok "the agent's own uv sync during a build: the environment is right in ten rounds" is "$(cat "$qdir/race.out")" "race bad=0"
 rm -rf -- "$qdir"
+fi
 
 echo "--- updating WinferOS"
 # It says it's newer than any, so that nothing is installed here.
