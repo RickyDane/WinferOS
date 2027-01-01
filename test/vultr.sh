@@ -128,7 +128,8 @@ ok "a copy waits for the service, as its hardware shows another id"
 # A server whose hardware shows its id, as the UUID or as the older number in the serial, needs nothing from the service.
 for shown in uuid serial; do
   if [ "$shown" = uuid ]; then metadata "$uuid" "$work/host"; else metadata third "$work/host" "$serial"; fi
-  on key "systemctl restart winfer-seed-vultr"
+  # At a start sshd comes after the new host key; here it runs already.
+  on key "systemctl restart winfer-seed-vultr; systemctl restart ssh"
   echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 "$work/host.pub")" > "$work/known"
   started="$SECONDS"
   until on key true 2>/dev/null; do [ $((SECONDS - started)) -lt 60 ] || fail "no login with the host key passed along ($shown)"; sleep 1; done
