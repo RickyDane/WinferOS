@@ -267,3 +267,12 @@ ok "a session's file goes after a week, and a newer one stays"
 TURN=late; parts3 s-fin "a session that goes on after its file is gone" 1 2 3
 [ "$(all s-fin)" = "$(all s-fin2)" ] || fail "a session that goes on after a week doesn't get its files once more"
 ok "and that session gets its files once more"
+
+# Codex has one hook for the whole text, without a part: where no folder for the state is there yet, it's made.
+whole="$(mktemp -d)"; git -C "$whole" init -q; printf 'export function roundCents(x) { return x }\n' > "$whole/cents.js"; mkdir "$whole/.run"
+git -C "$whole" add cents.js; git -C "$whole" -c user.name=t -c user.email=t@t commit -qm init
+codex() { printf '{"prompt":"roundCents is wrong for negative amounts","cwd":"%s","session_id":"codex"}' "$whole" | XDG_RUNTIME_DIR="$whole/.run" "$script" --hook; }
+grep -q 'cents.js (complete)' <<< "$(codex)" || fail "a hook without parts doesn't give the file"
+grep -q 'cents.js (complete)' <<< "$(codex)" && fail "a hook without parts gives the same file with every prompt"
+rm -rf -- "$whole"
+ok "a hook without parts (Codex) gives a file once, also in the first session"
