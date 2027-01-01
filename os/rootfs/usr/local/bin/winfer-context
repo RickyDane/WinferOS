@@ -274,8 +274,9 @@ function failures(cwd, prompt) {
   const real = (name) => { const at = (process.env.PATH ?? '').split(':').map((d) => path.join(d, name)).find((f) => fs.existsSync(f)); return Boolean(at) && !at.startsWith('/usr/games/') }
   const ready = (has('package.json') && has('node_modules')) || (has('Cargo.toml') && has('target') && real('cargo')) || (has('go.mod') && real('go') && fs.existsSync(path.join(os.homedir(), '.cache/go-build'))) || has('pyproject.toml') || has('setup.py')
   if (!FAILING.test(prompt) || !ready) return ''
-  const r = spawnSync('winfer-check', ['--all'], { cwd, encoding: 'utf8', timeout: 15_000, maxBuffer: 2 ** 24 })
-  if (r.status === null || !r.stdout) return ''
+  // --budget ends it at 12 seconds with what had ended (the rest is named as not checked), before the 15 seconds below.
+  const r = spawnSync('winfer-check', ['--all', '--budget=12'], { cwd, encoding: 'utf8', timeout: 15_000, maxBuffer: 2 ** 24 })
+  if (!r.stdout) return ''
   return r.status === 0 && !/^not checked/m.test(r.stdout) ? '## winfer-check --all, just now: everything passes\n' : `## winfer-check --all, just now\n${r.stdout}`.slice(0, PART - 100)
 }
 

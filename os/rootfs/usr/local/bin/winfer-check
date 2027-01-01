@@ -21,12 +21,13 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const opt = { fix: false, all: false, exact: false, json: false, prepare: false, 'only-js': false, checks: null, since: 'HEAD' }
+const opt = { fix: false, all: false, exact: false, json: false, prepare: false, 'only-js': false, checks: null, since: 'HEAD', budget: 0 }
 const args = process.argv.slice(2)
 while (args.length) {
   const a = args.shift()
   if (/^--(fix|all|exact|json|prepare|only-js)$/.test(a)) opt[a.slice(2)] = true
   else if (a.startsWith('--checks=')) opt.checks = new Set(a.slice(9).split(','))
+  else if (/^--budget=\d+$/.test(a)) opt.budget = Number(a.slice(9))
   else if (a === '--since' && args.length) opt.since = args.shift()
   else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 16).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0) }
   else quit(`unknown option: ${a}`)
@@ -34,20 +35,24 @@ while (args.length) {
 function quit(text) { console.error(`winfer-check: ${text}`); process.exit(2) }
 
 // Ends what it started, too: an agent's time limit may reach only this process.
+function endChildren() {
+  const children = new Map()
+  try {
+    for (const p of fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
+      let stat = ''
+      try { stat = fs.readFileSync(`/proc/${p}/stat`, 'utf8') } catch { continue }
+      const parent = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
+      children.set(parent, [...(children.get(parent) ?? []), Number(p)])
+    }
+  } catch {}
+  const all = [...(children.get(process.pid) ?? [])]
+  for (const p of all) all.push(...(children.get(p) ?? []))
+  for (const p of all) try { process.kill(p, 'SIGTERM') } catch {}
+}
 for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]]) {
   process.on(signal, () => {
-    const children = new Map()
-    try {
-      for (const p of fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
-        let stat = ''
-        try { stat = fs.readFileSync(`/proc/${p}/stat`, 'utf8') } catch { continue }
-        const parent = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
-        children.set(parent, [...(children.get(parent) ?? []), Number(p)])
-      }
-    } catch {}
-    const all = [...(children.get(process.pid) ?? [])]
-    for (const p of all) all.push(...(children.get(p) ?? []))
-    for (const p of all) try { process.kill(p, 'SIGTERM') } catch {}
+    endChildren()
+    try { partial() } catch {}
     process.exit(code)
   })
 }
@@ -414,11 +419,17 @@ async function types(step) {
   return own
 }
 
+// What ended is kept, for a time limit's report (see partial).
 async function run(name, step) {
+  const r = await runStep(name, step)
+  if (!r.notChecked) finished.push(r)
+  return r
+}
+async function runStep(name, step) {
   if (step.parts) {
     const t = performance.now(), todo = [...step.parts], done = []
     // Each takes a core and some hundred megabytes.
-    const next = async () => { for (let s; (s = todo.shift());) done.push(await run(name, s)) }
+    const next = async () => { for (let s; (s = todo.shift());) done.push(await runStep(name, s)) }
     await Promise.all(Array.from({ length: Math.max(1, Math.min(4, Math.floor(os.totalmem() / 2 ** 31))) }, next))
     // Parts that were not checked are missing, not results; the others still are.
     const real = done.filter((r) => !r.notChecked)
@@ -502,7 +513,46 @@ async function inFolder(dir, files) {
     return []
   }
   missing.push(...answer.missing)
-  return answer.checks.map((c) => ({ ...c, command: `${c.command} (in ${where})`, where }))
+  return answer.checks.map((c) => ({ ...c, command: `${c.command} (in ${where})`, where, note: packageNote(c) }))
+}
+
+// A package's own test that fails while the root has no test script that runs the packages': the line says so, and
+// names a service or setting that the output asks for. It still fails.
+function packageNote(c) {
+  if (c.name !== 'tests' || c.ok || rootCover !== 'none') return undefined
+  const need = /\b(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|getaddrinfo|Connection refused|DATABASE_URL|REDIS_URL|MONGO(DB)?_URI|environment variable)\b/i.exec(c.output ?? '')
+  return `the package's own test script; the root has none${need ? `; it may need a service or setting (${need[0]})` : ''}`
+}
+
+// The checks as they're shown: the root's, the failures below, and the packages' passes as one line per check.
+function arrange(top, below) {
+  const passedBelow = below.filter((r) => r.ok && r.where)
+  const collapsed = [...Map.groupBy(passedBelow, (r) => r.name)].flatMap(([name, rs]) => rs.length > 1 ? [{ name, ok: true, group: rs.length, seconds: Math.max(...rs.map((r) => r.seconds)) }] : rs)
+  return [...top, ...below.filter((r) => !r.ok || !r.where), ...collapsed].filter((r) => !r.notChecked)
+}
+
+// The lines of a report: the checks, what wasn't checked, the notes, then the output of each failure.
+function report(shown, results, notes) {
+  const place = (dir) => { const at = dir && path.relative(process.cwd(), dir); return at ? ` in ${at}` : '' }
+  const lines = []
+  for (const r of shown) {
+    if (r.group) { lines.push(`ok     ${r.name} in ${r.group} packages, the slowest ${r.seconds}s`); continue }
+    lines.push(`${r.ok ? 'ok    ' : 'FAILED'} ${r.name} ${r.seconds}s${r.name === 'tests' ? ` (${r.all ? 'all' : 'related to the change'}${r.count ? `: ${r.count}` : ''})` : ''}: ${r.command.length > 110 ? `${r.command.slice(0, 110)}…` : r.command}${r.note ? ` — ${r.note}` : ''}`)
+  }
+  for (const [text, group] of Map.groupBy(missing, (m) => `${m.name}|${m.why}`)) lines.push(`not checked: ${text.split('|')[0]}${group.length > 3 ? ` in ${group.length} folders, such as${place(group[0].dir).slice(3)}` : group.map((m) => place(m.dir)).filter(Boolean).join(' and')} (${group[0].why})`)
+  lines.push(...notes)
+  for (const r of results.filter((r) => !r.ok)) lines.push(`\n--- ${r.name}${r.where ? ` in ${r.where}` : ''}\n${r.output}`)
+  return lines
+}
+
+// A time limit (a hook gives --all 15 seconds) ends it with SIGTERM: what had ended is still reported, and the rest is
+// named as not checked, so that nothing ended is lost.
+const finished = []
+function partial() {
+  const ended = finished.filter((r) => !r.notChecked)
+  if (opt.json) return fs.writeSync(1, `${JSON.stringify({ ok: false, incomplete: true, checks: ended.map((r) => ({ ...r, output: r.ok ? undefined : r.output })), missing, skipped: [] }, null, 1)}\n`)
+  const notes = ['not checked: the rest, because the time ran out before they had ended']
+  fs.writeSync(1, `${report(arrange(ended.filter((r) => !r.where), ended.filter((r) => r.where)), ended, notes).join('\n')}\n`)
 }
 
 async function main() {
@@ -536,7 +586,7 @@ async function main() {
     return done
   }
   const folders = opt['only-js'] ? [] : [...nested], below = []
-  const nextFolder = async () => { for (let f; (f = folders.shift());) below.push(...(await inFolder(...f))) }
+  const nextFolder = async () => { for (let f; (f = folders.shift());) { const got = await inFolder(...f); below.push(...got); finished.push(...got.filter((r) => !r.notChecked)) } }
   const workers = Math.max(2, Math.min(os.cpus().length, Math.floor(os.totalmem() / 2 ** 30), 4))
   let [checked, tidied] = await Promise.all([
     Promise.all(check.map(([n, s]) => run(n, s))),
@@ -548,28 +598,24 @@ async function main() {
     checked = await Promise.all(checked.map((r, i) => (linted !== before || !r.ok ? run(...check[i]) : r)))
   }
   const results = [...checked, ...tidied, ...below].filter((r) => !r.notChecked)
-  // The folders' passes come as one line per check: 'ok tests in 49 packages', the failures one by one.
-  const passedBelow = below.filter((r) => r.ok && r.where)
-  const collapsed = [...Map.groupBy(passedBelow, (r) => r.name)].flatMap(([name, rs]) => rs.length > 1 ? [{ name, ok: true, group: rs.length, seconds: Math.max(...rs.map((r) => r.seconds)) }] : rs)
-  const shown = [...checked, ...tidied, ...below.filter((r) => !r.ok || !r.where), ...collapsed].filter((r) => !r.notChecked)
-  const place = (dir) => { const at = dir && path.relative(process.cwd(), dir); return at ? ` in ${at}` : '' }
+  const shown = arrange([...checked, ...tidied], below)
   if (!results.length && !missing.length) quit("found no type check, tests, linter or formatter to run here; run the project's own checks")
   const names = new Set([...results, ...missing].map((r) => r.name))
   const skipped = ['types', 'tests', 'lint', 'format'].filter((n) => !names.has(n))
   const passed = results.every((r) => r.ok), complete = missing.every((m) => m.minor)
   if (opt.json) console.log(JSON.stringify({ ok: passed && complete, checks: results.map((r) => ({ ...r, output: r.ok ? undefined : r.output })), missing, skipped }, null, 1))
   else {
-    for (const r of shown) {
-      if (r.group) { console.log(`ok     ${r.name} in ${r.group} packages, the slowest ${r.seconds}s`); continue }
-      console.log(`${r.ok ? 'ok    ' : 'FAILED'} ${r.name} ${r.seconds}s${r.name === 'tests' ? ` (${r.all ? 'all' : 'related to the change'}${r.count ? `: ${r.count}` : ''})` : ''}: ${r.command.length > 110 ? `${r.command.slice(0, 110)}…` : r.command}`)
-    }
-    for (const [text, group] of Map.groupBy(missing, (m) => `${m.name}|${m.why}`)) console.log(`not checked: ${text.split('|')[0]}${group.length > 3 ? ` in ${group.length} folders, such as${place(group[0].dir).slice(3)}` : group.map((m) => place(m.dir)).filter(Boolean).join(' and')} (${group[0].why})`)
-    if (more.examples.length) console.log(`not checked: ${more.examples.length > 3 ? `${more.examples.length} examples with projects of their own` : more.examples.map((d) => path.relative(process.cwd(), d)).join(', ')} (run it there)`)
-    if (skipped.length) console.log(`not run: ${skipped.join(', ')} (nothing found for it, or the change has no such files)`)
-    if (passed && !missing.length) console.log("These are the project's own tools: running them again gives the same result.")
-    if (nativeFor) console.log(`Types: by the native TypeScript, which found the same as the project's ${nativeFor} here (--exact runs that one).`)
-    for (const r of results.filter((r) => !r.ok)) console.log(`\n--- ${r.name}${r.where ? ` in ${r.where}` : ''}\n${r.output}`)
+    const notes = []
+    if (more.examples.length) notes.push(`not checked: ${more.examples.length > 3 ? `${more.examples.length} examples with projects of their own` : more.examples.map((d) => path.relative(process.cwd(), d)).join(', ')} (run it there)`)
+    if (skipped.length) notes.push(`not run: ${skipped.join(', ')} (nothing found for it, or the change has no such files)`)
+    if (passed && !missing.length) notes.push("These are the project's own tools: running them again gives the same result.")
+    if (nativeFor) notes.push(`Types: by the native TypeScript, which found the same as the project's ${nativeFor} here (--exact runs that one).`)
+    const text = report(shown, results, notes).join('\n')
+    if (text) console.log(text)
   }
   process.exitCode = !passed ? 1 : complete ? 0 : 2
 }
+// --budget=N: the report of what had ended, at N seconds, and the children ended, before a caller's own limit ends it: a
+// pipe that the caller has closed by then takes nothing.
+if (opt.budget) setTimeout(() => { endChildren(); try { partial() } catch {}; process.exit(124) }, opt.budget * 1000).unref()
 main()

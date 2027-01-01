@@ -569,3 +569,30 @@ expect 1 "(in packages/p1)" "--watchAll=false doesn't wait for changes"
 mono root-runner true 2; echo '{"name":"root","workspaces":["packages/*"],"devDependencies":{"vitest":"3"}}' > package.json
 mkdir -p node_modules/.bin && printf '#!/bin/sh\nexit 0\n' > node_modules/.bin/vitest && chmod +x node_modules/.bin/vitest; save_all
 expect 0 "weren't run separately" "the root's vitest runs without a test script, and the packages' tests not a second time"
+# A package's own test with no root test script: the line says whose it is, and names a service the output asks for
+mono package-note 'true' 2 2; printf 'console.error("connect ECONNREFUSED 127.0.0.1:5432"); process.exit(1)\n' > packages/p2/test.js; save_all
+expect 1 "may need a service or setting (ECONNREFUSED)" "a package test that needs a service names it, and still fails"
+mono plain-note 'true' 2 2
+expect 1 "the package's own test script; the root has none" "a package test that fails without a clue still fails, and says whose it is"
+# Default mode: only the packages with changes run, and a package that fails and has no change doesn't
+mono changed-only 'true' 3 2; echo '// edited' >> packages/p1/test.js
+got=0; out="$("$check" 2>&1)" || got=$?
+assert "a change in one package runs only that package: the failing p2, with no change, is not run" '[ "$got" = 0 ] && ! grep -q "p2" <<< "$out"'
+# A time limit ends the check with SIGTERM: what had ended is still reported, the rest is named, nothing is left running
+mono time-limit 'true' 12
+printf '{"name":"root","private":true,"workspaces":["packages/*"],"scripts":{"test":"true","typecheck":"node tc.js"}}\n' > package.json
+echo 'console.log("TS9 root type error"); process.exit(1)' > tc.js; echo '{}' > tsconfig.json
+for p in packages/p*; do printf '{"name":"%s","scripts":{"test":"node slow.js"}}\n' "$(basename "$p")" > "$p/package.json"; done
+for p in packages/p*; do echo 'setTimeout(() => {}, 2000)' > "$p/slow.js"; done; save_all
+got=0; out="$(timeout 4 "$check" --all 2>&1)" || got=$?
+sleep 1
+assert "a time limit keeps the check that ended and names the rest as not checked" '[ "$got" != 0 ] && grep -q "FAILED types" <<< "$out" && grep -q "TS9 root type error" <<< "$out" && grep -q "^not checked: the rest" <<< "$out" && ! grep -q "everything passes" <<< "$out"'
+assert "a time limit ends the tests of the packages too" '! pgrep -f "node slow.js" > /dev/null'
+# --budget=N (the hook's 12 seconds): what had ended is reported at N seconds, exit 124, and the children are ended
+got=0; out="$("$check" --all --budget=3 2>&1)" || got=$?
+sleep 1
+assert "a budget ends the check at its time with what had ended, and the rest named as not checked" '[ "$got" = 124 ] && grep -q "FAILED types" <<< "$out" && grep -q "^not checked: the rest" <<< "$out"'
+assert "a budget ends the packages' tests as well" '! pgrep -f "node slow.js" > /dev/null'
+# The caller of the hook (spawnSync with its own limit) still gets what was reported: the report is written before its limit
+got=0; out="$(node -e 'const r = require("node:child_process").spawnSync(process.argv[1], ["--all", "--budget=3"], { encoding: "utf8", timeout: 8000 }); process.stdout.write(String(r.stdout))' "$check" 2>&1)" || got=$?
+assert "a caller that has its own limit gets the report of what had ended" 'grep -q "FAILED types" <<< "$out" && grep -q "^not checked: the rest" <<< "$out"'
