@@ -221,8 +221,8 @@ const read = (root, f) => {
     return s.includes('\0') ? null : s
   } catch { return null }
 }
-// A file whole, or the places in it that fit best.
-function blocks(root, f, found, room) {
+// A file whole, or the places in it that fit best (`shown` says which lines), without those `seen` already.
+function blocks(root, f, found, room, seen = null) {
   const text = read(root, f)
   if (text === null || SECRET.test(f)) return []
   const lines = text.replace(/\n$/, '').split('\n'), fence = '```'
@@ -257,10 +257,11 @@ function blocks(root, f, found, room) {
     for (const t of at) if (t.lines.some((i) => i >= mid - 9 && i <= mid + 13)) { t.value *= 0.5; t.lines = t.lines.filter((i) => !keep.has(i)) }
   }
   if (!keep.size) for (let j = 0; j < 20; j++) add(j)
-  const out = []
+  const out = [], shown = [...keep].filter((i) => !seen?.has(i))
+  if (seen && shown.length < 5) return []
   let last = -1
-  for (const i of [...keep].sort((a, b) => a - b)) { if (i !== last + 1) out.push(`… line ${i + 1}:`); out.push(lines[i].slice(0, 300)); last = i }
-  return [`## ${f} (parts; ${lines.length} lines)\n${fence}\n${out.join('\n')}\n${fence}\n`.slice(0, PART - 200)]
+  for (const i of shown.sort((a, b) => a - b)) { if (i !== last + 1) out.push(`… line ${i + 1}:`); out.push(lines[i].slice(0, 300)); last = i }
+  return Object.assign([`## ${f} (${seen ? 'more ' : ''}parts; ${lines.length} lines)\n${fence}\n${out.join('\n')}\n${fence}\n`.slice(0, PART - 200)], { shown })
 }
 
 function facts(root, cwd, scope) {
@@ -400,6 +401,8 @@ function gather(prompt, cwd, session) {
   const ranked = rank(root, files, about), given = new Set(Array.isArray(session.given) ? session.given : [])
   // What each file was like when it was given, and each places block: a file that changed is given again, the rest not.
   const sums = session.sums && typeof session.sums === 'object' ? session.sums : (session.sums = {})
+  // The lines given of a file that wasn't given whole: a later prompt may be about others.
+  const cut = session.cut && typeof session.cut === 'object' ? session.cut : (session.cut = {})
   const placed = session.places && typeof session.places === 'object' ? session.places : (session.places = {})
   const best = ranked[0]?.score ?? 0, sure = ranked.some((e) => e.strong) || (ranked[0]?.hits ?? 0) > 1 || best > 4
   // What goes where, as pack() does it; the last part keeps room for the names of further files.
@@ -424,14 +427,24 @@ function gather(prompt, cwd, session) {
     if (chosen.includes(f) || room < 600) return
     const text = read(root, f)
     if (text === null || SECRET.test(f)) return
-    const sum = digest(text), changed = given.has(f)
-    if (changed && (!(f in sums) || sums[f] === sum)) return // as it was given (or given before the state kept its content)
+    const sum = digest(text), same = given.has(f) && (!(f in sums) || sums[f] === sum), changed = given.has(f) && !same
+    if (same && !cut[f]) return // as it was given (or given before the state kept its content)
+    const seen = same ? new Set(cut[f]) : null
     const mark = (b) => (changed ? b.replace(`## ${f} (`, `## ${f} (changed since it was given; `) : b)
-    const whole = blocks(root, f, about.found ?? [], most).map(mark)
-    if (!whole.length) return
-    if (put(...whole) || put(...blocks(root, f, about.found ?? [], Math.min(most, room)).map(mark))) { chosen.push(f); sums[f] = sum }
+    for (const size of [most, Math.min(most, room)]) {
+      const parts = blocks(root, f, about.found ?? [], size, seen)
+      if (!parts.length) return
+      if (!put(...parts.map(mark))) continue
+      chosen.push(f)
+      sums[f] = sum
+      if (parts.shown) cut[f] = [...(seen ?? []), ...parts.shown]
+      else delete cut[f]
+      return
+    }
   }
-  if (sure && (first || ranked[0]?.score >= 1000 || ranked[0]?.strong)) {
+  // Later in a session: for a new task, not for "yes, go on". Its words fit a file well, without a name that's in the code.
+  const task = ranked[0]?.score >= 13 || ranked[0]?.hits >= 3 || ranked[0]?.strong
+  if (sure && (first || task)) {
     const top = ranked.filter((e) => e.score >= best * (best >= 1000 ? 0.9 : 0.25)).slice(0, 8)
     for (const [i, e] of top.entries()) {
       take(e.f, i < 2 ? 9000 : i < 4 ? 4000 : 2000)
@@ -536,12 +549,15 @@ function shared(dir, folder, part, lookUp, save) {
   return parts
 }
 
+function stateOf(id) {
+  const dir = path.join(process.env.XDG_RUNTIME_DIR || path.join(os.homedir(), '.cache'), 'winfer-context')
+  return { dir, key: path.join(dir, crypto.createHash('sha256').update(id).digest('hex').slice(0, 16)) }
+}
 function hook(part) {
   let event
   try { event = JSON.parse(fs.readFileSync(0, 'utf8')) } catch { return }
   const { prompt = '', cwd = process.cwd(), session_id: id = '', prompt_id: turn = '' } = event
-  const dir = path.join(process.env.XDG_RUNTIME_DIR || path.join(os.homedir(), '.cache'), 'winfer-context')
-  const key = path.join(dir, crypto.createHash('sha256').update(id).digest('hex').slice(0, 16))
+  const { dir, key } = stateOf(id)
   let session = {} // read as the prompt came in, so that the parts that look up alone give the owner's text
   try { session = JSON.parse(fs.readFileSync(`${key}.json`, 'utf8')) } catch {}
   let after = null
@@ -563,7 +579,13 @@ function hook(part) {
   if (text) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } }))
 }
 
+// After a compaction the model has none of the files any more: the next prompt is as the first.
+function forget() {
+  try { fs.rmSync(`${stateOf(JSON.parse(fs.readFileSync(0, 'utf8')).session_id ?? '').key}.json`, { force: true }) } catch {}
+}
+
 const args = process.argv.slice(2)
-if (args[0] === '--hook') hook(args[1] ? Number.parseInt(args[1]) : 0)
+if (args[0] === '--forget') forget()
+else if (args[0] === '--hook') hook(args[1] ? Number.parseInt(args[1]) : 0)
 else if (args.length && args[0] !== '--help' && args[0] !== '-h') console.log(pack(gather(args.join(' '), process.cwd(), {})).filter(Boolean).join('\n'))
 else console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 11).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))

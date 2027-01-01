@@ -70,7 +70,7 @@ ok "Perl explains its messages" perl -e 'use diagnostics;'
 ok "the native type checker runs" has "$(agent "$LIB/typescript/lib/tsc --version")" "Version 7"
 
 echo "--- context with the prompt"
-ok "Claude Code's settings are valid" jq -e '.hooks.UserPromptSubmit[0].hooks | length == 3' /etc/claude-code/managed-settings.d/50-winfer-os.json
+ok "Claude Code's settings are valid" jq -e '(.hooks.UserPromptSubmit[0].hooks | length == 3) and .hooks.SessionStart[0].matcher == "compact"' /etc/claude-code/managed-settings.d/50-winfer-os.json
 ok "so are Codex's" python3 -c 'import tomllib; tomllib.load(open("/etc/codex/requirements.toml", "rb"))["hooks"]["UserPromptSubmit"]'
 dir="$(runuser -u "$USER_NAME" -- mktemp -d)"
 agent "cd $dir && git init -q . && echo 'export const sayHello = () => 1' > greet.js && echo 'TOKEN=sayHello' | tee .env app.env >/dev/null && echo 'sayHello()' > use.js && echo unrelated > other.js && ln -s /etc/winfer-os.conf sayHello.md && git add -A && git -c user.name=t -c user.email=t@t commit -qm 1"
