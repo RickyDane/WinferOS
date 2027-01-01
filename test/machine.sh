@@ -105,6 +105,9 @@ echo "--- commands on first use"
 DEBIAN_FRONTEND=noninteractive apt-get -qq purge -y bc >/dev/null 2>&1
 ok "a missing command installs itself and answers" is "$(agent 'echo 6*7 | bc' 2>/dev/null)" 42
 ok "then it's Debian's own" is "$(agent 'command -v bc')" /usr/bin/bc
+for what in CC CXX; do
+  ok "what Python compiles with can be had ($what)" agent "command -v \$(python3 -c 'import sysconfig; print(sysconfig.get_config_var(\"$what\").split()[0])')"
+done
 ok "an unknown command stays unknown" bash -c "! runuser -u $USER_NAME -- bash -lc nosuchcommand 2>/dev/null"
 if [ "$SUDO" = 1 ]; then ok "agents can become root" is "$(agent 'sudo -n id -u')" 0; else ok "it's no way to become root" fails agent 'sudo -n true'; fi
 DEBIAN_FRONTEND=noninteractive apt-get -qq purge -y tree dos2unix >/dev/null 2>&1
