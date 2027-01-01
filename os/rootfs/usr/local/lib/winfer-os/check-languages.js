@@ -39,7 +39,7 @@ function projectOf(language, file, top) {
 }
 
 // A package.json script that really checks something: not missing, `true`, `exit 0`, `echo ...`, npm's placeholder.
-const ownTest = (script) => !!script && !/no test specified|^\s*(true|exit 0|echo)\b/.test(script)
+const ownTest = (script) => !!script && !/no test specified|^\s*(true|:|exit 0|echo\b[^&|;]*)(\s*(&&|;)\s*(true|exit 0))?\s*$/.test(script)
 const pkgJson = (dir) => { try { return JSON.parse(read(path.join(dir, 'package.json'))) } catch { return {} } }
 // What a package of a workspace is checked with, without a lock file of its own: its own tests, its own types.
 const packageChecks = (dir) => ({ tests: ownTest(pkgJson(dir).scripts?.test), types: has(dir, 'tsconfig.json') })
@@ -80,7 +80,7 @@ function rootTestCoverage(dir) {
   return covers || direct ? 'covers' : 'unknown'
 }
 // A test script that waits for changes, so it would never end here.
-const watches = (script) => /(^|\s)--watch(All)?(=\S+)?(\s|$)|(^|\s)-w(\s|$)|\bvitest\s+watch\b/.test(script ?? '')
+const watches = (script) => /\s--watch(All)?(=true)?(\s|$)|\b(jest|vitest|mocha|ava)\b[^&|;]*\s-w(\s|$)|\bvitest\s+watch\b/.test(script ?? '')
 // The JavaScript project of a file: the nearest folder that has its packages for itself, else the outermost one.
 function jsProjectOf(file, top) {
   let outermost = null

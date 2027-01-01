@@ -21,11 +21,11 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const opt = { fix: false, all: false, exact: false, json: false, prepare: false, 'only-js': false, 'tests-by-root': false, checks: null, since: 'HEAD' }
+const opt = { fix: false, all: false, exact: false, json: false, prepare: false, 'only-js': false, checks: null, since: 'HEAD' }
 const args = process.argv.slice(2)
 while (args.length) {
   const a = args.shift()
-  if (/^--(fix|all|exact|json|prepare|only-js|tests-by-root)$/.test(a)) opt[a.slice(2)] = true
+  if (/^--(fix|all|exact|json|prepare|only-js)$/.test(a)) opt[a.slice(2)] = true
   else if (a.startsWith('--checks=')) opt.checks = new Set(a.slice(9).split(','))
   else if (a === '--since' && args.length) opt.since = args.shift()
   else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 16).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0) }
@@ -66,8 +66,10 @@ if (!base) quit("no project here or above; run the project's own checks")
 const pkg = root ? JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) : {}
 const scripts = pkg.scripts ?? {}
 const deps = { ...pkg.dependencies, ...pkg.devDependencies }
-// The root's test script runs every package's tests by itself: then they aren't run a second time.
-const rootCover = root ? languages.rootTestCoverage(root) : 'none' // 'none' | 'covers' | 'unknown', see check-languages
+// What the root's tests do with the packages' ('none', 'covers', 'unknown', see check-languages). A vitest or jest of the
+// root's is run here even without a test script, and looks for tests in all folders.
+const runner = ['vitest', 'jest'].some((t) => deps[t] && bins().some((d) => fs.existsSync(path.join(d, t))))
+const coverage = root ? languages.rootTestCoverage(root) : 'none', rootCover = coverage === 'none' && runner ? 'unknown' : coverage
 const allowed = (name) => !opt.checks || opt.checks.has(name)
 
 const git = (...a) => spawnSync('git', a, { cwd: base, encoding: 'utf8', maxBuffer: 2 ** 28 })
@@ -98,7 +100,7 @@ if (!opt.prepare && (!opt.all || opt.fix)) {
     if (locked && locked !== root && languages.hasLock(locked)) { elsewhere.add(f); nested.set(locked, [...(nested.get(locked) ?? []), f]); continue }
     if (!dir) { if (shared.test(f) || manifest.test(f) || deleted.includes(f)) allTests = true; continue }
     // Inside a package: its own tests, when the root doesn't run the packages' tests itself (else the root runs all).
-    if (manifest.test(f) || shared.test(f)) { if (rootCover === 'none') { if (ownChecks(dir)) runTests(dir, true) } else allTests = true; continue }
+    if (manifest.test(f) || shared.test(f) || deleted.includes(f)) { if (rootCover === 'none') { if (ownChecks(dir)) runTests(dir, true) } else allTests = true; continue }
     if (rootCover === 'none' && ownChecks(dir)) runTests(dir, false)
   }
   changed = changed.filter((f) => !elsewhere.has(f))
@@ -241,7 +243,6 @@ function ownCache(tsc, flags) {
 }
 
 function tests() {
-  if (opt['tests-by-root']) return null // the root's own test script runs the packages' tests
   const vp = bin('vp') && uses('vp test')
   if (vp || (bin('vitest') && deps.vitest)) {
     const cmd = vp ? bin('vp') : bin('vitest'), pre = vp ? ['test'] : []
@@ -483,7 +484,8 @@ async function inFolder(dir, files) {
     missing.push({ name: 'JavaScript', why: "its packages aren't installed", dir, minor: !files.length })
     return []
   }
-  const needs = languages.unbuiltDependency(dir, workspace ??= languages.workspacePackages(base))
+  // With a lock file of its own it has them from the registry, built.
+  const needs = languages.hasLock(dir) ? null : languages.unbuiltDependency(dir, workspace ??= languages.workspacePackages(base))
   if (needs) {
     // Everything that would run here needs the build, or the linters that don't: all of them are named.
     const c = languages.packageChecks(dir), deps = { ...dependencies, ...devDependencies }
@@ -492,7 +494,7 @@ async function inFolder(dir, files) {
     for (const name of names.length ? names : ['tests']) missing.push({ name, why: `${needs} isn't built: its entry point is missing`, dir, minor: false })
     return []
   }
-  const flags = [opt.fix && '--fix', opt.exact && '--exact', (opt.all || scoped(dir).all) && '--all', scoped(dir).checks && `--checks=${scoped(dir).checks}`, (opt.all || opt.allTests) && rootCover !== 'none' && '--tests-by-root'].filter(Boolean)
+  const flags = [opt.fix && '--fix', opt.exact && '--exact', (opt.all || scoped(dir).all) && '--all', scoped(dir).checks && `--checks=${scoped(dir).checks}`].filter(Boolean)
   const r = await exec({ cmd: process.execPath, args: [__filename, '--only-js', '--json', '--since', opt.since, ...flags], cwd: dir })
   let answer
   try { answer = JSON.parse(r.out) } catch {
