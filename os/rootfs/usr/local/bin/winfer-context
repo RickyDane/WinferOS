@@ -451,7 +451,7 @@ function hook(part) {
   let session = {} // read as the prompt came in, so that the parts that look up alone give the owner's text
   try { session = JSON.parse(fs.readFileSync(`${key}.json`, 'utf8')) } catch {}
   let after = null
-  const save = () => { if (id && after) try { fs.writeFileSync(`${key}.json`, after, { mode: 0o600 }) } catch {} } // the text doesn't wait for it
+  const save = () => { if (id && after) try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(`${key}.json`, after, { mode: 0o600 }) } catch {} } // the text doesn't wait for it
   const lookUp = () => { // from the session as it was, every time: gather changes what it is given
     const mine = JSON.parse(JSON.stringify(session))
     let parts = []

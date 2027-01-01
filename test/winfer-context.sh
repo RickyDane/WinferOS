@@ -197,3 +197,12 @@ printf 'export function resolveCallback(c: number) { return c }\n' > "$repo/src/
 TURN=again; parts3 s-order "the same prompt again in a session, with a new prompt_id, gathers again" 1 2 3
 grep -q callback3 <<< "$(for i in 1 2 3; do text "s-order.$i"; done)" || fail "the same prompt again didn't find the new file"
 ok "the same prompt again finds the new file"
+
+# Codex has one hook for the whole text, without a part: where no folder for the state is there yet, it's made.
+whole="$(mktemp -d)"; git -C "$whole" init -q; printf 'export function roundCents(x) { return x }\n' > "$whole/cents.js"; mkdir "$whole/.run"
+git -C "$whole" add cents.js; git -C "$whole" -c user.name=t -c user.email=t@t commit -qm init
+codex() { printf '{"prompt":"roundCents is wrong for negative amounts","cwd":"%s","session_id":"codex"}' "$whole" | XDG_RUNTIME_DIR="$whole/.run" "$script" --hook; }
+grep -q 'cents.js (complete)' <<< "$(codex)" || fail "a hook without parts doesn't give the file"
+grep -q 'cents.js (complete)' <<< "$(codex)" && fail "a hook without parts gives the same file with every prompt"
+rm -rf -- "$whole"
+ok "a hook without parts (Codex) gives a file once, also in the first session"
