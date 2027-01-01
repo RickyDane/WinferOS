@@ -4,8 +4,8 @@
 # stays out. A server made from another one's snapshot is a new one, and gets a host key of its own.
 #
 # sshd waits for READY (see winfer-seed-vultr.service). READY comes at the end of this script, when the service
-# has answered or its tries are used up, and at once for a server that is still the one it was set up as: same
-# instance id, same DMI product UUID. Nothing of a server is moved or removed before the service has said that it
+# has answered or its tries are used up, and at once for a server whose hardware (DMI) shows the very id that the
+# service gave when it was set up. A copy is another server and has another id, so it waits. Nothing of a server is moved or removed before the service has said that it
 # is another one; every key is replaced in one step (a new file, synced, renamed over the old one).
 #
 # https://docs.vultr.com/platform/instance-metadata/instance and cloud-init's DataSourceVultr describe the service.
@@ -13,10 +13,8 @@ set -eu
 umask 077
 
 done_for=/var/lib/winfer-os/instance
-hw_for=/var/lib/winfer-os/instance-hw
+old_id_for=/var/lib/winfer-os/instance-old-id
 hostkey=/etc/ssh/ssh_host_ed25519_key
-hw="$(cat /sys/class/dmi/id/product_uuid 2>/dev/null || true)"
-case "$hw" in "" | 00000000-0000-0000-0000-000000000000) hw="" ;; esac
 work="$(mktemp -d /run/winfer-seed.XXXXXX)"
 released=""
 # Sends READY once. Sshd may start after it, so there is a host key by then.
@@ -46,11 +44,17 @@ make_key() {
   replace "$1.pub" 0644 < "$work/k.pub"
 }
 
-# This server, as it was set up? (A restore from a snapshot gets a new instance id, and a new UUID from the hypervisor.)
-same_machine() { [ -n "$hw" ] && [ -e "$done_for" ] && [ "$hw" = "$(cat "$hw_for" 2>/dev/null || true)" ]; }
-if same_machine; then
-  ready
-fi
+# The server it was set up as? Only if the hardware itself shows the id that the service gave then: the instance id, or
+# the older number (cloud-init takes that one from the serial number). What the hardware shows is never recorded and
+# compared with itself, as it could be the same on every server. No such id there: it waits for the service.
+shown_by_hardware() { # <id>
+  [ "${#1}" -ge 6 ] || return 1
+  for f in product_uuid product_serial; do
+    [ "$(tr 'A-F' 'a-f' 2>/dev/null < "/sys/class/dmi/id/$f")" != "$(printf '%s' "$1" | tr 'A-F' 'a-f')" ] || return 0
+  done
+  return 1
+}
+if shown_by_hardware "$(cat "$done_for" 2>/dev/null)" || shown_by_hardware "$(cat "$old_id_for" 2>/dev/null)"; then ready; fi
 
 tries=0
 # Vultr has user-data in there only for those who say that they are cloud-init.
@@ -63,11 +67,11 @@ value() { jq -r "$1" "$work/v1.json"; }
 
 id="$(value '."instance-v2-id" // empty')"
 [ -n "$id" ] || { echo "Vultr's metadata has no instance id" >&2; exit 1; }
+old_id="$(value '.instanceid // empty')"
 before="$(cat "$done_for" 2>/dev/null || true)"
 if [ "$id" = "$before" ]; then
-  # The server it was set up as: nothing is changed. A server set up before the UUID was recorded records it now,
-  # so that its next start is quick. (If the UUID changes at every boot, this is all there is.)
-  [ -z "$hw" ] || [ -e "$hw_for" ] || printf '%s\n' "$hw" | replace "$hw_for" 0644
+  # The server it was set up as: nothing is changed. One that was set up before the older number was kept keeps it now.
+  [ -e "$old_id_for" ] || printf '%s\n' "$old_id" | replace "$old_id_for" 0644
   exit 0
 fi
 
@@ -108,7 +112,8 @@ if [ -n "$changed" ]; then
 fi
 
 mkdir -p "${done_for%/*}"
+# The older number goes first: if the power is cut in between, this server is still taken for another one.
+printf '%s\n' "$old_id" | replace "$old_id_for" 0644
 printf '%s\n' "$id" | replace "$done_for" 0644
-[ -z "$hw" ] || printf '%s\n' "$hw" | replace "$hw_for" 0644
 # sshd, if it has started already (with the host key that was there before), reads the new one now.
 [ -z "$changed" ] || [ -z "$released" ] || systemctl --no-block reload ssh.service || true

@@ -17,12 +17,13 @@ fail() { echo "FAILED  $*"; tail -n 40 "$work/console" 2>/dev/null; exit 1; }
 ok() { echo "ok      $*"; }
 
 for k in key other host; do ssh-keygen -q -t ed25519 -N "" -C "$k" -f "$work/$k"; done
-metadata() { # <instance id> <host key file, or nothing>
+uuid=6f1c2a0e-3b7d-4e55-9a10-2d4c8e7f1b93 serial=41234567 # what the server's hardware shows
+metadata() { # <instance id> <host key file, or nothing> [the older number]
   { echo "#cloud-config"; [ -z "$2" ] || { echo "ssh_keys:"; echo "  ed25519_private: |"; sed 's/^/    /' "$2"; }; } > "$work/user-data"
-  jq -n --arg id "$1" --rawfile key "$work/key.pub" --rawfile other "$work/other.pub" --rawfile user "$work/user-data" \
-    '{hostname: "agents-1", "instance-v2-id": $id, instanceid: "1", interfaces: [], "public-keys": ($key + $other), region: {regioncode: "FRA"}, "user-data": $user, "vendor-data": []}' > "$work/v1.json"
+  jq -n --arg id "$1" --arg old "${3:-1}" --rawfile key "$work/key.pub" --rawfile other "$work/other.pub" --rawfile user "$work/user-data" \
+    '{hostname: "agents-1", "instance-v2-id": $id, instanceid: $old, interfaces: [], "public-keys": ($key + $other), region: {regioncode: "FRA"}, "user-data": $user, "vendor-data": []}' > "$work/v1.json"
 }
-metadata first "$work/host"
+metadata "$uuid" "$work/host"
 free() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
 port="$(free)"
 # QEMU starts this for each connection to the service.
@@ -50,7 +51,7 @@ if [ "$(uname -m)" = "$native" ] && [ -w /dev/kvm ]; then accel=(-accel kvm -cpu
 cp "$vars" "$work/vars.fd"
 cp --sparse=always "$image" "$work/disk.raw"
 truncate -s 25G "$work/disk.raw"
-"${machine[@]}" "${accel[@]}" -smp 4 -m 2048 -display none -monitor "${MONITOR:-none}" -smbios type=1,manufacturer=Vultr,product=VC2 -uuid 6f1c2a0e-3b7d-4e55-9a10-2d4c8e7f1b93 \
+"${machine[@]}" "${accel[@]}" -smp 4 -m 2048 -display none -monitor "${MONITOR:-none}" -smbios type=1,manufacturer=Vultr,product=VC2,serial=$serial -uuid "$uuid" \
   -drive "if=pflash,format=raw,readonly=on,file=$firmware" -drive "if=pflash,format=raw,file=$work/vars.fd" \
   -drive "if=virtio,format=raw,file=$work/disk.raw" -device virtio-net-pci,netdev=n0 \
   -netdev "user,id=n0,net=169.254.169.0/24,hostfwd=tcp:127.0.0.1:$port-:22,guestfwd=tcp:169.254.169.254:80-cmd:$work/service" \
@@ -64,17 +65,6 @@ sleep 30
 ! answers || fail "SSH answered before the metadata service did"
 rm -f "$work/down"
 ok "SSH waits for the metadata service at a first start"
-# Sshd has to answer while the service is silent for a server that is set up already; then the service answers.
-silent_then_answer() { # <when>
-  local started="$SECONDS"
-  until answers; do
-    kill -0 "$qemu" 2>/dev/null || fail "QEMU stopped"
-    [ $((SECONDS - started)) -lt "${WAIT:-600}" ] || fail "SSH waited for the metadata service $1"
-    sleep 1
-  done
-  ok "SSH answers while the metadata service is silent $1, after $((SECONDS - started)) s"
-  rm -f "$work/down"
-}
 
 echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 "$work/host.pub")" > "$work/known"
 # Only the host key that was passed along counts.
@@ -117,10 +107,10 @@ echo "[127.0.0.1]:$port ssh-ed25519 $shown" > "$work/known"
 on key true || fail "no login at the copy"
 ok "a copy gets a host key of its own, and sshd shows it"
 # A key that the owner added by hand survives a restart while the service is silent: nothing is moved or removed
-# before the service has said which server this is. (The server has no UUID on record now, so it is not the one it was
-# set up as, and waits for the service.)
+# before the service has said which server this is. (The hardware shows another id than the
+# one it was set up with last, as in a copy, so it waits for the service.)
 ssh-keygen -q -t ed25519 -N "" -C hand -f "$work/hand"
-on key "printf '%s\n' '$(cat "$work/hand.pub")' >> /root/.ssh/authorized_keys; rm -f /var/lib/winfer-os/instance-hw"
+on key "printf '%s\n' '$(cat "$work/hand.pub")' >> /root/.ssh/authorized_keys"
 touch "$work/down"
 on key 'systemctl reboot' < /dev/null || true
 sleep 60
@@ -134,11 +124,21 @@ until on hand true 2>"$work/ssh"; do
 done
 on key true || fail "the owner's key is gone"
 ok "a key added by hand survives a restart with the service silent"
-# A server that is set up answers while the service is silent: its owner needs nothing from the service to get in.
-touch "$work/down"
-on key 'systemctl reboot' < /dev/null || true
-started="$SECONDS"
-until ! answers; do [ $((SECONDS - started)) -lt 120 ] || fail "no reboot"; sleep 1; done
-silent_then_answer "after a reboot"
-on key true || fail "no login after the reboot"
-ok "a set-up server logs its owner in with the service silent"
+ok "a copy waits for the service, as its hardware shows another id"
+# A server whose hardware shows its id, as the UUID or as the older number in the serial, needs nothing from the service.
+for shown in uuid serial; do
+  if [ "$shown" = uuid ]; then metadata "$uuid" "$work/host"; else metadata third "$work/host" "$serial"; fi
+  on key "systemctl restart winfer-seed-vultr"
+  echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 "$work/host.pub")" > "$work/known"
+  started="$SECONDS"
+  until on key true 2>/dev/null; do [ $((SECONDS - started)) -lt 60 ] || fail "no login with the host key passed along ($shown)"; sleep 1; done
+  boot="$(on key 'cat /proc/sys/kernel/random/boot_id')"
+  touch "$work/down"
+  on key 'systemctl reboot' < /dev/null || true
+  until now="$(on key 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null)" && [ "$now" != "$boot" ]; do
+    [ $((SECONDS - started)) -lt 180 ] || fail "no login while the service is silent, though the hardware shows the id ($shown)"
+    sleep 1
+  done
+  rm -f "$work/down"
+  ok "with the service silent, the owner logs in after a restart: the hardware shows the id ($shown)"
+done
