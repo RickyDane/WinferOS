@@ -586,7 +586,7 @@ for p in packages/p*; do printf '{"name":"%s","scripts":{"test":"node slow.js"}}
 for p in packages/p*; do echo 'setTimeout(() => {}, 2000)' > "$p/slow.js"; done; save_all
 got=0; out="$(timeout 4 "$check" --all 2>&1)" || got=$?
 sleep 1
-assert "a time limit keeps the check that ended and names the rest as not checked" '[ "$got" != 0 ] && grep -q "FAILED types" <<< "$out" && grep -q "TS9 root type error" <<< "$out" && grep -q "^not checked: the rest" <<< "$out" && ! grep -q "everything passes" <<< "$out"'
+assert "a time limit keeps the check that ended and names the rest as not checked" '[ "$got" != 0 ] && grep -q "FAILED types" <<< "$out" && grep -q "TS9 root type error" <<< "$out" && grep -q "^not checked: the rest" <<< "$out" && ! grep -q "everything passes" <<< "$out" && [ "$(grep -c "^FAILED types" <<< "$out")" = 1 ]'
 assert "a time limit ends the tests of the packages too" '! pgrep -f "node slow.js" > /dev/null'
 # --budget=N (the hook's 12 seconds): what had ended is reported at N seconds, exit 124, and the children are ended
 got=0; out="$("$check" --all --budget=3 2>&1)" || got=$?
@@ -640,6 +640,14 @@ project silent-suite '{"test":"node silent.js"}'; commit
 echo 'setTimeout(() => { console.log("Tests:       1 failed, 2 passed, 3 total"); process.exit(1) }, 15000)' > silent.js
 got=0; out="$(timeout 120 "$check" --all 2>&1)" || got=$?
 assert "a suite silent for 15 seconds before its summary is not stopped" '[ "$got" = 1 ] && grep -q "FAILED tests" <<< "$out" && ! grep -q "doesn.t end by itself" <<< "$out"'
+
+project group-limit '{"test":"node slow.js"}'; commit
+echo 'console.log("started"); setTimeout(() => {}, 60000)' > slow.js
+for _ in 1 2 3 4 5; do
+  got=0; out="$(timeout 2 "$check" --all 2>&1)" || got=$?
+  [ "$(grep -c "^not checked: the rest" <<< "$out")" = 1 ] && ! grep -q "^FAILED" <<< "$out" || { echo "FAILED  a limit for the whole group: $out"; exit 1; }
+done
+echo "ok      a limit that ends the whole group at once: one report, and no FAILED for tests that it ended"
 
 project running-fail '{"test":"node slow-fail.js"}'; commit
 echo 'console.log("not ok 1 - broke"); setTimeout(() => {}, 60000)' > slow-fail.js

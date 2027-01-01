@@ -417,7 +417,9 @@ function exec(step, name = '') {
       if (now - Math.max(quiet, busy) >= IDLE_MS) { stopped = true; stopTree(p.pid) }
     }, 1000)
     for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { quiet = Date.now(); if (!failures) { recent = (recent + d).slice(-WINDOW - d.length); failures = FAILED_SUMMARY.test(recent); recent = recent.slice(-WINDOW) } cap.add(d) })
-    const end = (code, signal) => {
+    const end = (code, signal, waited) => {
+      // A limit from outside ends the whole group, this process too: its own signal is about to come, and reports.
+      if (!stopped && !waited && (signal === 'SIGTERM' || code === 143)) return void setTimeout(end, 500, code, signal, true)
       clearInterval(watch)
       running.delete(entry)
       step.after?.()
@@ -443,7 +445,7 @@ function exec(step, name = '') {
       ok({ ok: passed, out, save, code })
     }
     p.on('error', (e) => { cap.add(e.message); end(1) })
-    p.on('close', end)
+    p.on('close', (code, signal) => end(code, signal))
   })
 }
 
@@ -619,7 +621,10 @@ function report(shown, results, notes) {
 // A time limit (a hook gives --all 15 seconds) ends it with SIGTERM: what had ended is still reported, and the rest is
 // named as not checked, so that nothing ended is lost.
 const finished = []
+let reported = false // once, whoever comes first
 function partial() {
+  if (reported) return
+  reported = true
   const ended = finished.filter((r) => !r.notChecked)
   // A check still running: the first failure it has printed so far is shown, marked as incomplete.
   for (const e of running) {
@@ -676,6 +681,8 @@ async function main() {
   }
   const results = [...checked, ...tidied, ...below].filter((r) => !r.notChecked)
   const shown = arrange([...checked, ...tidied], below)
+  if (reported) return
+  reported = true
   if (!results.length && !missing.length) quit("found no type check, tests, linter or formatter to run here; run the project's own checks")
   const names = new Set([...results, ...missing].map((r) => r.name))
   const skipped = ['types', 'tests', 'lint', 'format'].filter((n) => !names.has(n))
