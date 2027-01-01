@@ -55,7 +55,10 @@ ok "they are WinferOS's own" ours
 ok "and know GNU's options" is "$(printf 'b 2\na 10\n' | sort -k2,2nr | sed -E 's/(.) (.*)/\2\1/;w /dev/stderr' 2>/dev/null | grep -oP '\d+(?=a)')" 10
 ok "Debian's updates leave them alone" bash -c 'DEBIAN_FRONTEND=noninteractive apt-get -qq -y install --reinstall coreutils findutils grep sed && dpkg --audit'
 ok "and they're still there afterwards" ours
-ok "without leftovers" is "$(find /usr/bin -name '*.new' -o -name '*.gnu' -o -name '*.dpkg-*')" ""
+ok "without leftovers, but for Debian's sort" is "$(find /usr/bin -name '*.new' -o -name '*.gnu' -o -name '*.dpkg-*')" /usr/bin/sort.gnu
+# Only Debian's refuses such a size of the buffer; ours has none.
+ok "which input bigger than the memory budget goes to" has "$(echo a > /tmp/sort-in; SORT_TEST_BUDGET=1 sort -S 9Q /tmp/sort-in 2>&1; echo "small:"; sort -S 9Q /tmp/sort-in 2>&1)" $'too large\nsmall:\na'
+ok "with the right result" is "$(printf 'b\nB\na\n' > /tmp/sort-in; SORT_TEST_BUDGET=1 LANG=en_US.UTF-8 sort /tmp/sort-in; rm /tmp/sort-in)" $'B\na\nb'
 
 echo "--- agents' surroundings"
 ok "a login shell has the settings" has "$(agent env)" PAGER=cat
