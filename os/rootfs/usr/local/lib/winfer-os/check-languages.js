@@ -14,13 +14,24 @@ const output = (cwd, cmd, ...args) => spawnSync(cmd, args, { cwd, encoding: 'utf
 const inside = (dir, f) => f === dir || f.startsWith(dir.endsWith('/') ? dir : `${dir}/`)
 const escape = (s) => s.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')
 
-const MARKERS = { rust: ['Cargo.toml'], go: ['go.mod'], python: ['pyproject.toml', 'setup.py', 'setup.cfg', 'pytest.ini', 'tox.ini', 'requirements.txt'] }
-const FILES = { rust: /\.rs$|(^|\/)Cargo\.(toml|lock)$/, go: /\.go$|(^|\/)go\.(mod|sum|work)$/, python: /\.pyi?$|(^|\/)(pyproject\.toml|setup\.cfg|pytest\.ini)$/ }
+const MARKERS = { rust: ['Cargo.toml'], go: ['go.mod'], python: ['pyproject.toml', 'setup.py', 'setup.cfg', 'pytest.ini', 'tox.ini', 'requirements.txt'], java: ['pom.xml', 'settings.gradle', 'settings.gradle.kts', 'build.gradle', 'build.gradle.kts'], php: ['composer.json'], ruby: ['Gemfile'], cpp: ['CMakeLists.txt', 'Makefile', 'makefile', 'GNUmakefile'] }
+const FILES = { rust: /\.rs$|(^|\/)Cargo\.(toml|lock)$/, go: /\.go$|(^|\/)go\.(mod|sum|work)$/, python: /\.pyi?$|(^|\/)(pyproject\.toml|setup\.cfg|pytest\.ini)$/, java: /\.(java|kts?|groovy)$|(^|\/)(pom\.xml|settings\.gradle(\.kts)?|gradle\.properties|gradle-wrapper\.properties|maven-wrapper\.properties)$/, php: /\.php$|(^|\/)(composer\.(json|lock)|phpunit\.xml(\.dist)?|phpstan\.neon(\.dist)?)$/, ruby: /\.(rb|rake|gemspec)$|(^|\/)(Gemfile(\.lock)?|Rakefile|\.rubocop\.yml)$/, cpp: /\.(c|cc|cpp|cxx|h|hh|hpp|hxx)$|(^|\/)(CMakeLists\.txt|Makefile|makefile|GNUmakefile)$/ }
 const LOCKS = ['package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb']
 // Projects that are what a test or a generator works on, and those somebody else maintains.
-const MATERIAL = /(^|\/)(test-?data|__fixtures__|fixtures?|templates?|vendor|third_party|node_modules)(\/|$)/i
+const MATERIAL = /(^|\/)(test-?data|__fixtures__|fixtures?|templates?|vendor|vendor-bin|third_party|node_modules)(\/|$)/i
 const EXAMPLE = /(^|\/)(examples?|samples?|demos?|bench(marks?)?)(\/|$)/i
-const languagesIn = (dir) => Object.keys(MARKERS).filter((l) => MARKERS[l].some((m) => has(dir, m)))
+// Files that many projects have without being one of that language: a Makefile counts for C with C sources and nothing else
+// in its folder, a Gemfile with Ruby files beside it (a documentation site has none).
+const LATER = ['java', 'php', 'ruby', 'cpp']
+const sources = (dir, ...globs) => output(dir, 'git', 'ls-files', '-co', '--exclude-standard', '--', ...globs).trim() !== ''
+function marksOf(l, dir) {
+  const found = MARKERS[l].filter((m) => has(dir, m))
+  if (!found.length) return found
+  if (l === 'cpp' && !found.includes('CMakeLists.txt') && (has(dir, 'package.json') || Object.keys(MARKERS).some((o) => o !== 'cpp' && MARKERS[o].some((m) => has(dir, m))) || !sources(dir, '*.c', '*.cc', '*.cpp', '*.cxx'))) return []
+  if (l === 'ruby' && !sources(dir, '*.rb')) return []
+  return found
+}
+const languagesIn = (dir) => Object.keys(MARKERS).filter((l) => marksOf(l, dir).length)
 const above = (dir, top) => { const out = []; for (let d = dir; inside(top, d); d = path.dirname(d)) { out.push(d); if (path.dirname(d) === d) break } return out }
 // The files of these names that git knows or would add.
 const named = (dir, names) => output(dir, 'git', 'ls-files', '-z', '-co', '--exclude-standard', '--', ...names.flatMap((n) => [n, `*/${n}`])).split('\0').filter((f) => f && has(dir, f) && !MATERIAL.test(path.dirname(f)))
@@ -31,7 +42,7 @@ function projectOf(language, file, top) {
   let weak = null
   for (const d of above(path.dirname(file), top)) {
     if (MATERIAL.test(path.relative(top, d))) continue
-    const found = MARKERS[language].filter((m) => has(d, m))
+    const found = marksOf(language, d)
     if (found.some((m) => m !== 'requirements.txt') || (found.length && (has(d, '.venv') || has(d, 'venv')))) return d
     if (found.length) weak ??= d
   }
@@ -448,17 +459,243 @@ function importers(dir, files, changed) {
 const onPath = (name) => (process.env.PATH ?? '').split(':').map((d) => path.join(d, name)).find((f) => fs.existsSync(f)) ?? null
 const sum = (text, re, unit) => `${[...text.matchAll(re)].reduce((n, m) => n + Number(m[1]), 0)} ${unit}`
 
+// --- Java, PHP, Ruby, C and C++ ---
+
+// A tool that is only an on-demand stub (in /usr/games) isn't installed: it would install itself, which a check never does.
+const toolOn = (name) => { const p = onPath(name); return p && !p.startsWith('/usr/games/') ? p : null }
+// A wrapper's distribution, if it is downloaded already: Maven's folder has no -bin, Gradle's has it.
+const wrapperDist = (dir, file, home, pattern) => { const n = read(path.join(dir, file)).match(pattern)?.[1]; const base = n?.replace(/-(bin|all)$/, ''); return n && [n, base].some((d) => fs.existsSync(path.join(os.homedir(), home, d))) ? n : null }
+// What the project's own build files say about skipping its tests: then nothing passes as checked.
+const SKIPS = /<(skipTests|maven\.test\.skip)>\s*true|-D(skipTests|maven\.test\.skip)(=true|\s|$)|\s-x\s+test\b|\btest\b[^\n]{0,40}enabled\s*=\s*false/
+const OFFLINE_GAP = /in offline mode|Could not resolve|could not be resolved|Could not transfer artifact|Cannot resolve external dependency|No cached version of/
+// The changed files, when each of them is a test that's still there: a helper, a build file or a deleted file can break others.
+const onlyChanged = (changed, test) => (changed.length && changed.every((f) => test.test(f) && fs.existsSync(f)) ? changed : null)
+const plain = (o) => o.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '') // without colours
+
+const JAVA_BUILD = ['pom.xml', 'settings.gradle', 'settings.gradle.kts', 'build.gradle', 'build.gradle.kts']
+// The folder whose build has this module: a Maven parent that lists it, or the nearest Gradle settings file. A project
+// that the one around it doesn't build (an example) is its own.
+const mavenModules = (dir) => [...read(path.join(dir, 'pom.xml')).replace(/<!--[\s\S]*?-->/g, '').matchAll(/<module>\s*([^<]+?)\s*<\/module>/g)].map((m) => path.resolve(dir, m[1].replace(/\/?pom\.xml$/, '')))
+function javaRootOf(top, dir) {
+  const up = above(dir, top)
+  if (!has(dir, 'pom.xml')) return up.find((d) => has(d, 'settings.gradle') || has(d, 'settings.gradle.kts')) ?? dir
+  let root = dir
+  for (const d of up) if (mavenModules(d).includes(root)) root = d
+  return root
+}
+// What an agent needs of a failed Java build: the errors, the failures and the project's own frames (a frame of a
+// library or the JDK is not). The git-info and build banners around them are left out.
+const JAVA_KEEP = /\[ERROR\]|\[WARN(?!ING\] (COMPILATION WARNING|source value|target value|To suppress|Goal makeAggregate))|Tests run:|FAILURE!|<<<|Exception|AssertionError|expected|\.java:\[?\d+|> Task|FAILED|BUILD|tests completed|What went wrong|Caused by|error:/
+const javaTrim = (root) => {
+  const own = new Set(output(root, 'git', 'ls-files', '*.java', '*.kt', '*.groovy').split('\n').filter(Boolean).map((f) => path.basename(f).replace(/\.\w+$/, '')))
+  return (o) => o.split('\n').filter((l) => /^\s+at /.test(l) ? own.has((/\(([\w$]+)\.\w+:\d+\)/.exec(l) ?? [])[1]?.split('$')[0]) : JAVA_KEEP.test(l)).join('\n')
+}
+// Maven's totals: each module ends with a "Tests run" line without a class name or a time.
+function mavenTotal(o) {
+  const t = [0, 0, 0]
+  for (const m of plain(o).matchAll(/Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)\s*$/gm)) { t[0] += +m[1]; t[1] += +m[2] + +m[3]; t[2] += +m[4] }
+  return { run: t[0], bad: t[1], skipped: t[2] }
+}
+const mavenVerdict = (command) => (out, code) => {
+  if (code !== 0) return OFFLINE_GAP.test(out) ? { notChecked: `the build's packages aren't in ~/.m2 here, and winfer-check doesn't download them: run \`${command} test\` once online, then check again` } : null
+  const t = mavenTotal(out)
+  if (t.bad) return { failed: true } // testFailureIgnore: the build passes anyway
+  if (!/BUILD SUCCESS/.test(out)) return { notChecked: 'the build did not report BUILD SUCCESS' }
+  if (t.run <= t.skipped) return { notChecked: 'no tests ran' }
+  return null
+}
+// Gradle prints no totals by default: the JUnit reports of this run say them (cleanTest first, so they're this run's).
+const junitReports = (root) => output(root, 'find', '.', '-path', '*/build/test-results/test/*.xml', '-not', '-path', '*/node_modules/*').split('\n').filter(Boolean).map((f) => read(path.join(root, f)))
+// Gradle names a failed test and its line, not what was expected: the reports have that.
+const unescape = (x) => x.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+const gradleTrim = (root) => (o) => {
+  const why = junitReports(root).flatMap((x) => [...x.matchAll(/<testcase name="([^"]*)" classname="([^"]*)"[^>]*>\s*<failure message="([^"]*)"/g)].map((m) => unescape(`${m[2]} > ${m[1]}: ${m[3].slice(0, 500)}`)))
+  return [...javaTrim(root)(o).split('\n').filter((l) => !/^> Task (?!.*FAILED)/.test(l)), ...why.slice(0, 20)].join('\n')
+}
+function gradleVerdict(root, command) {
+  return (out, code) => {
+    // A JDK the build asks for and this machine hasn't: Gradle would download one, which a check never does.
+    // An SDK the build wants (Android's) that this machine doesn't have: the same.
+    if (code !== 0 && /SDK location not found|ANDROID_HOME/.test(out)) return { notChecked: 'the build needs an Android SDK, which isn\'t installed here: not checked' }
+    const jdk = /languageVersion=(\d+)/.exec(out)
+    if (code !== 0 && jdk && /Cannot find a Java installation|Toolchain download repositories|auto-provision/.test(out)) return { notChecked: `the build needs JDK ${jdk[1]}, which isn't installed here (Debian has no package for it, and Gradle would download one): not checked` }
+    if (code !== 0) return OFFLINE_GAP.test(out) ? { notChecked: `the build's packages aren't in ~/.gradle here, and winfer-check doesn't download them: run \`${command} test\` once online, then check again` } : null
+    let tests = 0, skipped = 0, bad = 0
+    for (const report of junitReports(root)) for (const [m] of report.matchAll(/<testsuite [^>]*>/g)) {
+      const n = (a) => Number(new RegExp(` ${a}="(\\d+)"`).exec(m)?.[1] ?? 0)
+      tests += n('tests'); skipped += n('skipped'); bad += n('failures') + n('errors')
+    }
+    if (!tests || skipped === tests) return { notChecked: 'no tests ran' }
+    return bad ? { failed: true } : null // ignoreFailures: the build passes anyway
+  }
+}
+
+function java({ dir, top, changed, all }) {
+  const root = dir, maven = has(root, 'pom.xml') // plan() gives the root of the build
+  const modules = unique(named(root, JAVA_BUILD).map((f) => path.join(root, path.dirname(f)))).filter((d) => d !== root && javaRootOf(root, d) === root)
+  const out = { missing: [] }
+  // Only the files of the tool that runs: a Gradle file beside a pom.xml says nothing about Maven's tests.
+  // A Maven profile is off unless it's active by default or by JDK: the others' skipTests doesn't skip this run.
+  const texts = [root, ...modules].flatMap((d) => (maven ? ['pom.xml', '.mvn/maven.config', '.mvn/jvm.config'] : ['build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts', 'gradle.properties']).map((f) => read(path.join(d, f)).replace(/<profile>[\s\S]*?<\/profile>/g, (p) => (/activeByDefault|<jdk>/.test(p) ? p : ''))))
+  if (texts.some((t) => SKIPS.test(t))) return out.missing.push({ name: 'tests', why: "the project's build files skip its tests (skipTests, test.enabled or the like): not checked, whatever the run says" }), out
+  if (!toolOn('javac')) return out.missing.push({ name: 'tests', why: `Java isn't installed here: \`winfer-install default-jdk-headless ${maven ? 'maven' : 'gradle'}\`` }), out
+  // Only the changed test classes, when nothing else changed: by the class name, which surefire and Gradle both take.
+  const tests = onlyChanged(changed, /\/src\/test\/java\/(.*\/)?(?!Abstract|Base)(Test\w+|\w+Tests?|\w+TestCase)\.java$/)
+  const classes = tests ? unique(tests.map((f) => path.basename(f, '.java'))) : []
+  const fromChanged = classes.length > 0 && !all
+  if (maven) {
+    const wrapper = wrapperDist(root, '.mvn/wrapper/maven-wrapper.properties', '.m2/wrapper/dists', /(apache-maven-[\d.]+(?:-bin)?)\.zip/)
+    const mvn = wrapper && has(root, 'mvnw') ? path.join(root, 'mvnw') : toolOn('mvn')
+    if (!mvn) return out.missing.push({ name: 'tests', why: `Maven isn't here: \`winfer-install maven default-jdk-headless\`${has(root, 'mvnw') ? ', or ./mvnw -v once online (its Maven is downloaded then)' : ''}` }), out
+    out.tests = { cwd: root, cmd: mvn, args: ['-o', '-B', 'test', ...(fromChanged ? [`-Dtest=${classes.join(',')}`, '-Dsurefire.failIfNoSpecifiedTests=false', '-DfailIfNoTests=false'] : [])], all: !fromChanged, count: (o) => { const t = mavenTotal(o); return t.bad || !t.run ? '' : `${t.run - t.skipped} passed${t.skipped ? `, ${t.skipped} skipped` : ''}` }, trim: javaTrim(root), verdict: mavenVerdict(wrapper && has(root, 'mvnw') ? './mvnw' : 'mvn') }
+  } else {
+    const wrapper = wrapperDist(root, 'gradle/wrapper/gradle-wrapper.properties', '.gradle/wrapper/dists', /(gradle-[\d.]+-(?:bin|all))\.zip/)
+    const gradle = wrapper && has(root, 'gradlew') ? path.join(root, 'gradlew') : toolOn('gradle')
+    if (!gradle) return out.missing.push({ name: 'tests', why: `Gradle isn't here: \`winfer-install gradle default-jdk-headless\`${has(root, 'gradlew') ? ', or ./gradlew -v once online (its Gradle is downloaded then)' : ''}` }), out
+    // A module without the named class fails a run with --tests, so only a build of one module takes it.
+    const one = fromChanged && !modules.length
+    // --no-daemon: the daemon would stay on after the check, and eat the memory of a small machine.
+    out.tests = { cwd: root, cmd: gradle, args: ['--offline', '--no-daemon', '--console=plain', 'cleanTest', 'test', ...classes.flatMap((c) => one ? ['--tests', `*.${c}`, '--tests', c] : [])], all: !one, trim: gradleTrim(root), verdict: gradleVerdict(root, wrapper && has(root, 'gradlew') ? './gradlew' : 'gradle') }
+  }
+  if (named(root, ['checkstyle.xml', 'spotbugs-exclude.xml']).length || /checkstyle|spotless|spotbugs/i.test(texts.join('\n'))) out.missing.push({ name: 'lint', why: 'checkstyle, spotless or spotbugs is in the build: winfer-check does not run it yet', minor: true })
+  return out
+}
+
+// PHP: what vendor/ holds. composer install is not run here.
+// PHPUnit's numbered failures ("1) Class::test") are written as FAIL lines, where the check's own tidy looks for them;
+// its summary line "FAILURES!" starts the same way, so it would cut the failures off.
+const phpTrim = (o) => o.split('\n').filter((l) => !/\/vendor\//.test(l)).map((l) => l.replace(/^(\d+)\) /, 'FAIL $1) ')).join('\n')
+function php({ dir, top, changed, all }) {
+  const out = { missing: [] }
+  if (!toolOn('php')) return out.missing.push({ name: 'tests', why: 'PHP isn\'t installed here: `winfer-install php-cli php-curl php-mbstring php-xml php-zip php-sqlite3`' }), out
+  if (!has(dir, 'vendor/autoload.php')) return out.missing.push({ name: 'tests', why: 'its packages aren\'t installed: `composer install` (winfer-check doesn\'t download them)' }), out
+  const runner = ['vendor/bin/phpunit', 'vendor/bin/pest'].find((f) => has(dir, f))
+  if (!runner) return out.missing.push({ name: 'tests', why: 'neither phpunit nor pest is among its packages: `composer install`' }), out
+  const tests = onlyChanged(changed, /\/tests?\/.*Test\.php$/)
+  // --no-coverage: a coverage driver (pcov, xdebug) the project's config wants isn't needed for what passes, and without it PHPUnit runs nothing.
+  out.tests = { cwd: dir, cmd: path.join(dir, runner), args: ['--no-coverage', ...(!all && tests ? tests.map((f) => path.relative(dir, f)) : [])], all: !(!all && tests), trim: phpTrim, verdict: phpVerdict, count: (o) => (/^OK \((\d+) tests?/m.exec(plain(o)) ? `${/^OK \((\d+) tests?/m.exec(plain(o))[1]} tests` : '') }
+  const cfg = ['phpstan.neon', 'phpstan.neon.dist'].find((f) => has(dir, f))
+  if (cfg && has(dir, 'vendor/bin/phpstan')) out.types = { cwd: dir, cmd: path.join(dir, 'vendor/bin/phpstan'), args: ['analyse', '--no-progress', '--error-format=raw'] }
+  // Laravel brings pint to every project: only one that set it up, or runs it, is held to it, and only for what changed.
+  const style = changed.filter((f) => /\.php$/.test(f) && fs.existsSync(f))
+  if (has(dir, 'vendor/bin/pint') && (all || style.length) && (has(dir, 'pint.json') || /\bpint\b/.test(commandsOf(top, dir).join('\n')))) out.lint = { cwd: dir, cmd: path.join(dir, 'vendor/bin/pint'), args: ['--test', ...(all ? [] : style)] }
+  return out
+}
+// PHPUnit's "OK (n tests" and pest's "Tests: n passed" are the passes; a skipped, incomplete or risky test is not one.
+function phpVerdict(out0, code) {
+  const out = plain(out0)
+  if (code !== 0) return /No tests executed/.test(out) ? { notChecked: 'no tests were found to run' } : null
+  // "OK (n tests" when all pass; "OK, but ..." with "Tests: n, ... Skipped: k" when some are skipped; pest's "Tests: n passed".
+  const ran = (/^OK \((\d+) tests?\b/m.exec(out) ?? /^Tests: (\d+)/m.exec(out) ?? /Tests:\s+(\d+) passed/.exec(out))?.[1]
+  const skipped = +(/(?:Skipped|Incomplete|Risky): (\d+)/.exec(out)?.[1] ?? 0)
+  if (!ran || +ran - skipped <= 0) return { notChecked: 'no passing tests in its output' }
+  return null
+}
+
+// Ruby: the gems must already be installed (bundle check never installs). rspec, rails test or rake test, then rubocop.
+// Without the frames of gems and Ruby itself, rake's command line, and test-unit's list of what passed.
+const rubyTrim = (o) => o.split('\n').filter((l) => !/\/gems\/|\/lib\/ruby\/|rake_test_loader|^\s+test[^\t]*:\t*\.: \(|^\s*[A-Z][\w:]*:\s*$/.test(l)).join('\n')
+function ruby({ dir, top, changed, all }) {
+  const out = { missing: [] }
+  if (!toolOn('ruby') || !toolOn('bundle')) return out.missing.push({ name: 'tests', why: `Ruby or bundler isn't here: \`winfer-install ruby ruby-dev gcc g++ libc6-dev make bundler\`` }), out
+  if (spawnSync('bundle', ['check'], { cwd: dir, encoding: 'utf8' }).status !== 0) return out.missing.push({ name: 'tests', why: 'its gems aren\'t installed: `bundle install` (winfer-check doesn\'t download them)' }), out
+  const lock = read(path.join(dir, 'Gemfile.lock')), rakefile = read(path.join(dir, 'Rakefile')) + read(path.join(dir, 'Rakefile.rb'))
+  const tests = onlyChanged(changed, /\/(spec|test)\/.*_(spec|test)\.rb$/)
+  if (/^\s+rspec-core \(/m.test(lock) && has(dir, 'spec')) {
+    const files = !all && tests ? tests.map((f) => path.relative(dir, f)) : []
+    out.tests = { cwd: dir, cmd: toolOn('bundle'), args: ['exec', 'rspec', ...files], all: !files.length, trim: rubyTrim, verdict: rubyVerdict }
+  } else if (has(dir, 'bin/rails') && has(dir, 'test')) {
+    out.tests = { cwd: dir, cmd: path.join(dir, 'bin/rails'), args: ['test'], all: true, trim: rubyTrim, verdict: rubyVerdict }
+  } else if (/TestTask|Rake::TestTask/.test(rakefile)) {
+    out.tests = { cwd: dir, cmd: toolOn('bundle'), args: ['exec', 'rake', 'test'], all: true, trim: rubyTrim, verdict: rubyVerdict }
+  } else out.missing.push({ name: 'tests', why: 'no rspec or rake test setup here' })
+  // Only when the project's own CI or Rakefile runs it: a gem in the bundle with a config file is not a check the project runs.
+  const runsRubocop = /\brubocop\b/.test(commandsOf(top, dir).join('\n') + rakefile)
+  const style = changed.filter((f) => /\.(rb|rake|gemspec)$/.test(f) && fs.existsSync(f))
+  if (/^\s+rubocop \(/m.test(lock) && runsRubocop && (all || style.length)) out.lint = { cwd: dir, cmd: toolOn('bundle'), args: ['exec', 'rubocop', ...(all ? [] : ['--force-exclusion', ...style])], trim: rubyTrim, verdict: rubocopVerdict }
+  return out
+}
+// rubocop's own exit code says offenses; only a missing command is not a check.
+const rubocopVerdict = (out, code) => (code !== 0 && /command not found|Install missing gem executables|Could not find gem/.test(out) ? { notChecked: 'rubocop is run here but its command is not in the bundle: `bundle install`' } : null)
+// rspec's "N examples, M failures" and minitest's "N runs, ... M failures, K errors, S skips": a pass has something run and nothing skipped.
+function rubyVerdict(coloured, code) {
+  const out = plain(coloured)
+  if (code !== 0) return /Could not find gem|Bundler::GemNotFound|command not found|Install missing gem executables/.test(out) ? { notChecked: 'a gem or its command is missing from the bundle: `bundle install`' } : null
+  const rspec = [...out.matchAll(/(\d+) examples?, \d+ failures?(?:, (\d+) pending)?/g)].pop()
+  const minitest = [...out.matchAll(/(\d+) runs?, \d+ assertions?, \d+ failures?, \d+ errors?, (\d+) skips?/g)].pop()
+  // test-unit (rake's own suite) counts pendings and omissions as not run.
+  const unit = [...out.matchAll(/(\d+) tests, \d+ assertions, \d+ failures, \d+ errors, (\d+) pendings, \d+ omissions/g)].pop()
+  const r = rspec ? { ran: +rspec[1], skipped: +(rspec[2] ?? 0) } : minitest ? { ran: +minitest[1], skipped: +minitest[2] } : unit ? { ran: +unit[1], skipped: +unit[2] } : null
+  if (!r || r.ran - r.skipped <= 0) return { notChecked: 'no tests ran' }
+  return null
+}
+
+// C and C++: the build folder the project already has (cmake -S . -B build), or its Makefile's check or test target.
+const cppTrim = (o) => o.split('\n').filter((l) => !/^make(\[\d+\])?: (Entering|Leaving|Nothing to be done)|^\[\s*\d+%\] (Built target|Building|Linking)/.test(l)).join('\n')
+// The outermost CMakeLists.txt is the project: its subfolders' files are mostly add_subdirectory()s of it.
+const cmakeRootOf = (top, dir) => above(dir, top).filter((d) => has(d, 'CMakeLists.txt')).pop() ?? dir
+// As many compilers at once as there are cores, and memory for.
+const compilers = () => String(Math.max(1, Math.min(os.cpus().length, Math.floor(os.totalmem() / 2 ** 30))))
+function cpp({ dir, top, changed }) {
+  const out = { missing: [] }
+  const makefile = ['Makefile', 'makefile', 'GNUmakefile'].find((f) => has(dir, f))
+  if (has(dir, 'CMakeLists.txt')) {
+    if (!toolOn('cmake')) return out.missing.push({ name: 'types', why: 'cmake isn\'t here: `winfer-install cmake ninja-build gcc g++ libc6-dev make`' }), out
+    const builds = fs.readdirSync(dir).filter((d) => has(dir, d, 'CMakeCache.txt')).sort((a, b) => (a === 'build' ? -1 : b === 'build' ? 1 : 0))
+    if (!builds.length) return out.missing.push({ name: 'tests', why: 'it has no configured build folder: `cmake -S . -B build` (winfer-check doesn\'t configure), then check again' }), out
+    const build = builds[0], home = read(path.join(dir, build, 'CMakeCache.txt')).match(/^CMAKE_HOME_DIRECTORY:INTERNAL=(.*)$/m)?.[1]
+    // A folder that isn't here (a build folder copied from another machine) is another source folder, not an error.
+    const real = (p) => { try { return fs.realpathSync(p) } catch { return null } }
+    if (!home || real(home) === null || real(home) !== real(dir)) return out.missing.push({ name: 'tests', why: `the build folder ${build} was made for another source folder: \`cmake -S . -B ${build}\`` }), out
+    // A folder below that this build doesn't have (an example with its own CMakeLists.txt) isn't checked by it.
+    const apart = unique(changed.map((f) => projectOf('cpp', f, top))).find((d) => d && d !== dir && has(d, 'CMakeLists.txt') && !has(dir, build, path.relative(dir, d), 'cmake_install.cmake'))
+    if (apart) out.missing.push({ name: 'tests', why: `the build in ${build} doesn't have ${path.relative(dir, apart)}: build and test it there` })
+    // First the build, then the tests: beside it they'd be the old ones.
+    out.tests = { cwd: dir, cmd: 'sh', args: ['-c', 'cmake --build "$1" --parallel "$2" && exec ctest --test-dir "$1" --output-on-failure', 'sh', build, compilers()], shown: `cmake --build ${build} && ctest --test-dir ${build}`, all: true, trim: ctestTrim, verdict: ctestVerdict }
+  } else if (makefile && /^(check|test)\s*:(?!=)/m.test(read(path.join(dir, makefile)))) {
+    const target = /^check\s*:(?!=)/m.test(read(path.join(dir, makefile))) ? 'check' : 'test'
+    if (!toolOn('make')) return out.missing.push({ name: 'tests', why: 'make isn\'t here: `winfer-install make`' }), out
+    out.tests = { cwd: dir, cmd: 'make', args: [target], all: true, trim: cppTrim, verdict: makeVerdict, count: makeCount }
+  }
+  return out
+}
+// A failed build, or what the failed tests printed and the summary: no steps of the build, no passing tests.
+function ctestTrim(o) {
+  const at = o.search(/^Test project /m)
+  return at < 0 ? cppTrim(o) : o.slice(at).split('\n').filter((l) => l.trim() && !/^Test project |^\s+Start\s+\d+: |^\s*\d+\/\d+ Test .*\sPassed\s/.test(l)).join('\n')
+}
+function ctestVerdict(out, code) {
+  if (code !== 0) return null
+  const m = /(\d+)% tests passed, (\d+) tests failed out of (\d+)/.exec(out)
+  if (!m || +m[3] === 0) return { notChecked: 'ctest found no tests to run' }
+  if (/\*\*\*Not Run/.test(out)) return { notChecked: 'some tests were not run: not a pass' }
+  return null
+}
+// make's exit code is the project's own word. Automake counts its tests; of another target the last line it printed
+// stands beside the ok, as nobody else can say how many ran. One that printed nothing but commands ran no tests to see.
+const makeLines = (o) => plain(o).split('\n').map((l) => l.trim()).filter((l) => l && !/^make(\[\d+\])?: /.test(l))
+function makeVerdict(out, code) {
+  if (code !== 0) return null
+  const total = /^# TOTAL:\s+(\d+)/m.exec(out), skip = /^# SKIP:\s+(\d+)/m.exec(out)
+  if (total ? +total[1] <= +(skip?.[1] ?? 0) : !makeLines(out).length) return { notChecked: 'no tests ran' }
+  return null
+}
+const makeCount = (o) => (/^# PASS:\s+(\d+)/m.exec(o) ? `${/^# PASS:\s+(\d+)/m.exec(o)[1]} passed` : `its last line: ${makeLines(o).pop().slice(0, 120)}`)
+
 // What to run for the changed files, or for all projects from `base` on: { types, tests, lint, format }, each a
 // list of steps, and what's missing: { name, why, dir, minor }.
 function plan({ top, base, here, changed, all, fix }) {
   const jobs = new Map(), out = { types: [], tests: [], lint: [], format: [], missing: [] }
-  const job = (language, dir) => { const key = `${language} ${dir}`; if (!jobs.has(key)) jobs.set(key, { language, dir, top, all, fix, changed: [] }); return jobs.get(key) }
+  // A module's build is that of the project around it, once, with the changes of all its modules.
+  const rootOf = { java: javaRootOf, cpp: cmakeRootOf }
+  const job = (language, folder) => { const dir = rootOf[language]?.(top, folder) ?? folder, key = `${language} ${dir}`; if (!jobs.has(key)) jobs.set(key, { language, dir, top, all, fix, changed: [] }); return jobs.get(key) }
   if (all) {
     for (const l of here ? languagesIn(here) : []) job(l, here)
     const examples = new Set()
     for (const l of Object.keys(MARKERS)) {
       for (const f of named(base, MARKERS[l])) {
         const dir = projectOf(l, path.join(base, f), base)
+        if (!dir) continue
         if (EXAMPLE.test(path.relative(base, dir))) examples.add(dir)
         else job(l, dir)
       }
@@ -469,14 +706,16 @@ function plan({ top, base, here, changed, all, fix }) {
   const covered = new Set(), rustJobs = [...jobs.values()].filter((j) => j.language === 'rust')
   for (const j of [...jobs.values()].sort((a, b) => a.dir.length - b.dir.length)) {
     // The packages of a Rust workspace are one project.
-    if (j.language === 'rust' && covered.has(j.dir)) continue
-    const steps = { rust, go, python }[j.language]({ ...j, jobs: rustJobs })
-    for (const d of steps.covers ?? []) covered.add(d)
-    for (const m of steps.missing ?? []) out.missing.push({ ...m, dir: j.dir })
-    for (const n of ['types', 'tests', 'lint', 'format']) out[n].push(...[steps[n]].flat().filter(Boolean))
+    if (covered.has(`${j.language} ${j.dir}`)) continue
+    const steps = { rust, go, python, java, php, ruby, cpp }[j.language]({ ...j, jobs: rustJobs })
+    for (const d of steps.covers ?? []) covered.add(`${j.language} ${d}`)
+    // --all in a project that's mostly something else (an app's android/ folder, a library's support/): what can't run there is named, no more.
+    const side = LATER.includes(j.language) && !j.changed.length && ((base && has(base, 'package.json')) || [...jobs.values()].some((o) => !LATER.includes(o.language) || (o.dir !== j.dir && o.language !== j.language && inside(o.dir, j.dir))))
+    for (const m of steps.missing ?? []) out.missing.push({ ...m, dir: j.dir, ...(side && { minor: true }) })
+    for (const n of ['types', 'tests', 'lint', 'format']) out[n].push(...[steps[n]].flat().filter(Boolean).map((s) => (side ? { ...s, minor: true } : s)))
   }
-  out.examples = (out.examples ?? []).filter((d) => !covered.has(d))
+  out.examples = (out.examples ?? []).filter((d) => !Object.keys(MARKERS).some((l) => covered.has(`${l} ${d}`)))
   return out
 }
 
-module.exports = { plan, languagesIn, jsProjectOf, jsProjectsBelow, ownTest, hasLock, rootTestCoverage, packageChecks, packageDirOf, packageDirsBelow, watches, workspacePackages, unbuiltDependency, isOurs: (f) => Object.values(FILES).some((re) => re.test(f)) }
+module.exports = { plan, languagesIn, jsProjectOf, jsProjectsBelow, ownTest, hasLock, rootTestCoverage, packageChecks, packageDirOf, packageDirsBelow, watches, workspacePackages, unbuiltDependency, isOurs: (f, top) => Object.keys(FILES).some((l) => FILES[l].test(f) && (!LATER.includes(l) || projectOf(l, f, top) !== null)) }

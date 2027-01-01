@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// winfer-check: everything an agent runs after editing JavaScript, TypeScript, Rust, Go or Python, in one call.
+// winfer-check: everything an agent runs after editing JavaScript, TypeScript, Rust, Go, Python, Java, PHP, Ruby, C or C++, in one call.
 //
 //   winfer-check [--fix] [--all] [--exact] [--since <ref>] [--json]
 //
@@ -68,6 +68,7 @@ const allowed = (name) => !opt.checks || opt.checks.has(name)
 
 const git = (...a) => spawnSync('git', a, { cwd: base, encoding: 'utf8', maxBuffer: 2 ** 28 })
 const list = (r) => r.stdout.split('\0').filter(Boolean)
+const isOurs = (f) => languages.isOurs(path.join(base, f), repository ?? base)
 let changed = [], others = [] // others: those for check-languages.js, with the deleted ones
 // JavaScript projects of their own in folders below this one: they're checked there. With their changed files.
 const nested = new Map() // folder -> its changed files (a folder with a lock file of its own, or a package whose tests run)
@@ -82,14 +83,14 @@ if (!opt.prepare && (!opt.all || opt.fix)) {
   let deleted = list(git('diff', '--name-only', '--relative', '--no-renames', '-z', '--diff-filter=D', opt.since, '--'))
   changed = [...new Set([...list(diff), ...list(git('ls-files', '--others', '--exclude-standard', '-z'))])]
   if (!changed.length && !deleted.length && !opt.all) quit(`nothing differs from ${opt.since} in ${base}; use --since <ref> or --all`)
-  others = [...changed, ...deleted].filter(languages.isOurs).map((f) => path.join(base, f))
+  others = [...changed, ...deleted].filter(isOurs).map((f) => path.join(base, f))
   // What every test may depend on (a lock file, the root's manifest or config): then the root's tests all run.
   const shared = /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|(vite|vitest|jest|babel)\.config\.\w+)$/
   const manifest = /(^|\/)(package\.json|tsconfig[^/]*\.json)$/
   let allTests = false
   const elsewhere = new Set()
   for (const f of [...changed, ...deleted]) {
-    if (languages.isOurs(f)) continue
+    if (isOurs(f)) continue
     const abs = path.join(base, f), dir = languages.packageDirOf(abs, base), locked = languages.jsProjectOf(abs, base)
     if (locked && locked !== root && languages.hasLock(locked)) { elsewhere.add(f); nested.set(locked, [...(nested.get(locked) ?? []), f]); continue }
     if (!dir) { if (shared.test(f) || manifest.test(f) || deleted.includes(f)) allTests = true; continue }
@@ -98,7 +99,7 @@ if (!opt.prepare && (!opt.all || opt.fix)) {
     if (rootCover === 'none' && ownChecks(dir)) runTests(dir, false)
   }
   changed = changed.filter((f) => !elsewhere.has(f))
-  deleted = deleted.filter((f) => !elsewhere.has(f) && !languages.isOurs(f))
+  deleted = deleted.filter((f) => !elsewhere.has(f) && !isOurs(f))
   if (allTests) opt.allTests = true
   // With all changed, the root's own tests run whole: each package's tests then run as they are, once.
   if (opt.allTests && rootCover === 'none') for (const dir of languages.packageDirsBelow(base)) if (dir !== root && !nested.has(dir) && (languages.hasLock(dir) || ownChecks(dir))) runTests(dir, true)
@@ -432,6 +433,10 @@ function exec(step, name = '') {
         const tool = missingTool(out)
         if (tool && namedIn(stepText(step), tool)) { cap.drop(); return ok({ ok: false, out: '', notChecked: `${tool} isn't installed here, so it did not run` }) }
       }
+      // A check with its own idea of a pass (tests that ran and passed): not checked, failed, or null, and the exit code decides.
+      const verdict = step.verdict?.(out, code)
+      if (verdict?.notChecked) { cap.drop(); return ok({ ok: false, out: '', notChecked: verdict.notChecked }) }
+      if (verdict?.failed) return ok({ ok: false, out, save, code })
       const passed = code === 0 || step.passes?.includes(code) === true
       // A step that judges first (the tests of plain unittest) says so in a file, and only then runs.
       if (step.judge) {
@@ -511,7 +516,7 @@ async function runStep(name, step) {
   }
   const t = performance.now()
   const r = await (step.native ? types(step) : exec(step, name))
-  if (r.notChecked) { missing.push({ name, why: r.notChecked, dir: step.cwd }); return { name, ok: true, notChecked: r.notChecked, command: show(step), output: '' } }
+  if (r.notChecked) { missing.push({ name, why: r.notChecked, dir: step.cwd, minor: step.minor }); return { name, ok: true, notChecked: r.notChecked, command: show(step), output: '' } }
   if (r.native) nativeFor = step.version
   const count = name === 'tests' ? step.count?.(r.out) ?? r.out.match(/^\s*Tests:?\s+(.*)/m)?.[1] : null
   return { name, ok: r.ok, seconds: +((performance.now() - t) / 1000).toFixed(1), command: show(step), all: step.all, count, output: r.ok ? '' : tidy(name, step.trim?.(r.out) ?? r.out, step.cwd, r.save) || `no output; exit code ${r.code}` }

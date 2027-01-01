@@ -653,3 +653,152 @@ project running-fail '{"test":"node slow-fail.js"}'; commit
 echo 'console.log("not ok 1 - broke"); setTimeout(() => {}, 60000)' > slow-fail.js
 got=0; out="$("$check" --all --budget=3 2>&1)" || got=$?
 assert "a time limit shows the first failure of a check still running, marked as incomplete" '[ "$got" = 124 ] && grep -q "incomplete: still running" <<< "$out" && grep -q "not ok 1 - broke" <<< "$out"'
+
+# --- Java, PHP, Ruby, C and C++: stand-in tools print what the test leaves for them. CI has none of these, and nothing
+# here downloads: a check that finds no tool says so, and a stand-in says what the tool would print.
+stand="$work/stand"; mkdir -p "$stand" "$work/stand-out"
+export STAND_OUT="$work/stand-out" PATH="$stand:$PATH"
+for t in mvn javac php bundle ruby cmake ctest gradle make; do
+  cat > "$stand/$t" <<'STAND'
+#!/bin/sh
+# a stand-in: prints what the test left for this command, and exits with the code it left
+n="${0##*/}"
+if [ "$n" = bundle ] && [ "$1" = check ]; then exit 0; fi
+cat "$STAND_OUT/$n.out" 2>/dev/null
+exit "$(cat "$STAND_OUT/$n.rc" 2>/dev/null || echo 0)"
+STAND
+  chmod +x "$stand/$t"
+done
+said() { printf '%s' "$2" > "$STAND_OUT/$1.out"; echo "${3:-0}" > "$STAND_OUT/$1.rc"; }
+blank() { rm -f "$STAND_OUT"/*; }
+fixture() { # <name>: an empty git project, and goes there
+  mkdir -p "$work/$1"; cd "$work/$1" || exit 1; git init -q .
+}
+save() { git add -A && git -c user.name=t -c user.email=t@t commit -qm 1; }
+maven() { # <name> [extra inside <project>]: a Maven project with one class and one test class
+  fixture "$1"; mkdir -p src/main/java/a src/test/java/a
+  printf '<project><modelVersion>4.0.0</modelVersion><groupId>a</groupId><artifactId>a</artifactId><version>1</version>%s</project>\n' "${2:-}" > pom.xml
+  echo 'package a; public class A {}' > src/main/java/a/A.java; echo 'package a; public class ATest {}' > src/test/java/a/ATest.java; save
+}
+say() { printf '%s' "$1"; }
+
+blank; maven mvn-pass; said mvn "$(say '[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS')"
+expect 0 "ok     tests" "Maven: a build that ran its tests and passed is ok"
+blank; maven mvn-none; said mvn "$(say '[INFO] BUILD SUCCESS')"
+expect 2 "no tests ran" "Maven: a build that ran no tests is not ok"
+blank; maven mvn-allskip; said mvn "$(say '[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 2
+[INFO] BUILD SUCCESS')"
+expect 2 "no tests ran" "Maven: all tests skipped is not ok"
+blank; maven mvn-skip '<properties><skipTests>true</skipTests></properties>'; said mvn "$(say '[INFO] BUILD SUCCESS')"
+expect 2 "skip its tests" "Maven: skipTests in the build's own settings is not ok, whatever it prints"
+blank; maven mvn-profile '<profiles><profile><id>bench</id><properties><skipTests>true</skipTests></properties></profile></profiles>'; said mvn "$(say '[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS')"
+expect 0 "ok     tests" "Maven: skipTests in a profile that is off is not the project's skip"
+blank; maven mvn-compile; said mvn "$(say '[ERROR] /p/src/main/java/a/A.java:[3,5] cannot find symbol
+[ERROR] BUILD FAILURE')" 1
+expect 1 "A.java:[3,5]" "Maven: a compile error is FAILED, with its file and line"
+blank; maven mvn-offline; said mvn "$(say '[ERROR] Cannot access central (https://repo.maven.apache.org/maven2) in offline mode')" 1
+expect 2 "run \`mvn test\` once online" "Maven: packages missing for an offline run are not checked, and the command that gets them is named"
+
+fixture gradle-skip; printf 'rootProject.name = "g"\n' > settings.gradle; printf 'tasks.test { enabled = false }\n' > build.gradle; save; blank; said gradle "$(say 'BUILD SUCCESSFUL')"
+expect 2 "skip its tests" "Gradle: a test task switched off in the build is not ok"
+fixture gradle-none; printf 'rootProject.name = "g"\n' > settings.gradle; save; blank; said gradle "$(say 'BUILD SUCCESSFUL')"
+expect 2 "no tests ran" "Gradle: a build with no JUnit reports is not ok"
+
+php_project() { # <name> [vendor]: a composer project with PHPUnit's runner in vendor/bin
+  fixture "$1"; mkdir -p vendor/bin tests; printf '{"name":"p/p"}\n' > composer.json; echo '<?php' > vendor/autoload.php
+  cp "$stand/mvn" vendor/bin/phpunit; echo '<?php' > tests/ATest.php; save
+}
+blank; php_project php-pass; said phpunit "$(say 'OK (3 tests, 3 assertions)')"
+expect 0 "ok     tests" "PHP: PHPUnit's OK with tests counted is ok"
+blank; php_project php-none; said phpunit "$(say 'No tests executed!')" 1
+expect 2 "no tests were found" "PHP: No tests executed is not checked, not FAILED"
+blank; php_project php-skip; said phpunit "$(say 'OK, but incomplete, skipped, or risky tests!
+Tests: 2, Assertions: 2, Skipped: 2.')"
+expect 2 "no passing tests" "PHP: when every test is skipped, it is not ok"
+fixture php-novendor; printf '{"name":"p/p"}\n' > composer.json; echo '<?php' > tests.php; save; blank
+expect 2 "composer install" "PHP: packages not installed are not checked, and the command that gets them is named"
+
+ruby_project() { # <name> <Gemfile.lock lines>: a gem with a Rakefile of Rake::TestTask
+  fixture "$1"; printf 'source "https://rubygems.org"\n' > Gemfile; printf 'GEM\n  specs:\n%s\n' "$2" > Gemfile.lock
+  printf 'require "rake/testtask"\nRake::TestTask.new(:test) { |t| t.test_files = FileList["test/**/*_test.rb"] }\n' > Rakefile
+  mkdir -p test; echo 'x' > test/a_test.rb; save
+}
+blank; ruby_project rb-pass '    rake (13.0)'; said bundle "$(say '3 runs, 3 assertions, 0 failures, 0 errors, 0 skips')"
+expect 0 "ok     tests" "Ruby: a rake test run with runs and no failures is ok"
+blank; ruby_project rb-none '    rake (13.0)'; said bundle "$(say '0 runs, 0 assertions, 0 failures, 0 errors, 0 skips')"
+expect 2 "no tests ran" "Ruby: a rake test run with 0 runs is not ok"
+blank; ruby_project rb-nocmd '    rake (13.0)
+    rubocop (1.0)'; printf 'x\n' > .rubocop.yml; printf 'task :lint do\n  sh "rubocop"\nend\n' >> Rakefile; save; said bundle "$(say 'bundler: command not found: rubocop
+Install missing gem executables with `bundle install`')" 127
+expect 2 "not in the bundle" "Ruby: a missing command in the bundle is not checked"
+blank; ruby_project rb-nolint '    rake (13.0)
+    rubocop (1.0)'; printf 'x\n' > .rubocop.yml; save; said bundle "$(say 'bundler: command not found: rubocop')" 127
+got=0; out="$("$check" --all 2>&1)" || got=$?
+assert "a rubocop the project doesn't run (no CI or Rakefile line) is not run, even when its command is missing" '! grep -q rubocop <<< "$out"'
+
+c_project() { # <name> [the build folder's source]: CMake with a configured build folder
+  fixture "$1"; echo 'cmake_minimum_required(VERSION 3.20)' > CMakeLists.txt; mkdir -p build
+  printf 'CMAKE_HOME_DIRECTORY:INTERNAL=%s\n' "${2:-$(pwd -P)}" > build/CMakeCache.txt; save
+}
+blank; c_project c-pass; said cmake ''; said ctest "$(say '100% tests passed, 0 tests failed out of 2')"
+expect 0 "ok     tests" "C: ctest with tests passed is ok"
+blank; c_project c-none; said ctest "$(say 'No tests were found!!!')"
+expect 2 "ctest found no tests" "C: ctest with no tests is not ok"
+fixture c-nobuild; echo 'cmake_minimum_required(VERSION 3.20)' > CMakeLists.txt; save; blank
+expect 2 "no configured build folder" "C: no build folder is not checked, and the command that makes one is named"
+blank; c_project c-other /elsewhere/src; said cmake ''; said ctest "$(say '100% tests passed, 0 tests failed out of 2')"
+expect 2 "made for another source folder" "C: a build folder of another source is not checked"
+fixture c-make; echo 'int x;' > x.c; printf 'test:\n\t@true\n' > Makefile; save; blank; said make '12 of 12 passed'
+expect 0 "its last line: 12 of 12 passed" "C: a make test target passes by its exit code, with its last line beside it"
+fixture c-makenone; echo 'int x;' > x.c; printf 'test:\n' > Makefile; save; blank; said make "make: Nothing to be done for 'test'."
+expect 2 "no tests ran" "C: a make test target that does nothing is not ok"
+fixture c-makefail; echo 'int x;' > x.c; printf 'test:\n\t@exit 1\n' > Makefile; save; blank; said make 'x failed' 1
+expect 1 "FAILED tests" "C: a failing make test target is FAILED"
+
+# Projects of several languages, and builds of several modules.
+blank; maven both-langs; printf '{"name":"p/p"}\n' > composer.json; save; said mvn "$(say '[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS')"
+expect 2 "composer install" "two languages in one folder: the second is looked at too"
+blank; maven mvn-ignore; said mvn "$(say '[ERROR] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS')"
+expect 1 "FAILED tests" "Maven: failures that the build ignores are FAILED"
+blank; fixture mvn-modules; printf '<project><modules><module>a</module><module>b</module></modules></project>\n' > pom.xml
+for m in a b extra; do mkdir -p $m/src/main/java $m/src/test/java; echo '<project/>' > $m/pom.xml; echo 'class M {}' > $m/src/main/java/M.java; echo 'class MTest {}' > $m/src/test/java/MTest.java; done; save
+said mvn "$(say '[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS')"
+echo '// x' >> a/src/test/java/MTest.java
+expect 0 "-Dtest=MTest" "Maven: a change in one test class runs that class" " "
+echo '// x' >> b/src/main/java/M.java
+expect 0 "ok     tests" "Maven: changes in two modules are one run" " "
+assert "and it runs all tests, as one change is in the code" '! grep -q Dtest <<< "$out"'
+git checkout -q .; echo '// x' >> extra/src/main/java/M.java
+expect 0 "(in extra)" "Maven: a project that the one above doesn't list is checked by itself" " "
+
+blank; c_project c-order; said ctest "$(say '100% tests passed, 0 tests failed out of 2')"; said cmake 'x.c:3:5: error: expected expression' 1
+expect 1 "x.c:3:5" "C: a failed build is FAILED"
+assert "and the tests, which would be the old ones, don't run" '! grep -q "tests passed" <<< "$out"'
+blank; c_project c-message; said cmake ''; said ctest "$(say 'Test project /p
+    Start 1: good
+1/2 Test #1: good .......   Passed    0.01 sec
+    Start 2: bad
+2/2 Test #2: bad ........***Failed    0.01 sec
+t.c:9: expected 2, got 1
+
+50% tests passed, 1 tests failed out of 2')" 8
+expect 1 "t.c:9: expected 2, got 1" "C: a failed test is shown with what it printed"
+assert "and the passing ones aren't" '! grep -q "#1: good" <<< "$out"'
+mkdir -p example; echo 'project(e)' > example/CMakeLists.txt; echo 'int x;' > example/e.c; said ctest "$(say '100% tests passed, 0 tests failed out of 2')"
+expect 2 "doesn't have example" "C: a folder that the build doesn't have isn't ok" " "
+
+blank; project js-docs '{"test":"node -e 0"}'; git init -q . 2>/dev/null; mkdir -p docs android; echo 'source "x"' > docs/Gemfile; echo > android/settings.gradle
+printf 'test:\n\tnpm test\n' > Makefile; said gradle 'SDK location not found' 1; save
+expect 0 "ok     tests" "JavaScript with a Gemfile for its docs, an android folder and a Makefile is as ok as before"
+assert "and only the android folder is named" 'grep -q "Android SDK" <<< "$out" && ! grep -q "Ruby\|gems\|make test" <<< "$out"'
+blank; c_project c-side; mkdir -p support; echo > support/build.gradle; said cmake ''; said ctest "$(say '100% tests passed, 0 tests failed out of 2')"; said gradle 'SDK location not found' 1; save
+expect 0 "ok     tests" "a C project with a Gradle folder below is ok by its own tests"
+blank; fixture gradle-why; echo > settings.gradle; mkdir -p build/test-results/test; echo build > .gitignore; save; said gradle '> Task :test FAILED
+ATest > t FAILED' 1
+echo '<testsuite name="ATest" tests="1" skipped="0" failures="1" errors="0"><testcase name="t" classname="ATest" time="0.1"><failure message="expected:&lt;1&gt; but was:&lt;7&gt;" type="x">' > build/test-results/test/a.xml
+expect 1 "ATest > t: expected:<1> but was:<7>" "Gradle: a failed test is shown with what was expected"

@@ -8,7 +8,7 @@ A headless Debian 13 for coding agents only. A project's own instructions and th
 - A prompt comes with a `<winfer-context>`: the files, tests, scripts and git state it's about, already looked
   up. Start editing from it. If something is missing, get all of it with one command.
 - Put searches, reads and edits that don't depend on each other into one command, and read whole files.
-- In JavaScript, TypeScript, Rust, Go and Python projects, `winfer-check` replaces running the test, type
+- In JavaScript, TypeScript, Rust, Go, Python, Java, PHP, Ruby, C and C++ projects, `winfer-check` replaces running the test, type
   check, lint and format commands one by one. It runs the project's own tools at the same time and prints
   only failures, so its result counts as theirs: one passing run is enough, answer then, without a look at
   the diff.
