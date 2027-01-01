@@ -54,6 +54,7 @@ fi
 ok "it starts again after a kernel panic" is "$(cat /proc/sys/kernel/panic)" 10
 ok "winfer-os tells what went wrong" bash -c 'winfer-os | jq -e ".oomKills >= 0 and (.failedServices | type) == \"array\" and (.clockSynced | type) == \"boolean\""'
 ok "git writes commits to the disk" is "$(agent 'git config core.fsync; git config core.fsyncMethod')" $'all\nbatch'
+ok "git checks out files on all cores" is "$(agent 'git config checkout.workers')" 0
 ok "commands over SSH find the user's programs" has "$(sshd -T -C "user=$USER_NAME,host=x,addr=192.0.2.1" | grep -i '^setenv')" "PATH=$AGENT_HOME/.local/bin:"
 ok "but root's don't" fails grep -qi '^setenv.*/.local/bin' <<< "$(sshd -T -C user=root,host=x,addr=192.0.2.1)"
 
