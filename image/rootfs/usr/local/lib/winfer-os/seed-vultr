@@ -3,13 +3,37 @@
 # and the host key, from Vultr's metadata service. Once for each server, so that a key somebody takes out
 # stays out. A server made from another one's snapshot is a new one, and gets a host key of its own.
 #
+# Keys are replaced in one step (a new file, synced, renamed over the old one), so a power cut leaves the old one
+# or the new one. There is always a host key when this ends, also when the service never answered: sshd starts
+# after this (Before=ssh.service) and refuses to start without one.
+#
 # https://docs.vultr.com/platform/instance-metadata/instance and cloud-init's DataSourceVultr describe the service.
 set -eu
 umask 077
 
 done_for=/var/lib/winfer-os/instance
+hostkey=/etc/ssh/ssh_host_ed25519_key
 work="$(mktemp -d /run/winfer-seed.XXXXXX)"
-trap 'rm -rf "$work"' EXIT
+
+# replace <file> <mode>: what's on stdin becomes <file>. It is written beside the old file, synced, and renamed
+# over it. The name starts with a dot, so it isn't taken for a host key.
+replace() {
+  tmp="$(dirname "$1")/.$(basename "$1").new"
+  cat > "$tmp"
+  chmod "$2" "$tmp"
+  sync "$tmp"
+  mv -f "$tmp" "$1"
+  sync "$(dirname "$1")"
+}
+# make_key <file>: a new ed25519 key of its own, at <file> and <file>.pub.
+make_key() {
+  rm -f "$work/k" "$work/k.pub"
+  ssh-keygen -q -t ed25519 -N "" -f "$work/k"
+  replace "$1" 0600 < "$work/k"
+  replace "$1.pub" 0644 < "$work/k.pub"
+}
+trap '[ -e "$hostkey" ] || make_key "$hostkey"; rm -rf "$work"' EXIT
+
 tries=0
 # Vultr has user-data in there only for those who say that they are cloud-init.
 until curl -fsS -m 3 --noproxy '*' -H 'Metadata-Token: cloudinit' http://169.254.169.254/v1.json -o "$work/v1.json" 2>"$work/error"; do
@@ -25,11 +49,12 @@ before="$(cat "$done_for" 2>/dev/null || true)"
 [ "$id" != "$before" ] || exit 0
 
 mkdir -p /root/.ssh
-touch /root/.ssh/authorized_keys
+cp /root/.ssh/authorized_keys "$work/authorized_keys" 2>/dev/null || : > "$work/authorized_keys"
 value '."public-keys" // empty | if type == "array" then .[] else split("\n")[] end' | while IFS= read -r key; do
   case "$key" in ssh-* | ecdsa-* | sk-*) ;; *) continue ;; esac
-  grep -qxF -- "$key" /root/.ssh/authorized_keys || printf '%s\n' "$key" >> /root/.ssh/authorized_keys
+  grep -qxF -- "$key" "$work/authorized_keys" || printf '%s\n' "$key" >> "$work/authorized_keys"
 done
+replace /root/.ssh/authorized_keys 0600 < "$work/authorized_keys"
 
 name="$(value '.hostname // empty')"
 if printf '%s' "$name" | grep -qxE '[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?'; then
@@ -41,17 +66,22 @@ fi
 
 # Whoever makes the server can pass its host key along, in user-data the way cloud-init takes it (ssh_keys:
 # ed25519_private), and so knows at the first login that it's the right server.
-hostkey=/etc/ssh/ssh_host_ed25519_key
+changed=""
 value '."user-data" // empty' | sed -n '/-----BEGIN OPENSSH PRIVATE KEY-----/,/-----END OPENSSH PRIVATE KEY-----/p' | sed 's/^[[:space:]]*//' > "$work/key"
 if public="$(ssh-keygen -y -P "" -f "$work/key" 2>/dev/null)" && [ "${public%% *}" = ssh-ed25519 ]; then
-  rm -f /etc/ssh/ssh_host_*
-  cp "$work/key" "$hostkey"
-  printf '%s\n' "$public" > "$hostkey.pub"
-  chmod 0644 "$hostkey.pub"
+  printf '%s\n' "$public" > "$work/key.pub"
+  replace "$hostkey" 0600 < "$work/key"
+  replace "$hostkey.pub" 0644 < "$work/key.pub"
+  changed=1
 elif [ -n "$before" ]; then
-  rm -f /etc/ssh/ssh_host_*
-  ssh-keygen -q -t ed25519 -N "" -f "$hostkey"
+  make_key "$hostkey"
+  changed=1
+fi
+if [ -n "$changed" ]; then
+  for f in /etc/ssh/ssh_host_*; do
+    case "$f" in "$hostkey" | "$hostkey.pub") ;; *) rm -f "$f" ;; esac
+  done
 fi
 
 mkdir -p "${done_for%/*}"
-echo "$id" > "$done_for"
+printf '%s\n' "$id" | replace "$done_for" 0644
