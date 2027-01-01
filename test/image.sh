@@ -70,6 +70,7 @@ while kill -0 "$qemu" 2>/dev/null; do
   [ $(($(date +%s) - started)) -lt 30 ] || fail "it doesn't shut down when its power button is pressed"
   sleep 0.2
 done
-grep -aq "Power down" "$work/console" || fail "it went off without shutting down"
+# 0 only when the system in there turned the machine off.
+wait "$qemu" || fail "QEMU stopped with an error"
 qemu=""
 echo "ok      it shuts down when its power button is pressed ($(($(date +%s) - started)) s)"
