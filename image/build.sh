@@ -126,7 +126,12 @@ EOF
 root_loop="$(losetup -f --show -o "$start" --sizelimit "$size" "$raw")"
 mkfs.vfat -F 32 -n WINFERBOOT "$esp_loop" >/dev/null
 # XFS: copies share their data (cp --reflink), and small synced writes, git's and npm's, take a third of ext4's time.
-mkfs.xfs -q -L winfer-os "$root_loop"
+# Allocation groups of 8 GiB, or 1 GiB for the Vultr raw image (1.4 GB root). The first start grows the disk in
+# whole groups, a last one of at least 511 MiB on any whole-GB disk from 32 GB up, so no group is left nearly full,
+# where XFS won't clone (cp fails with "No space left on device"). Fewer, larger groups than mkfs's own choice (4 at
+# 32 GB, 25 on a 25 GB raw disk). mkfs fails, rather than make a bad file system, if the disk is too small for the group size.
+if [ -n "${WINFER_OS_RAW:-}" ]; then agsize=1g; else agsize=8g; fi
+mkfs.xfs -q -L winfer-os -d agsize="$agsize" "$root_loop"
 mkdir -p "$work/esp" "$work/mnt"
 mount "$esp_loop" "$work/esp"
 rm -f "$work/boot/loader/random-seed"

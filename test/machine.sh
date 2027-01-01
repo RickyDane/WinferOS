@@ -38,6 +38,15 @@ if [ -e /etc/systemd/system/winfer-seed.service ]; then
   [ "$(uname -m)" != aarch64 ] || ok "16 KB memory pages" is "$(getconf PAGESIZE)" 16384
   ok "XFS" is "$(findmnt -no FSTYPE /)" xfs
   ok "the root file system fills the disk" bash -c '[ $(($(lsblk -bnro SIZE "$(findmnt -no SOURCE /)") / 1048576)) -ge $(($(lsblk -bnro SIZE "/dev/$(lsblk -nro PKNAME "$(findmnt -no SOURCE /)")" | head -n 1) / 1048576 - 600)) ]'
+  # XFS's last allocation group is at least 64 MiB. A smaller one is nearly full, and XFS won't clone files in it
+  # (cp: "No space left on device").
+  ok "the last allocation group isn't a runt" python3 -I -c '
+import struct
+dev = next(l.split()[0] for l in open("/proc/mounts") if l.split()[1] == "/")
+sb = open(dev, "rb").read(512)
+bs, blocks, agblocks, agcount = struct.unpack_from(">I", sb, 4)[0], struct.unpack_from(">Q", sb, 8)[0], struct.unpack_from(">I", sb, 84)[0], struct.unpack_from(">I", sb, 88)[0]
+last = blocks - (agcount - 1) * agblocks
+assert last >= 64 * 2 ** 20 // bs, "%d groups, last %d blocks of %d" % (agcount, last, agblocks)'
   ok "Python's own files are compiled" bash -c '[ "$(find /usr/lib/python3* -name "*.pyc" | wc -l)" -gt 500 ]'
   ok "the running kernel has a boot entry" bash -c 'ls /boot/efi/loader/entries/*"$(uname -r)"*.conf'
 fi
@@ -134,6 +143,13 @@ if [ "$(findmnt -no FSTYPE /)" = xfs ]; then
   ok "and its Rust build" is "$(cat "$dir/same/crate/target/debug/f" 2>&1)" t
   ok "and stay clean" is "$(agent "git -C $dir/same status --porcelain")" " M web/package-lock.json"
   ok "but nothing of a folder whose own lock file differs" fails test -e "$dir/same/web/node_modules"
+  # As when a clone fails: a stand-in for cp that refuses every clone, so that the copies have to be made for real.
+  agent "mkdir -p $dir/bin && printf '#!/bin/sh\\ncase \"\$*\" in *--reflink=always*) echo \"cp: failed to clone (stand-in)\" >&2; exit 1 ;; esac\\nexec /usr/bin/cp \"\$@\"\\n' > $dir/bin/cp && chmod +x $dir/bin/cp && cd $dir/app && git worktree add -q ../fallback"
+  agent "cd $dir/fallback && PATH=$dir/bin:\$PATH $LIB/warm-worktree" >/dev/null
+  ok "a clone that fails is copied for real" is "$(cat "$dir/fallback/node_modules/x/f" "$dir/fallback/packages/a/node_modules/y/f" 2>&1)" $'x\ny'
+  ok "and the rest stays as it was" is "$(agent "git -C $dir/fallback status --porcelain")" ""
+  # Taken away, so that a sibling with the same lock file doesn't warm the ones tested below.
+  agent "cd $dir/app && git worktree remove --force ../fallback"
 fi
 # As after a pull that changed the lock file, with nothing installed since.
 touch -d '+1 minute' "$dir/app/package-lock.json" "$dir/same/package-lock.json"
