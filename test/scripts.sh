@@ -7,6 +7,7 @@ mapfile -t scripts < <(grep -rlE '^#!/bin/(ba)?sh' install.sh os image test tool
 shellcheck -x -S warning "${scripts[@]}"
 echo "ok      ${#scripts[@]} scripts pass shellcheck"
 test/install-waits.sh
+test/rust-asked.sh
 
 exits() { # <code> <what> <arguments...>
   local want="$1" what="$2" got=0
