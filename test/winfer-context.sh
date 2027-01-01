@@ -331,3 +331,19 @@ out="$(loose "$ledger" "Now the request: the ledgerfmt rounding is wrong for neg
 $(filler)" long-start)"
 grep -q 'src/ledgerfmt.ts' <<< "$out" || fail "a long prompt with the point at the start: its file isn't given"
 ok "a long prompt with the point at the start: the file is given"
+
+# Text in quotes: looked for as it is when the code has it, by its words when it hasn't (an issue's title).
+out="$(loose "$ledger" 'Fix this issue: "the ledgerfmt rounding is wrong for negative amounts"' quote-title)"
+grep -q 'src/ledgerfmt.ts' <<< "$out" || fail "a quoted title that's nowhere in the code: its words don't count"
+ok "a quoted title that's nowhere in the code counts by its words"
+printf 'The ledgerfmt rounding is wrong for negative amounts\n' > "$ledger/CHANGELOG.md"; git -C "$ledger" add -A
+out="$(loose "$ledger" 'Fix this issue: "ledgerfmt rounding is wrong for negative amounts"' quote-changelog)"
+grep -q 'src/ledgerfmt.ts' <<< "$out" || fail "a quoted title that only the changelog has: its words don't count"
+ok "nor does a changelog that has it change that"
+out="$(loose "$ledger" "It doesn't work: ledgerfmt is wrong for negative amounts and I can't see why." contractions)"
+grep -q 'src/ledgerfmt.ts' <<< "$out" || fail "what stands between two apostrophes was taken for a quote"
+ok "what stands between two apostrophes (doesn't ... can't) isn't a quote"
+printf 'throw new Error("amount out of range: too large")\n' > "$ledger/src/limits.ts"; printf 'export const amount = 1, range = 2, large = 3\n' > "$ledger/src/other.ts"; git -C "$ledger" add -A; git -C "$ledger" -c user.name=t -c user.email=t@t commit -qm more
+out="$(loose "$ledger" "It fails with 'amount out of range: too large.' since today" quote-exact)"
+grep -q 'src/limits.ts' <<< "$out" && ! grep -q 'src/other.ts' <<< "$out" || fail "a quoted message that the code has isn't looked for as it is"
+ok "a quoted message that the code has is looked for as it is"

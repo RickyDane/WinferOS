@@ -44,7 +44,19 @@ const digest = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(
 
 // --- What the prompt is about ---
 
-function terms(prompt) {
+// Not between two apostrophes: "it doesn't start and I can't see why" quotes nothing.
+const QUOTED = /(?:["“”`]|(?<!\w)')([^"“”'`\n]{12,200})(?:["“”`]|'(?!\w))/g
+const phraseOf = (s) => (/\s/.test(s) && !COMMANDS.test(s.split(/\s/)[0]) ? s.replace(/[.!?]$/, '') : null)
+// Which of the quoted messages are in the code, in one search. Nobody knows (null) if that takes too long.
+function quotesIn(prompt, root) {
+  const all = [...new Set([...prompt.matchAll(QUOTED)].map((m) => phraseOf(m[1])).filter(Boolean))].slice(0, 50)
+  if (!all.length) return () => false
+  const r = spawnSync('rg', ['--only-matching', '--no-line-number', '--with-filename', '--null', '--no-heading', '--color=never', '--max-count=30', '--max-filesize=400K', '--hidden', '--glob=!.git', '--fixed-strings', ...all.flatMap((p) => ['-e', p]), '.'], { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 26, timeout: 2_000 })
+  if (r.status !== 0 && r.status !== 1) return () => null
+  const found = r.stdout.split('\n').map((l) => l.split('\0')).filter(([f, m]) => m && !SKIP.test(f.slice(2))).map(([, m]) => m)
+  return (phrase) => found.some((m) => m.includes(phrase))
+}
+function terms(prompt, known) {
   const out = new Map() // regular expression -> { weight, exact }
   const add = (source, weight, exact = false) => { if (!out.has(source) || out.get(source).weight < weight) out.set(source, { source, weight, exact }) }
   let text = prompt
@@ -57,9 +69,13 @@ function terms(prompt) {
     return false
   }
   // Messages in quotes: as they are.
-  text = text.replace(/["“”'`]([^"“”'`\n]{12,200})["“”'`]/g, (all, s) => {
-    if (/\s/.test(s) && !COMMANDS.test(s.split(/\s/)[0])) { add(escape(s.replace(/[.!?]$/, '')), 6, true); return ' ' }
-    return all
+  // One that's nowhere in the code (an issue's title) counts by its words, as it would without the quotes.
+  text = text.replace(QUOTED, (all, s) => {
+    const phrase = phraseOf(s)
+    if (!phrase) return all
+    const there = known(phrase)
+    if (there !== false) add(escape(phrase), 6, true)
+    return there ? ' ' : ` ${s} `
   })
   // Code in backticks: also names that look like words, or have dashes.
   text = text.replace(/`([^`\n]{1,200})`/g, (all, s) => {
@@ -360,8 +376,8 @@ function gather(prompt, cwd, session) {
   const root = inRepo || scope?.root || ''
   if (!root || prompt.trim().length < 12 || /^\s*[/!#]/.test(prompt)) return []
   const first = !session.given
-  const about = terms(prompt)
   const files = scope ? scope.files : git(root, 'ls-files', '-z', '-co', '--exclude-standard').split('\0').filter((f) => f && !SKIP.test(f))
+  const about = terms(prompt, quotesIn(prompt, root))
   // Its types can be checked natively once that was compared with the project's compiler: while the model thinks.
   if (first && fs.existsSync(path.join(cwd, 'node_modules')) && fs.existsSync(path.join(cwd, 'package.json'))) {
     spawn('nice', ['winfer-check', '--prepare'], { cwd, detached: true, stdio: 'ignore' }).on('error', () => {}).unref()
