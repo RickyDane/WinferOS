@@ -4,6 +4,7 @@
 'use strict'
 const { spawnSync } = require('node:child_process')
 const fs = require('node:fs')
+const os = require('node:os')
 const path = require('node:path')
 
 const read = (f) => { try { return fs.readFileSync(f, 'utf8') } catch { return '' } }
@@ -186,12 +187,12 @@ function python({ dir, top, changed, all, fix }) {
   const patterns = names ? names.match(/[^\s[\]"',]+/g)?.map((g) => new RegExp(`${g.includes('/') ? '(^|/)' : '^'}${escape(g).replaceAll('\\*', '.*').replaceAll('\\?', '.')}$`)) ?? [] : [/^test_.*\.py$/, /^.*_test\.py$/]
   const isTest = (f) => patterns.some((p) => p.test(p.source.startsWith('^') ? path.basename(f) : f))
   const usesPytest = pytest !== null || lines.some((l) => /\bpytest\b/.test(l)) || files.some((f) => path.basename(f) === 'conftest.py')
-  const other = lines.map((l) => l.match(/\bpython[\d.]*\s+((?:-m\s+unittest|manage\.py\s+test)\b[^"'`;&|${]*)/)?.[1].trim().split(/\s+/)).find((a) => a && (a[0] === '-m' || has(dir, a[0])))
+  // The project's own command, unless it names only some of the tests.
+  const other = lines.map((l) => l.match(/\bpython[\d.]*\s+((?:-m\s+unittest|manage\.py\s+test)\b[^"'`;&|${]*)/)?.[1].trim().split(/\s+/)).find((a) => a && (!a[2] || a[2][0] === '-' || (a[0] === '-m' && a[2] === 'discover')) && (a[0] === '-m' || has(dir, a[0])))
   if (other && !usesPytest) out.tests = { ...step(venv ? path.join(venv, 'bin/python') : 'python3', ...other), all: true, count: (o) => o.match(/^Ran (\d+ tests?)/m)?.[1] }
   else if (files.some(isTest)) {
-    const cmd = tool('pytest')
+    const cmd = tool('pytest'), setUp = changed.some((f) => !/\.pyi?$/.test(f) || !has(f))
     if (cmd) {
-      const setUp = changed.some((f) => !/\.pyi?$/.test(f) || !has(f))
       const related = all || setUp ? [] : importers(dir, files, mine).filter(isTest)
       const args = ['-q', '--tb=short', ...(settings.some((s) => /--cov\b/.test(s)) ? ['--no-cov'] : []), ...related]
       // As a module it also finds what's in this folder, so only if the project doesn't call it by its name.
@@ -200,7 +201,13 @@ function python({ dir, top, changed, all, fix }) {
       out.tests = { ...run, all: !related.length, count: (o) => o.match(/(\d+ (?:passed|failed|error)[^\n]*?) in [\d.]+s/)?.[1] }
       // 5: the changed files have no tests in them, such as one with helpers.
       if (related.length) Object.assign(out.tests, { passes: [5], shown: `pytest -q ${related.join(' ')}` })
-    } else lacks('tests', 'pytest')
+    } else if (usesPytest) lacks('tests', 'pytest')
+    else {
+      // Without pytest and with no sign of it, unittest runs what pytest would, or the reason is said here.
+      const plain = plainTests({ dir, top, files, mine, all: all || setUp, isTest, python: venv ? path.join(venv, 'bin/python') : 'python3', env })
+      if (plain.why) missing.push({ name: 'tests', why: plain.why })
+      else out.tests = { ...step(plain.cmd, ...plain.args), env: plain.env, all: plain.all, judge: plain.judge, shown: plain.shown, count: (o) => o.match(/^Ran (\d+ tests?)/m)?.[1] }
+    }
   } else if (languagesIn(dir).includes('python') && files.some((f) => /(^|\/)tests?(\.py$|\/)/.test(f) && !/__init__\.pyi?$/.test(f))) missing.push({ name: 'tests', why: "they aren't pytest's: run the project's own command for them" })
 
   // mypy follows what a file imports, not who imports it.
@@ -246,6 +253,98 @@ function python({ dir, top, changed, all, fix }) {
     else lacks('format', 'black')
   }
   return out
+}
+
+// What pytest would run as unittest's tests: the same files, each named as pytest names it (from the first folder
+// above it without __init__.py, as its default import mode does). One Python process imports them, judges what
+// pytest would collect or run differently, and runs them only if that is all unittest's: a hang on import is
+// bounded by the alarm, a test run is not, and it is killed like any other check. Its verdict comes in a file, as
+// the modules print what they like. (winfer-probe)
+const UNITTEST_RUN = `import ast, importlib, inspect, json, signal, sys, unittest  # winfer-probe
+verdict, pairs = sys.argv[1], sys.argv[2:]
+def say(why, count=0, done=False):
+    with open(verdict, 'w') as f: json.dump({'why': why, 'count': count, 'done': done}, f)
+def stop(why):
+    say(why)
+    sys.exit(0)
+def source(file):  # what pytest does that unittest doesn't, as the source has it
+    tree = ast.parse(open(file, 'rb').read(), file)
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Import, ast.ImportFrom)) and any('pytest' in (getattr(n, 'module', None) or '') + a.name for a in n.names): return 'imports pytest'
+        if isinstance(n, ast.Name) and n.id == 'pytest': return 'uses pytest'
+    return None
+SETUP = ('setup', 'teardown', 'setup_module', 'teardown_module', 'setup_function', 'teardown_function', 'setup_class', 'teardown_class', 'setup_method', 'teardown_method', 'load_tests', '__test__', 'pytestmark', 'pytest_plugins')
+def inside(cls):  # what a TestCase class has that pytest would collect or run differently
+    if getattr(cls, '__test__', None) is not None: return f'{cls.__name__} sets __test__'
+    for attr in dir(cls):
+        try: val = getattr(cls, attr)
+        except Exception: return f'{cls.__name__}.{attr} can not be read'
+        if attr in SETUP or attr.startswith('pytest_'): return f'{cls.__name__} has {attr}'
+        if attr.startswith('test') and inspect.iscoroutinefunction(val): return f'{cls.__name__}.{attr} is async'
+        if inspect.isclass(val) and attr.startswith(('Test', 'test')): return f'{cls.__name__} has a nested test class {attr}'
+    return None
+def live(mod):  # what the module's namespace has: a name here is collected by pytest whatever it is bound to
+    for name, obj in vars(mod).items():
+        if name in SETUP or name.startswith('pytest_'): return f'has {name}'
+        if inspect.isclass(obj) and issubclass(obj, unittest.TestCase):
+            r = inside(obj)
+            if r: return r
+        elif name.startswith(('Test', 'test')) and inspect.isclass(obj) and not obj.__module__.startswith('unittest'): return f'{name} is a test-named class that is not a TestCase'
+        elif name.startswith('test') and callable(obj): return f'{name} is a test-named function, which unittest does not run'
+    return None
+signal.alarm(5)  # the imports and the judging, only
+names = []
+for pair in pairs:
+    file, name = pair.split('=', 1)
+    try: r = source(file)
+    except SyntaxError: r = "doesn't parse"
+    if r: stop(f'{file} {r}')
+    names.append((file, name))
+for file, name in names:
+    try: mod = importlib.import_module(name)
+    except SystemExit: stop(f'{file} exits when it is imported')
+    except BaseException: stop(f'{file} does not import')
+    r = live(mod)
+    if r: stop(f'{file} {r}')
+count = unittest.defaultTestLoader.loadTestsFromNames([n for _, n in names]).countTestCases()
+if not count: stop('unittest finds no tests in these files')
+signal.alarm(0)
+say('', count)
+result = unittest.main(module=None, argv=['python -m unittest', *[n for _, n in names]], exit=False).result
+say('', count, True)  # a test can end the process, with 0 as well
+sys.exit(0 if result.wasSuccessful() else 1)
+`
+function plainTests({ dir, top, files, mine, all, isTest, python, env }) {
+  const skip = ['.*', '_darcs', 'build', 'CVS', 'dist', 'node_modules', 'venv', '*.egg']
+  // What pytest collects here, less the folders it skips; each must be one git knows of, or it's not what's checked.
+  const found = output(dir, 'find', '.', '-mindepth', '1', '(', ...skip.flatMap((s, i) => (i ? ['-o'] : []).concat(['-name', s])), ')', '-prune', '-o', '-type', 'f', '(', '-name', 'test_*.py', '-o', '-name', '*_test.py', ')', '-print').split('\n').filter(Boolean).map((f) => f.slice(2))
+  const unlisted = found.find((f) => !files.includes(f))
+  if (unlisted) return { why: `${unlisted} isn't in git's list of files` }
+  const picked = all ? [] : importers(dir, files, mine).filter(isTest)
+  // As pytest does: what the change concerns, else all of them.
+  const use = picked.length ? picked : found
+  if (!use.length) return { why: 'no test files are found here' }
+  if (has(dir, '__init__.py')) return { why: "the project's folder is a package itself" }
+  // Settings pytest reads, from the folders above and from anywhere below that pytest would collect from, git-ignored or not.
+  if (Object.keys(process.env).some((k) => /^PYTEST_/.test(k))) return { why: 'pytest is set up in the environment' }
+  if (above(dir, top).some((d) => ['pytest.ini', '.pytest.ini', 'conftest.py'].some((f) => has(d, f)) || /^\[(tool[.:])?pytest/m.test(['setup.cfg', 'tox.ini', 'pyproject.toml'].map((f) => read(path.join(d, f))).join('\n')))) return { why: 'pytest is set up in a folder above it' }
+  const settings = output(dir, 'find', '.', '-mindepth', '1', '(', ...skip.flatMap((s, i) => (i ? ['-o'] : []).concat(['-name', s])), ')', '-prune', '-o', '-type', 'f', '(', '-name', 'conftest.py', '-o', '-name', 'pytest.ini', '-o', '-name', '.pytest.ini', '-o', '-name', 'tox.ini', '-o', '-name', 'setup.cfg', '-o', '-name', 'pyproject.toml', ')', '-print').split('\n').filter(Boolean)
+  const set = settings.find((f) => !/\/(tox\.ini|setup\.cfg|pyproject\.toml)$/.test(f) || /^\[(tool[.:])?pytest/m.test(read(path.join(dir, f))))
+  if (set) return { why: `pytest is set up in ${set.slice(2)}` }
+  const roots = new Set(), named = []
+  for (const f of use) {
+    let root = path.dirname(f)
+    while (root !== '.' && has(dir, root, '__init__.py')) root = path.dirname(root)
+    const name = path.relative(root, f).replace(/\.py$/, '').replaceAll('/', '.')
+    if (!name.split('.').every((p) => /^[A-Za-z_]\w*$/.test(p))) return { why: `${f} has a name that Python can't import` }
+    if (root !== '.') roots.add(root)
+    named.push({ f, name })
+  }
+  if (new Set(named.map((n) => n.name)).size !== named.length) return { why: 'two of the test files have the same name' }
+  const pathed = { ...env, PYTHONPATH: [...[...roots].map((r) => path.join(dir, r)), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) }
+  // The verdict file is read when the process ends; a process that ends before it is written was stopped by the alarm.
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'winfer-probe-')), verdict = path.join(scratch, 'verdict.json')
+  return { cmd: python, args: ['-c', UNITTEST_RUN, verdict, ...named.map((n) => `${n.f}=${n.name}`)], all: !picked.length, env: pathed, judge: verdict, shown: `python -m unittest ${named.map((n) => n.name).join(' ')}` }
 }
 
 // The files that import one of these, directly or through others. A name that fits several files stands for all of them.
