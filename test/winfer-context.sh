@@ -376,3 +376,28 @@ grep -q 'cents.js (complete)' <<< "$(codex)" || fail "a hook without parts doesn
 grep -q 'cents.js (complete)' <<< "$(codex)" && fail "a hook without parts gives the same file with every prompt"
 rm -rf -- "$whole"
 ok "a hook without parts (Codex) gives a file once, also in the first session"
+
+# Later in a session: a new task gets its files without a name from the code, an answer gets nothing, a big file's other
+# parts come when a prompt is about them, and after a compaction everything is new again.
+long="$(mktemp -d)"; git -C "$long" init -q; mkdir -p "$long/src" "$long/.run"
+printf 'export const parser = 1 // the config parser reads quoted values\n' > "$long/src/config.js"
+printf '// retry the upload after a timeout\nexport const wait = 1 // seconds before an upload is tried again after a timeout\n' > "$long/src/transfer.js"
+for n in $(seq 30); do echo "export const filler$n = $n" > "$long/src/f$n.js"; done
+{ for n in $(seq 900); do echo "const row$n = $n // nothing to see in this line of the table"; done; echo 'function invoiceTotal() {}'; for n in $(seq 900); do echo "const line$n = $n // nothing to see in this line of the table"; done; echo 'function shippingLabel() {}'; for n in $(seq 300); do echo "const last$n = $n // nothing to see in this line"; done; } > "$long/src/shop.js"
+git -C "$long" add src; git -C "$long" -c user.name=t -c user.email=t@t commit -qm init
+say() { jq -n --arg p "$2" --arg c "$long" --arg s "$1" '{prompt: $p, cwd: $c, session_id: $s}' | XDG_RUNTIME_DIR="$long/.run" "$script" --hook; }
+say later 'The config parser breaks on quoted values' > /dev/null
+grep -q 'src/transfer.js (complete)' <<< "$(say later 'Please retry the upload after a timeout, it takes too many seconds')" || fail "a second task in a session gets no files"
+ok "a second task in a session gets its files"
+[ -z "$(say later 'Yes, looks good, please go ahead and do it like that')" ] || fail "an answer was taken for a task"
+ok "an answer (yes, go ahead) gets nothing"
+grep -q 'function invoiceTotal' <<< "$(say parts 'invoiceTotal is wrong by one cent')" || fail "a big file's part isn't given"
+out="$(say parts 'shippingLabel prints the wrong street')"
+grep -q 'more parts' <<< "$out" && grep -q 'function shippingLabel' <<< "$out" || fail "a big file's other part isn't given later"
+ok "a later prompt about another part of a big file gets that part"
+[ -z "$(say parts 'shippingLabel prints the wrong street')" ] || fail "the same parts are given twice"
+ok "and no part is given twice"
+echo '{"session_id":"later","source":"compact"}' | XDG_RUNTIME_DIR="$long/.run" "$script" --forget
+grep -q 'src/transfer.js (complete)' <<< "$(say later 'Please retry the upload after a timeout, it takes too many seconds')" || fail "after a compaction the files aren't given again"
+ok "after a compaction the files are given again"
+rm -rf -- "$long"
