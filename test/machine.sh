@@ -91,9 +91,26 @@ ok "then it's Debian's own" is "$(agent 'command -v bc')" /usr/bin/bc
 ok "an unknown command stays unknown" bash -c "! runuser -u $USER_NAME -- bash -lc nosuchcommand 2>/dev/null"
 if [ "$SUDO" = 1 ]; then ok "agents can become root" is "$(agent 'sudo -n id -u')" 0; else ok "it's no way to become root" fails agent 'sudo -n true'; fi
 DEBIAN_FRONTEND=noninteractive apt-get -qq purge -y tree dos2unix >/dev/null 2>&1
-DEBIAN_FRONTEND=noninteractive apt-get -qq -y install tree >/dev/null 2>&1 & first=$!
+log="$(mktemp)"
+DEBIAN_FRONTEND=noninteractive apt-get -qq -y install tree >"$log" 2>&1 & first=$!
 ok "two installs at once both work" bash -c 'DEBIAN_FRONTEND=noninteractive apt-get -qq -y install dos2unix'
-ok "also the first one" wait "$first"
+# Waited for here: in ok's subshell it's no child, so `wait` failed there whenever the first one ended last.
+code=0; wait "$first" || code=$?
+ended() { [ "$1" = 0 ] || { echo "exit code $1: $(tail -n 5 "$2")"; return 1; }; }
+ok "also the first one" ended "$code" "$log"
+rm -f -- "$log"
+# The locks that apt itself doesn't wait for: somebody else gets the package lists, or only downloads.
+for lock in /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
+  DEBIAN_FRONTEND=noninteractive apt-get -qq purge -y tree >/dev/null 2>&1
+  # Lists of five days ago, so that it gets them anew.
+  find /var/lib/apt/lists -maxdepth 1 -name '*_Packages*' -exec touch -d '5 days ago' {} +
+  held="$(mktemp)"
+  python3 -I -c 'import fcntl, sys, time
+f = open(sys.argv[1], "a"); fcntl.lockf(f, fcntl.LOCK_EX); print("held", flush=True); time.sleep(4)' "$lock" > "$held" & holder=$!
+  for _ in $(seq 50); do grep -q held "$held" && break; sleep 0.1; done
+  ok "winfer-install waits for $lock" agent 'winfer-install tree'
+  wait "$holder"; rm -f -- "$held"
+done
 agent 'winfer-install rsync redis-server' >/dev/null 2>&1
 ok "a service in a package stays off, also at the next boot" is "$(systemctl is-enabled redis-server.service 2>&1; systemctl is-active redis-server.service)" $'disabled\ninactive'
 for name in "" - -o --help 'a b' ../x ./x.deb /tmp/x.deb bash=1 bash/sid 'ba*' 'ba.h' BASH; do
