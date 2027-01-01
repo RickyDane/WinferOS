@@ -61,8 +61,8 @@ unknown() { # prints the names that aren't packages
 }
 # apt's words for a link that's gone. A 404 or a bad checksum is not that: the lists or the mirror are out of date.
 offline() { printf '%s\n' "$1" | grep -Eq 'Could not (resolve|connect)|Temporary failure resolving|Network is unreachable|Unable to connect|Connection (failed|reset by peer|refused|timed out)|Error reading from server'; }
-# How many bytes apt has so far, from its partial files: a retry goes on from them, and progress resets the wait.
-progress() { du -sk /var/cache/apt/archives/partial /var/lib/apt/lists/partial 2>/dev/null | awk '{s += $1} END {print s + 0}'; }
+# How many bytes apt has so far in its partial files: a retry goes on from them, and progress resets the wait.
+progress() { find /var/cache/apt/archives/partial /var/lib/apt/lists/partial -type f -printf '%s\n' 2>/dev/null | awk '{s += $1} END {print s + 0}'; }
 # apt again while the link is only flaky: a reset, a silence of 10 s, or a moment without it. apt keeps its partial files
 # and goes on from them. Until a byte has come it gives up after 40 s; after that, after 240 s without progress: what
 # 2.2 could take, its apt's 120 s silence and then one more try of the whole install.
