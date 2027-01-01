@@ -159,6 +159,143 @@ agent "cd $dir/other && $LIB/warm-worktree" >/dev/null
 ok "but not with another lock file" fails test -e "$dir/other/node_modules"
 rm -rf -- "$dir"
 
+echo "--- warm Python worktrees"
+# uv on demand, as an agent's first use would have it. A project with a lock file and its own package.
+pdir="$(runuser -u "$USER_NAME" -- mktemp -d -p "$AGENT_HOME")"
+agent "export UV_LINK_MODE=copy; uv --version >/dev/null && cd $pdir && git init -q py && cd py && git config user.email t@t && git config user.name t &&
+  mkdir -p src/pkg && printf '[project]\nname = \"pkg\"\nversion = \"0.1.0+g1.2\"\nrequires-python = \">=3.10\"\ndependencies = [\"six\"]\n[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"\n' > pyproject.toml &&
+  echo 'X = 1' > src/pkg/__init__.py && printf '__pycache__/\n' > .gitignore && uv lock -q && git add -A && git commit -qm 1 && uv sync -q && echo SECRET > .env &&
+  git worktree add -q ../same && git worktree add -q ../other && git worktree add -q ../nouv && echo 2 >> ../other/uv.lock && git -C ../other commit -qam 2 2>/dev/null" || echo 'the fixture failed'
+agent "cd $pdir/same && $LIB/warm-worktree" >/dev/null
+for _ in $(seq 1200); do test -e "$pdir/same/.venv" && break; sleep 0.1; done # CI emulates arm64, slowly
+ok "a Python worktree gets its sibling's environment, built beside it" test -x "$pdir/same/.venv/bin/python"
+ok "which imports its own code, not the sibling's" is "$(agent "cd $pdir/same && .venv/bin/python -c 'import pkg; print(pkg.__file__)'")" "$pdir/same/src/pkg/__init__.py"
+ok "and its scripts and activation point to it" is "$(agent "grep -rlF $pdir/py/.venv $pdir/same/.venv/bin | wc -l")" 0
+ok "no half environment is left" fails test -e "$pdir/same/.venv.warming"
+ok "and nothing of the sibling's files, such as .env" fails test -e "$pdir/same/.env"
+ok "git shows nothing for it" is "$(agent "git -C $pdir/same status --porcelain")" ""
+agent "cd $pdir/other && $LIB/warm-worktree" >/dev/null; sleep 2
+ok "another lock file, no environment" fails test -e "$pdir/other/.venv"
+agent "cd $pdir/nouv && env HOME=$pdir/nohome PATH=/usr/bin:/bin $LIB/warm-worktree" >/dev/null; sleep 2
+ok "without uv here, none, and nothing is installed" fails test -e "$pdir/nouv/.venv"
+rm -rf -- "$pdir"
+
+echo "--- warm Python builds: time limit, a stop, names with spaces, no lock file"
+# An emulated processor (arm64 in CI) needs over ten minutes for these, and their timing means nothing there.
+if [ "$(systemd-detect-virt)" = qemu ]; then echo "skipped: this processor is emulated"; else
+# Scripts for the agent's shell, written here and run as the agent. Each prints what the tests compare.
+qdir="$(runuser -u "$USER_NAME" -- mktemp -d -p "$AGENT_HOME")"
+cat > "$qdir/fixture.sh" <<'EOF'
+set -eu
+export PATH="$HOME/.local/bin:$PATH" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t UV_LINK_MODE=copy
+cd "$1"
+uv --version >/dev/null
+# A small project, for the time limit and for a stop: a build of its worktrees takes a moment.
+mkdir slow && cd slow && git init -q . && printf '.venv/\n' > .gitignore
+printf '[project]\nname = "slow"\nversion = "0.1.0"\nrequires-python = ">=3.10"\ndependencies = ["six"]\n[build-system]\nrequires = ["setuptools>=64"]\nbuild-backend = "setuptools.build_meta"\n' > pyproject.toml
+mkdir -p src/slow && echo 'X = 1' > src/slow/__init__.py
+uv lock -q && git add -A && git commit -qm 1 && uv sync -q && git worktree add -q ../slow-new && git worktree add -q ../slow-term
+cd "$1" && mkdir "my repo" && cd "my repo" && git init -q . && printf '.venv/\n' > .gitignore && mkdir -p "my lib/src/mylib"
+printf '[project]\nname = "mylib"\nversion = "0.1.0"\nrequires-python = ">=3.10"\ndependencies = ["six"]\n[build-system]\nrequires = ["setuptools>=64"]\nbuild-backend = "setuptools.build_meta"\n' > "my lib/pyproject.toml"
+echo 'NAME = 1' > "my lib/src/mylib/__init__.py"
+(cd "my lib" && uv lock -q) && git add -A && git -c user.email=t@t -c user.name=t commit -qm 1 && (cd "my lib" && uv sync -q) && git worktree add -q -b sibone "../sib one" && git worktree add -q -b newone "../new one"
+# No uv.lock: the sibling's venv was made by uv and pip-style requirements, not a lock.
+cd "$1" && mkdir "plain repo" && cd "plain repo" && git init -q . && printf '.venv/\n' > .gitignore && mkdir "plain dir"
+echo six > "plain dir/requirements.txt" && (cd "plain dir" && uv venv -q .venv && uv pip install -q --python .venv six) && git add -A && git -c user.email=t@t -c user.name=t commit -qm 1 && git worktree add -q -b plainnew "../plain new"
+# A project whose build backend writes a marker when it runs: a new worktree must never run it.
+cd "$1" && mkdir marked && cd marked && git init -q . && printf '.venv/\n_version.py\nlocal.py\n' > .gitignore && mkdir -p src/marked
+printf '[project]\nname = "marked"\nversion = "0.1.0"\nrequires-python = ">=3.10"\ndependencies = ["six"]\n[build-system]\nrequires = ["setuptools>=64"]\nbuild-backend = "markbe"\nbackend-path = ["."]\n[tool.made]\nversion-file = "src/marked/_version.py"\n' > pyproject.toml
+cat > markbe.py <<'P'
+import os
+from setuptools import build_meta as _m
+def _mark():
+    open(os.path.expanduser("~/warm-mark-ran"), "a").write("ran\n")
+for _n in ["build_wheel", "build_editable", "build_sdist", "get_requires_for_build_wheel", "get_requires_for_build_editable", "get_requires_for_build_sdist", "prepare_metadata_for_build_wheel", "prepare_metadata_for_build_editable"]:
+    def _f(*a, _n=_n, **k):
+        _mark()
+        return getattr(_m, _n)(*a, **k)
+    globals()[_n] = _f
+P
+echo 'from ._version import V' > src/marked/__init__.py && echo 'V = 1' > src/marked/_version.py
+uv lock -q && git add -A && git -c user.email=t@t -c user.name=t commit -qm 1 && uv sync -q && rm -f ~/warm-mark-ran && git worktree add -q -b markednew ../marked-new && git worktree add -q -b markedtwo ../marked-two
+EOF
+# What is running in a folder is counted by the working directory of each process, as the build runs in its folder.
+cat > "$qdir/state.sh" <<'EOF'
+d="$1"; cd /
+n=$(for p in /proc/[0-9]*; do [ "$(readlink "$p/cwd" 2>/dev/null)" = "$d" ] && echo x; done | wc -l)
+echo "$(test -e "$d/.venv.warming" && echo yes || echo no) $(test -e "$d/.venv" && echo yes || echo no) $([ "$n" -gt 0 ] && echo busy || echo idle)"
+EOF
+cat > "$qdir/term.sh" <<'EOF'
+# Starts a build as warm-python --find does, and tells it to stop once it is under way: all of it ends, and leaves nothing.
+pid="$(cd "$1/slow-term" && exec timeout 120 /usr/local/lib/winfer-os/warm-python "$1/slow" "" </dev/null >/dev/null 2>&1 & echo $!)"
+i=0; while [ $i -lt 1000 ] && [ ! -e "$1/slow-term/.venv.warming" ]; do sleep 0.01; i=$((i + 1)); done
+if [ -e "$1/slow-term/.venv.warming" ]; then echo started; else echo missed; fi
+kill -TERM "$pid" 2>/dev/null
+i=0; while [ $i -lt 300 ] && ! sh "$1/state.sh" "$1/slow-term" | grep -q 'idle$'; do sleep 0.1; i=$((i + 1)); done
+sh "$1/state.sh" "$1/slow-term"
+EOF
+cat > "$qdir/build.sh" <<'EOF'
+# $1: the repository, $2: the new worktree, $3: the folder with the environment. Runs the hook as winferd does, waits
+# for the environment, and prints its imports and whether its packages are the sibling's.
+cd "$2" || exit 1
+sh /usr/local/lib/winfer-os/warm-worktree
+i=0; while [ ! -e "$2/$3/.venv/bin/python" ] && [ $i -lt 1200 ]; do sleep 0.1; i=$((i+1)); done
+[ -e "$2/$3/.venv/bin/python" ] || { echo "no environment"; exit 0; }
+cd "$2/$3" && printf '%s ' "$(.venv/bin/python -c 'import mylib; print(mylib.__file__)' 2>/dev/null || echo importfailed)"
+enc() { printf '%s' "$1" | sed 's/ /%20/g'; }
+ours="$(uv pip freeze --python .venv | sed "s|$(enc "$2")|W|" | sort)"
+theirs="$(uv pip freeze --python "$1/$3/.venv" | sed "s|$(enc "$1")|W|" | sort)"
+[ "$ours" = "$theirs" ] && echo same || echo different
+EOF
+chown -R "$USER_NAME" "$qdir"
+agent "sh '$qdir/fixture.sh' '$qdir'" >/dev/null 2>&1 || echo "the fixture failed"
+agent "cd '$qdir/slow-new' && WARM_PYTHON_LIMIT=0.01 $LIB/warm-worktree" >/dev/null
+sleep 4; j=0; while [ $j -lt 200 ] && [ "$(agent "sh '$qdir/state.sh' '$qdir/slow-new'")" != "no no idle" ]; do sleep 0.1; j=$((j + 1)); done
+ok "after a time limit of 0.01 s: no build left, no .venv" is "$(agent "sh '$qdir/state.sh' '$qdir/slow-new'")" "no no idle"
+term="$(agent "sh '$qdir/term.sh' '$qdir'")"
+ok "a build is under way when it is told to stop" is "$(printf '%s\n' "$term" | head -n 1)" started
+ok "told to stop: no half-made .venv.warming is left" is "$(printf '%s\n' "$term" | tail -n 1 | cut -d' ' -f1)" no
+ok "and no process of it is running" is "$(printf '%s\n' "$term" | tail -n 1 | cut -d' ' -f3)" idle
+ok "a folder with spaces in its name gets the sibling's environment, its own code" is "$(agent "sh '$qdir/build.sh' '$qdir/my repo' '$qdir/new one' 'my lib'")" "$qdir/new one/my lib/src/mylib/__init__.py same"
+ok "no uv.lock, a sibling's venv made by uv: the same" is "$(agent "sh '$qdir/build.sh' '$qdir/plain repo' '$qdir/plain new' 'plain dir'")" "importfailed same"
+# The new worktree's hook, then its environment: the marker, and the freeze against the sibling's.
+cat > "$qdir/marked.sh" <<'EOF'
+cd "$1/marked-new" && sh /usr/local/lib/winfer-os/warm-worktree
+i=0; while [ ! -e .venv/bin/python ] && [ $i -lt 1200 ]; do sleep 0.1; i=$((i + 1)); done
+echo "$([ -e ~/warm-mark-ran ] && echo ran || echo absent) $([ "$(uv pip freeze --python .venv | sed "s|$1/marked-new|W|")" = "$(uv pip freeze --python "$1/marked/.venv" | sed "s|$1/marked|W|")" ] && echo same || echo different) $(.venv/bin/python -c 'import marked; print(marked.V)')"
+# Now the sibling has a file that no setting names: its package may need it, and it may be private.
+echo 'KEY = 1' > "$1/marked/src/marked/local.py"; rm -rf "$1/marked-new"
+cd "$1/marked-two" && sh /usr/local/lib/winfer-os/warm-python "$1/marked" ""
+ls -A "$1/marked-two" "$1/marked-two/src/marked" | grep -e venv -e local -e _version || echo nothing
+EOF
+chown "$USER_NAME" "$qdir/marked.sh"
+agent "sh '$qdir/marked.sh' '$qdir'" > "$qdir/marked.out"
+ok "a build backend that writes a marker is never run, what it made is there, and the packages are the sibling's" is "$(head -n 1 "$qdir/marked.out")" "absent same 1"
+ok "but with a file among the sources that no setting names, there's no environment" is "$(tail -n +2 "$qdir/marked.out")" nothing
+cat > "$qdir/race.sh" <<'EOF'
+# Ten rounds: a new worktree, the hook, and the agent's own uv sync at a random time within a second after it.
+set -u
+export PATH="$HOME/.local/bin:$PATH" UV_LINK_MODE=copy
+q="$1"; bad=0; i=0
+while [ $i -lt 10 ]; do
+  i=$((i + 1))
+  (cd "$q/slow" && git worktree add -q -b "race$i" "$q/race$i") || { bad=$((bad + 1)); continue; }
+  (cd "$q/race$i" && sh /usr/local/lib/winfer-os/warm-worktree >/dev/null 2>&1)
+  sleep "$(awk -v s="$i" 'BEGIN { srand(s * 31 + 7); printf "%.3f", rand() }')"
+  (cd "$q/race$i" && uv sync -q >/dev/null 2>&1) || bad=$((bad + 1))
+  j=0; while [ $j -lt 1200 ] && ps -u "$(id -u)" -o args | grep -q "[w]arm-python --find $q/race$i"; do sleep 0.1; j=$((j + 1)); done
+  sleep 0.3
+  [ "$(cd "$q/race$i" && .venv/bin/python -c 'import slow; print(slow.__file__)' 2>/dev/null)" = "$q/race$i/src/slow/__init__.py" ] || bad=$((bad + 1))
+  [ ! -e "$q/race$i/.venv/.venv.warming" ] && [ ! -e "$q/race$i/.venv/.venv" ] && [ ! -e "$q/race$i/.venv.warming" ] || bad=$((bad + 1))
+done
+echo "race bad=$bad"
+EOF
+chown "$USER_NAME" "$qdir/race.sh"
+agent "sh '$qdir/race.sh' '$qdir'" | tail -1 > "$qdir/race.out"
+ok "the agent's own uv sync during a build: the environment is right in ten rounds" is "$(cat "$qdir/race.out")" "race bad=0"
+rm -rf -- "$qdir"
+fi
+
 echo "--- updating WinferOS"
 # It says it's newer than any, so that nothing is installed here.
 version() { sed -i --follow-symlinks "s/^IMAGE_VERSION=.*/IMAGE_VERSION=$1/" /etc/os-release; }
