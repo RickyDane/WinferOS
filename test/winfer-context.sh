@@ -1,0 +1,208 @@
+#!/bin/bash
+# Checks the parts of winfer-context's hook: that they give the same text in any order and whenever they come, that a
+# turn leaves nothing behind, and that a part which can't use the others' text looks the prompt up by itself. Speed isn't
+# checked to a number, as CI is noisy: only that no part waits for a dead or killed owner longer than a generous limit.
+# Needs Node, Git, ripgrep, jq and sha256sum.
+set -euo pipefail
+script="$(cd "$(dirname "$0")/.." && pwd)/os/rootfs/usr/local/bin/winfer-context"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+export XDG_RUNTIME_DIR="$work/run" HOME="$work/home"
+mkdir -p "$HOME" "$work/out"
+repo="$work/repo"
+mkdir -p "$repo/src"
+git -C "$repo" init -q
+printf 'export function resolveCallback(a: string) { return a }\n' > "$repo/src/callback.ts"
+printf 'import { resolveCallback } from "./callback"\nexport const x = resolveCallback("a")\n' > "$repo/src/app.ts"
+git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm init
+# A git that counts the look-ups: each one lists the files of the repository once.
+mkdir -p "$work/bin" && printf '#!/bin/sh\n[ "$1" = ls-files ] && echo x >> "%s"\nexec "%s" "$@"\n' "$work/lookups" "$(command -v git)" > "$work/bin/git" && chmod +x "$work/bin/git"
+export PATH="$work/bin:$PATH"
+lookups() { if [ -f "$work/lookups" ]; then wc -l < "$work/lookups" | tr -d ' '; else echo 0; fi; }
+
+prompt='Rename resolveCallback to resolveHtmlCallback everywhere in the repository'
+TURN=ref # the prompt_id Claude Code gives the three parts of one prompt; unset: no prompt_id
+event() { # <session>: the hook's input
+  local extra=''
+  [ -z "${TURN:-}" ] || extra=",\"prompt_id\":\"$TURN\""
+  printf '{"prompt":"%s","cwd":"%s","session_id":"%s"%s}' "$prompt" "$repo" "$1" "$extra"
+}
+part() { event "$1" | "$script" --hook "$2" > "$work/out/$1.$2"; } # <session> <part>: the output goes to out/
+text() { jq -r '.hookSpecificOutput.additionalContext // ""' "$work/out/$1"; } # <session>.<part>
+left() { find "$XDG_RUNTIME_DIR/winfer-context" -mindepth 1 2>/dev/null | grep -vE '/[0-9a-f]{16}\.json$' || true; } # what's left, not the sessions
+folder() { # <session> <turn>: the folder of a turn, as the script names it
+  local key tid
+  key="$(printf '%s' "$1" | sha256sum | cut -c1-16)"
+  tid="$(printf '%s' "$2" | sha256sum | cut -c1-16)"
+  printf '%s/winfer-context/%s.%s' "$XDG_RUNTIME_DIR" "$key" "$tid"
+}
+fail() { echo "FAILED  $1"; exit 1; }
+ok() { echo "ok      $1"; }
+parts3() { # <session> <what> <part>...: the parts at once, in the order given; the turn's folder is gone after
+  local s="$1" what="$2" i; shift 2
+  for i in "$@"; do part "$s" "$i" & done
+  wait
+  [ -z "$(left)" ] || fail "$what: left in the folder: $(left)"
+  ok "$what"
+}
+REF=ref # the session whose text the others must have: taken again once the repository changes
+same() { # <session> <what>: the text of each part is the reference's
+  local i
+  for i in 1 2 3; do [ "$(text "$1.$i")" = "$(text "$REF.$i")" ] || fail "$2: part $i differs from the reference"; done
+  ok "$2"
+}
+
+# The reference: all three parts of a new session, at once.
+parts3 ref "reference: the parts at once, and the folder is gone after" 1 2 3
+[ -n "$(text ref.1)" ] || fail "the reference has no text"
+[ "$(lookups)" = 1 ] || fail "the three parts of a turn looked up $(lookups) times, not once"
+ok "the three parts of a turn look up once"
+
+TURN=order; parts3 s-order "the parts meet at once, in any order" 3 1 2
+same s-order "in any order, the same text"
+
+# Parts seconds apart.
+TURN=apart; part s-apart 1; sleep 2; part s-apart 2; sleep 2; part s-apart 3
+[ -z "$(left)" ] || fail "parts apart left something: $(left)"
+same s-apart "parts seconds apart give the same text, and leave nothing"
+
+# Two sessions with the same prompt at once.
+TURN=two; for s in s-two-a s-two-b; do for i in 1 2 3; do part "$s" "$i" & done; done; wait
+[ -z "$(left)" ] || fail "two sessions left something: $(left)"
+same s-two-a "two sessions with the same prompt: the first one's text"
+same s-two-b "two sessions with the same prompt: the second one's text"
+
+# No session at all.
+TURN=nosess; parts3 "" "a prompt with no session" 1 2 3
+same "" "with no session, the same text"
+
+# Codex: one hook without a part number gives all of the text at once, and makes no folder.
+TURN=codex; event s-codex | "$script" --hook > "$work/out/s-codex"
+expected="$(for i in 1 2 3; do [ -z "$(text "ref.$i")" ] || printf '%s\n' "$(text "ref.$i")"; done)"
+[ "$(text s-codex)" = "$expected" ] || fail "codex's hook doesn't give the text of the three parts"
+[ -z "$(left)" ] || fail "codex's hook left something: $(left)"
+ok "codex's one hook gives the same text, and leaves nothing"
+
+# No prompt_id: each part looks the prompt up by itself, which gives the same text and leaves no folder.
+: > "$work/lookups"; TURN=''; for i in 1 2 3; do part s-noid "$i" & done; wait
+same s-noid "without a prompt_id, each part gives the same text"
+[ "$(lookups)" = 3 ] || fail "without a prompt_id the parts looked up $(lookups) times, not 3 (each by itself)"
+[ -z "$(left)" ] || fail "without a prompt_id something was left: $(left)"
+TURN=ref
+
+# The same prompt sent again after a cancelled turn (part 3 never came): the new turn finds the new file, and does not wait.
+TURN=cancel1; part s-again 1; part s-again 2
+[ -n "$(left)" ] || fail "a cancelled turn left no folder: nothing would be swept"
+printf 'export function resolveCallback(b: number) { return b }\n' > "$repo/src/callback2.ts"
+TURN=cancel2; start=$(date +%s)
+for i in 1 2 3; do part s-again "$i" & done; wait
+[ "$(( $(date +%s) - start ))" -lt 10 ] || fail "the same prompt after a cancelled turn waited"
+grep -q callback2 <<< "$(for i in 1 2 3; do text "s-again.$i"; done)" || fail "the same prompt after a cancelled turn didn't find the new file"
+[ ! -e "$(folder s-again cancel2)" ] || fail "the new turn's folder is still there"
+ok "the same prompt sent again after a cancelled turn looks up again, without waiting"
+# The cancelled turn's folder goes once it is ten minutes old: any later turn of the session sweeps it.
+node -e 'const t = (Date.now() - 1_200_000) / 1000; require("node:fs").utimesSync(process.argv[1], t, t)' "$(folder s-again cancel1)"
+TURN=later; parts3 s-again "a later turn sweeps a cancelled turn's folder of ten minutes" 1 2 3
+[ ! -e "$(folder s-again cancel1)" ] || fail "the cancelled turn's folder is still there"
+TURN=ref
+REF=ref-after-change; TURN=$REF; parts3 "$REF" "reference after the change" 1 2 3
+REF=$REF
+
+# A folder whose owner is dead (killed while it gathered, no parts): the parts look up at once, with the same text.
+sleep 0 & dead=$!
+wait "$dead"
+TURN=dead; mkdir -p "$(folder s-dead "$TURN")" && printf '%s ' "$dead" > "$(folder s-dead "$TURN")/owner"
+start=$(date +%s)
+for i in 1 2 3; do part s-dead "$i" & done; wait
+[ "$(( $(date +%s) - start ))" -lt 10 ] || fail "a dead owner held the parts for $(( $(date +%s) - start )) s"
+same s-dead "a dead owner's folder: the parts look up at once, with the same text"
+rm -rf "$(folder s-dead "$TURN")"; TURN=ref
+
+# The owner is dead, one part took over and is done, and only then the last one starts: it isn't left with nothing.
+TURN=late; mkdir -p "$(folder s-late "$TURN")" && printf '%s %s' "$dead" 1 > "$(folder s-late "$TURN")/owner"
+part s-late 1; part s-late 2; part s-late 3
+same s-late "parts that start one after the other after a dead owner have the reference's text"
+TURN=ref
+
+# A live owner killed while the others wait for it: they don't wait for the full time.
+if [ -r /proc/self/stat ]; then
+  sleep 600 & owner=$!
+  TURN=killed; mkdir -p "$(dirname "$(folder s-killed "$TURN")")"
+  mkdir "$(folder s-killed "$TURN")" && printf '%s %s' "$owner" "$(cut -d' ' -f22 "/proc/$owner/stat")" > "$(folder s-killed "$TURN")/owner"
+  ( part s-killed 2 ) & ( part s-killed 3 ) &
+  sleep 1; kill -9 "$owner"; wait "$owner" 2>/dev/null || true
+  start=$(date +%s)
+  wait
+  [ "$(( $(date +%s) - start ))" -lt 12 ] || fail "parts waited for a killed owner"
+  [ "$(text s-killed.2)" = "$(text "$REF.2")" ] && [ "$(text s-killed.3)" = "$(text "$REF.3")" ] || fail "the parts after a killed owner differ from the reference"
+  ok "a killed owner doesn't hold the others, and they give the reference's text"
+  rm -rf "$(folder s-killed "$TURN")"; TURN=ref
+fi
+
+# Faults: each one ends in the part's own look-up, with the same text.
+alive=$$ # this shell: an owner that is alive, and has no parts
+TURN=broken; mkdir -p "$(folder s-broken "$TURN")" && printf '%s ' "$alive" > "$(folder s-broken "$TURN")/owner"
+printf 'not json' > "$(folder s-broken "$TURN")/parts.json"
+for i in 1 2 3; do part s-broken "$i" & done; wait
+same s-broken "broken parts.json: each part looks up by itself, with the same text"
+rm -rf "$(folder s-broken "$TURN")"
+
+TURN=gone; mkdir -p "$(folder s-gone "$TURN")" && printf '%s ' "$alive" > "$(folder s-gone "$TURN")/owner"
+part s-gone 2 & waiter=$!
+sleep 1; rm -rf "$(folder s-gone "$TURN")"
+start=$(date +%s); wait "$waiter"
+[ "$(( $(date +%s) - start ))" -lt 5 ] || fail "a part waited after its folder was removed"
+[ "$(text s-gone.2)" = "$(text "$REF.2")" ] || fail "a part whose folder was removed differs from the reference"
+ok "a folder removed while a part waits: the part looks up by itself, with the same text"
+TURN=ref
+
+# A runtime folder that is a file, so none can be made: each part still gives the text.
+printf x > "$work/notdir"
+for i in 1 2 3; do XDG_RUNTIME_DIR="$work/notdir" part s-nodir "$i" & done; wait
+same s-nodir "without a usable folder, each part gives the same text"
+
+# A read-only folder, unless we are root, who can write anywhere.
+if [ "$(id -u)" != 0 ]; then
+  mkdir -p "$work/ro/winfer-context" && chmod 500 "$work/ro/winfer-context"
+  XDG_RUNTIME_DIR="$work/ro" part s-ro 2
+  chmod 700 "$work/ro/winfer-context"
+  [ "$(text s-ro.2)" = "$(text "$REF.2")" ] || fail "a read-only folder changes part 2"
+  ok "a read-only folder: part 2 has the reference's text"
+fi
+
+# No XDG_RUNTIME_DIR: the cache of the home folder is used.
+(unset XDG_RUNTIME_DIR; part s-cache 1)
+[ "$(text s-cache.1)" = "$(text "$REF.1")" ] && [ -d "$HOME/.cache/winfer-context" ] || fail "without XDG_RUNTIME_DIR the cache isn't used"
+ok "without XDG_RUNTIME_DIR, the cache of the home folder is used"
+
+# A clock that jumps an hour forward in the middle of a turn: the owner's sweep would take every folder for old, its own too.
+printf 'const jump = 3600e3, t0 = performance.now(), real = Date.now.bind(Date)\nDate.now = () => real() + (performance.now() - t0 > 0 ? jump : 0)\n' > "$work/clock.js"
+TURN=jump; for i in 1 2 3; do NODE_OPTIONS="--require $work/clock.js" part s-jump "$i" & done; wait
+same s-jump "a clock that jumps an hour forward: the same text"
+[ -z "$(left)" ] || fail "a clock that jumps forward left something: $(left)"
+
+# An owner that is alive and never writes its parts: the others wait for it 18 s at most, then look up by themselves.
+sleep 300 & silent=$!
+TURN=silent; mkdir -p "$(folder s-silent "$TURN")" && printf '%s %s' "$silent" "$(cut -d' ' -f22 "/proc/$silent/stat" 2>/dev/null || true)" > "$(folder s-silent "$TURN")/owner"
+start=$(date +%s)
+part s-silent 2 & a=$!; part s-silent 3 & b=$!; wait "$a" "$b"
+[ "$(( $(date +%s) - start ))" -lt 25 ] || fail "parts waited $(( $(date +%s) - start )) s for a silent owner"
+[ "$(text s-silent.2)" = "$(text "$REF.2")" ] && [ "$(text s-silent.3)" = "$(text "$REF.3")" ] || fail "parts of a silent owner differ from the reference"
+ok "a silent owner: the others look up by themselves after at most 18 s, with the same text"
+kill "$silent" 2>/dev/null || true; wait "$silent" 2>/dev/null || true
+rm -rf "$(folder s-silent "$TURN")"; TURN=ref
+
+# The same prompt again in the same session, with a new prompt_id and a new file: it gathers again.
+printf 'export function resolveCallback(c: number) { return c }\n' > "$repo/src/callback3.ts"
+TURN=again; parts3 s-order "the same prompt again in a session, with a new prompt_id, gathers again" 1 2 3
+grep -q callback3 <<< "$(for i in 1 2 3; do text "s-order.$i"; done)" || fail "the same prompt again didn't find the new file"
+ok "the same prompt again finds the new file"
+
+# Codex has one hook for the whole text, without a part: where no folder for the state is there yet, it's made.
+whole="$(mktemp -d)"; git -C "$whole" init -q; printf 'export function roundCents(x) { return x }\n' > "$whole/cents.js"; mkdir "$whole/.run"
+git -C "$whole" add cents.js; git -C "$whole" -c user.name=t -c user.email=t@t commit -qm init
+codex() { printf '{"prompt":"roundCents is wrong for negative amounts","cwd":"%s","session_id":"codex"}' "$whole" | XDG_RUNTIME_DIR="$whole/.run" "$script" --hook; }
+grep -q 'cents.js (complete)' <<< "$(codex)" || fail "a hook without parts doesn't give the file"
+grep -q 'cents.js (complete)' <<< "$(codex)" && fail "a hook without parts gives the same file with every prompt"
+rm -rf -- "$whole"
+ok "a hook without parts (Codex) gives a file once, also in the first session"
