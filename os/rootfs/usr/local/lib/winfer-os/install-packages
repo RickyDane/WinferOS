@@ -33,6 +33,10 @@ asked="$(now)"
 exec 9> /run/winfer-install.lock
 flock 9
 installed "$@" && exit 0
+# The seconds this call has waited for apt's locks. In a file, as apt_get runs in subshells; only the holder of the lock
+# above writes it.
+WAITED=/run/winfer-install.waited
+echo 0 > "$WAITED"
 # When the network was gone for the install before this one, it left the time and the message here.
 NOTE=/run/winfer-install.failed
 refused() { # prints the message if that failure came after this one started to wait
@@ -48,12 +52,33 @@ units() { systemctl list-unit-files --state=enabled --no-legend --plain | cut -d
 before="$(units)"
 # shellcheck disable=SC2046
 keep_off() { set -- $(units | grep -vxF -- "$before"); [ $# = 0 ] || systemctl disable -q "$@" 2>/dev/null || true; }
-[ -z "$before" ] || trap keep_off EXIT
+trap 'rm -f "$WAITED"; [ -z "$before" ] || keep_off' EXIT
 # An installation that was cut off (power, memory) would stop every later one.
 [ -z "$(ls -A /var/lib/dpkg/updates 2>/dev/null)" ] || dpkg --configure -a >/dev/null 2>&1 || true
 
-# A link without a byte for 10 s is taken as gone for this try; a slow one keeps moving, and apt_retry goes on from there.
-apt_get() { apt-get -qq -o DPkg::Lock::Timeout=300 -o Dpkg::Use-Pty=0 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 -o Acquire::Retries=0 "$@" 2>&1; }
+# Seconds on the uptime clock, as the other one jumps when the machine has slept.
+seconds() { cut -d. -f1 /proc/uptime; }
+# apt fails at once when another process holds the lock of its package lists or downloads. So this waits, and for dpkg's
+# lock too, which apt would wait for by itself: then all of the waiting is counted in one place. It tries each second, up
+# to 5 minutes for the whole call of winfer-install.
+apt_get() {
+  while :; do
+    code=0 from="$(seconds)"
+    got="$(apt-get -qq -o DPkg::Lock::Timeout=0 -o Dpkg::Use-Pty=0 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 -o Acquire::Retries=0 "$@" 2>&1)" || code=$?
+    waited="$(cat "$WAITED")"
+    case "$code:$got" in
+      0:*) ;;
+      *"Could not get lock /var/"*)
+        if [ "$waited" -lt 300 ]; then
+          sleep 1
+          echo $((waited + $(seconds) - from)) > "$WAITED"
+          continue
+        fi ;;
+    esac
+    printf '%s\n' "$got"
+    return "$code"
+  done
+}
 # By its exact name: apt itself also takes patterns, and "name-" as an order to remove.
 unknown() { # prints the names that aren't packages
   found="$(apt-cache show --no-all-versions -- "$@" 2>/dev/null | sed -n 's/^Package: //p')"
@@ -65,15 +90,17 @@ offline() { printf '%s\n' "$1" | grep -Eq 'Could not (resolve|connect)|Temporary
 progress() { find /var/cache/apt/archives/partial /var/lib/apt/lists/partial -type f -printf '%s\n' 2>/dev/null | awk '{s += $1} END {print s + 0}'; }
 # apt again while the link is only flaky: a reset, a silence of 10 s, or a moment without it. apt keeps its partial files
 # and goes on from them. Until a byte has come it gives up after 40 s; after that, after 240 s without progress: what
-# 2.2 could take, its apt's 120 s silence and then one more try of the whole install.
+# 2.2 could take, its apt's 120 s silence and then one more try of the whole install. Waiting for a lock doesn't count.
 apt_retry() {
-  pause=1 got=0 seen="$(progress)" quiet="$(date +%s)"
+  pause=1 limit=40 seen="$(progress)" quiet=0
   while :; do
-    rc=0; out="$(apt_get "$@")" || rc=$?
-    t="$(date +%s)"; cur="$(progress)"
-    [ "$cur" = "$seen" ] || { seen="$cur" got=1 quiet="$t"; }
-    if [ "$rc" = 0 ] || ! offline "$out" || [ $((t - quiet)) -ge $((got ? 240 : 40)) ]; then printf '%s\n' "$out"; return $rc; fi
+    begun="$(seconds)" before_it="$(cat "$WAITED")" rc=0
+    out="$(apt_get "$@")" || rc=$?
+    took=$(($(seconds) - begun - $(cat "$WAITED") + before_it)) now_there="$(progress)"
+    if [ "$now_there" = "$seen" ]; then quiet=$((quiet + took)); else seen="$now_there" limit=240 quiet=0; fi
+    if [ "$rc" = 0 ] || ! offline "$out" || [ "$quiet" -ge "$limit" ]; then printf '%s\n' "$out"; return "$rc"; fi
     sleep "$pause"
+    quiet=$((quiet + pause))
     [ "$pause" -ge 8 ] || pause=$((pause * 2))
   done
 }
@@ -82,27 +109,28 @@ gone() { # <what>: says so, and leaves a note, with the time, for the ones that 
   say "no network: $1"
   exit 1
 }
-
 # A caller that was waiting when the network went takes its answer, unless the link is back: one bounded request
 # to the first package source, of its own, settles that. What's in apt's cache installs without the network first.
 link_back() {
   uri="$(apt-get indextargets --format '$(URI)' 2>/dev/null | sed -n 's|^\(https\{0,1\}://[^ ]*\)$|\1|p' | head -n 1)"
   [ -n "$uri" ] && curl -s -o /dev/null --connect-timeout 2 --max-time 3 -- "$uri"
 }
+# What's in apt's cache installs without the network: that's tried first, and it's all there is when the network is gone.
+from_cache() { # <packages>
+  apt_get install -y --no-download --no-remove -- "$@" >/dev/null && installed "$@" || return 1
+  apt-get clean 2>/dev/null || true # somebody else may be downloading
+  rm -f "$NOTE"
+  say "done in $(($(date +%s) - started)) s"
+  exit 0
+}
 if why="$(refused)"; then
-  if apt_get install -y --no-download --no-remove -- "$@" >/dev/null && installed "$@"; then
-    apt-get clean
-    rm -f "$NOTE"
-    say "done in $(($(date +%s) - started)) s"
-    exit 0
-  fi
-  link_back || { say "$why (the install before this one found that)"; exit 1; }
+  from_cache "$@" || link_back || { say "$why (the install before this one found that)"; exit 1; }
 fi
 
 updated=0 offline_lists=0
 update() {
   updated=1
-  out="$(apt_retry update)" || { say "couldn't get the package lists"; exit 1; }
+  out="$(apt_retry update)" || { printf '%s\n' "$out" | tail -n 3 >&2; say "couldn't get the package lists"; exit 1; }
   # Some lists may have failed while the others are there: that's enough for the names they have.
   if offline "$out"; then offline_lists=1; else rm -f "$NOTE"; fi
   return 0
@@ -130,6 +158,6 @@ if ! out="$(install "$@")"; then
   update
   out="$(install "$@")" || failed "$out"
 fi
-apt-get clean
+apt-get clean 2>/dev/null || true # somebody else may be downloading
 rm -f "$NOTE"
 say "done in $(($(date +%s) - started)) s"

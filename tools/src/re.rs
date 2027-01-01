@@ -475,6 +475,8 @@ pub struct Re {
     lines: bool,
     /// What grep says about a pattern.
     pub warnings: Vec<String>,
+    /// What the last search found in its text (see Memo).
+    memo: Memo,
 }
 
 /// `Back` goes line by line; its number is added to bytes that aren't text to make them characters.
@@ -523,7 +525,7 @@ fn build_longest(p: &str, unicode: bool, icase: bool, multi: bool) -> Option<Lon
 impl Clone for Re {
     /// For another thread; the engines keep their working memory per copy.
     fn clone(&self) -> Re {
-        Re { kind: self.kind.clone(), groups: self.groups, plain: self.plain, counted: self.counted, lines: self.lines, warnings: Vec::new() }
+        Re { kind: self.kind.clone(), groups: self.groups, plain: self.plain, counted: self.counted, lines: self.lines, warnings: Vec::new(), memo: Memo::default() }
     }
 }
 
@@ -570,7 +572,7 @@ impl Re {
                 if parts.len() == 1 && !text.contains(r"\x{10ff") { hint = perl::hint(&text, &o) }
                 list.push(Self::back(&match whole { Whole::Word => format!(r"(?<!\w)(?:{text})(?!\w)"), Whole::Line => format!("^(?:{text})$"), Whole::No => text }, &o)?);
             }
-            return Ok(Re { kind: Kind::Back(list, RAW, hint), groups: seen.groups, plain: false, counted: false, lines: o.lines, warnings: seen.warnings });
+            return Ok(Re { kind: Kind::Back(list, RAW, hint), groups: seen.groups, plain: false, counted: false, lines: o.lines, warnings: seen.warnings, memo: Memo::default() });
         }
         if whole != Whole::No {
             seen.differs |= whole == Whole::Word;
@@ -596,6 +598,7 @@ impl Re {
             plain: !seen.special && !two,
             lines: o.lines,
             warnings: seen.warnings,
+            memo: Memo::default(),
         })
     }
 
@@ -606,25 +609,29 @@ impl Re {
 
     /// Has to be called when the text is another one than at the last search.
     pub fn new_text(&mut self) {
+        self.memo = Memo::default();
         if let Kind::Fast(f) | Kind::Back(_, _, Some(f)) = &mut self.kind { f.non_ascii_at = 0 }
     }
 
     /// The next match in `b[at..stop]`; with `lines`, `at` is a line's start or behind the last match in the same line.
     #[inline]
     pub fn find(&mut self, b: &[u8], at: usize, stop: usize) -> Option<(usize, usize)> {
+        // Every text is searched from its start first. Another one can lie in the same place, as long as the last (sed's line).
+        if at == 0 { self.memo = Memo::default() }
         let lines = self.lines;
         match &mut self.kind {
-            Kind::Fast(f) => f.find(b, at, stop, lines),
+            Kind::Fast(f) => f.find(b, at, stop, lines, &mut self.memo),
             Kind::Back(v, raw, hint) => {
+                let memo = &mut self.memo;
                 let mut at = at;
                 loop {
                     // (In the middle of a line what's before counts, too, so there it can't help.)
                     if let Some(h) = hint && (at == 0 || lines && b[at - 1] == b'\n') {
-                        let (first, _) = h.find(b, at, stop, lines)?;
+                        let (first, _) = h.find(b, at, stop, lines, memo)?;
                         if lines && let Some(i) = memrchr(b'\n', &b[at..first]) { at += i + 1; if at >= stop { return None } }
                     }
-                    let start = if lines { memrchr(b'\n', &b[..at]).map_or(0, |i| i + 1) } else { 0 };
-                    let end = if lines { memchr(b'\n', &b[at..stop]).map_or(stop, |i| at + i) } else { stop };
+                    let start = if lines { memo.prep(b, at); memo.start } else { 0 };
+                    let end = if lines { memo.next_nl(b, at).min(stop) } else { stop };
                     if let Some(s) = back_find(v, *raw, &b[start..end], at - start) { return s[0].map(|(a, z)| (start + a, start + z)) }
                     if end >= stop || end + 1 >= stop { return None }
                     at = end + 1;
@@ -681,6 +688,57 @@ fn back_find(v: &[fancy_regex::Regex], raw: u32, b: &[u8], at: usize) -> Option<
     best
 }
 
+/// What the last search found in its text, so that the next one doesn't scan the text from its start again. Before, a long
+/// line with many matches (grep -o, -w, sed s///g) cost the whole line, up to the match, for every match.
+#[derive(Clone, Copy)]
+pub struct Memo {
+    key: (usize, usize),
+    /// Bytes before `at` are looked at: the line of `at` starts at `start`; `plain`: it is ASCII up to `at`.
+    at: usize, start: usize, plain: bool,
+    /// The next newline at or after `nl_from` is at `nl`, so it is the next one for any `at` in between.
+    nl_from: usize, nl: usize,
+    /// Bytes before `odd_at` are looked at: the line of `odd_at` starts at `odd_start`.
+    odd_at: usize, odd_start: usize,
+    /// Whether the whole text is ASCII, once asked.
+    all_ascii: Option<bool>,
+}
+
+impl Default for Memo {
+    fn default() -> Memo { Memo::fresh((0, 0)) }
+}
+
+impl Memo {
+    fn fresh(key: (usize, usize)) -> Memo {
+        Memo { key, at: 0, start: 0, plain: true, nl_from: 1, nl: 0, odd_at: 0, odd_start: 0, all_ascii: None }
+    }
+    /// Makes `at` the position the text is searched from. Starts over for another text, or one that goes back.
+    fn prep(&mut self, b: &[u8], at: usize) {
+        let key = (b.as_ptr() as usize, b.len());
+        if self.key != key || at < self.at { *self = Memo::fresh(key) }
+        let seg = &b[self.at..at];
+        match memrchr(b'\n', seg) {
+            Some(i) => { self.start = self.at + i + 1; self.plain = b[self.start..at].is_ascii() }
+            None => if self.plain { self.plain = seg.is_ascii() },
+        }
+        self.at = at;
+    }
+    fn all_ascii(&mut self, b: &[u8]) -> bool { *self.all_ascii.get_or_insert_with(|| b.is_ascii()) }
+    fn next_nl(&mut self, b: &[u8], at: usize) -> usize {
+        if !(self.nl_from <= at && at <= self.nl) {
+            self.nl_from = at;
+            self.nl = memchr(b'\n', &b[at..]).map_or(b.len(), |i| at + i);
+        }
+        self.nl
+    }
+    /// Where the line that `odd` is in starts (0 if it's the first). Called with `odd` going up.
+    fn line_of(&mut self, b: &[u8], odd: usize) -> usize {
+        if odd < self.odd_at { self.odd_at = 0; self.odd_start = 0 }
+        if let Some(i) = memrchr(b'\n', &b[self.odd_at..odd]) { self.odd_start = self.odd_at + i + 1 }
+        self.odd_at = odd;
+        self.odd_start
+    }
+}
+
 impl Fast {
     fn end(longest: &mut Option<Longest>, b: &[u8], start: usize, end: usize, stop: usize) -> usize {
         let Some((dfa, cache)) = longest else { return end };
@@ -697,8 +755,9 @@ impl Fast {
     }
 
     #[inline]
-    fn find(&mut self, b: &[u8], at: usize, stop: usize, lines: bool) -> Option<(usize, usize)> {
-        if self.wide.is_none() || (!lines && b.is_ascii()) {
+    fn find(&mut self, b: &[u8], at: usize, stop: usize, lines: bool, memo: &mut Memo) -> Option<(usize, usize)> {
+        let plain_engine = self.wide.is_none() || { memo.prep(b, at); !lines && memo.all_ascii(b) };
+        if plain_engine {
             let m = self.ascii.search(&Input::new(b).range(at..stop))?;
             return Some((m.start(), Self::end(&mut self.longest, b, m.start(), m.end(), stop)));
         }
@@ -710,11 +769,12 @@ impl Fast {
         let mut at = at;
         loop {
             // Up to the line with the next character outside ASCII the simple form is right.
+            memo.prep(b, at);
             if self.non_ascii_at <= at { self.non_ascii_at = non_ascii(b, at).unwrap_or(b.len()) }
             let odd = self.non_ascii_at.min(stop);
-            let line = if odd == stop { stop } else { memrchr(b'\n', &b[at..odd]).map_or(at, |i| at + i + 1) };
-            // An odd character earlier in this line counts, too.
-            let plain_start = at == 0 || b[at - 1] == b'\n' || memrchr(b'\n', &b[..at]).map_or(&b[..at], |i| &b[i + 1..at]).is_ascii();
+            let line = if odd == stop { stop } else { memo.line_of(b, odd).max(at) };
+            // An odd character earlier in this line counts, too (memo.plain).
+            let plain_start = memo.plain;
             if plain_start && line > at {
                 // Nothing at the very end is the start of the odd line, which has its own turn.
                 if let Some(m) = self.ascii.search(&Input::new(b).range(at..line)).filter(|m| m.start() < line || line == stop) {
@@ -727,7 +787,7 @@ impl Fast {
                 let m = self.ascii.search(&Input::new(b).range(at..stop))?;
                 return Some((m.start(), m.end()));
             }
-            let end = memchr(b'\n', &b[at..stop]).map_or(stop, |i| at + i);
+            let end = memo.next_nl(b, at).min(stop);
             let (engine, longest) = self.wide();
             if let Some(m) = engine.search(&Input::new(b).range(at..end)) {
                 return Some((m.start(), Self::end(longest, b, m.start(), m.end(), end)));

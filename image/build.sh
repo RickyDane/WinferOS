@@ -56,6 +56,9 @@ printf '#!/bin/sh\nexit 101\n' > "$root/usr/sbin/policy-rc.d"
 chmod 0755 "$root/usr/sbin/policy-rc.d"
 
 cp -R --preserve=mode,links image/rootfs/. "$root/"
+# The 16 KB kernel keeps no memory back against fragmentation: with it, programs get killed while memory is
+# free (144 MB of reserve here). base.sh does the same for machines made before. 4 KB kernels keep the default.
+[ "$ARCH" != arm64 ] || printf 'vm.watermark_boost_factor = 0\n' > "$root/etc/sysctl.d/61-winfer-os-16k.conf"
 mkdir -p "$root/opt/build"
 cp -R os/. "$root/opt/build/"
 rm "$root/opt/build/rootfs/usr/sbin/policy-rc.d"
@@ -97,6 +100,8 @@ umount "$root/boot/efi" && umount -R "$root/dev" && umount -R "$root/sys" && umo
 rm -rf "$root"/etc/ssh/ssh_host_* "$root"/var/lib/apt/lists/* "$root"/var/cache/apt/*.bin "$root"/var/log/* "$root"/tmp/* "$root"/var/tmp/* \
   "$root"/var/lib/systemd/random-seed "$root"/var/lib/dbus/machine-id "$root"/root/.[!.]* "$root"/run/*
 : > "$root/etc/machine-id"
+# With this folder, which Debian's systemd brings, the logs are on the disk and survive a restart.
+in_root install -d -m 2755 -g systemd-journal /var/log/journal
 install -m 0755 os/rootfs/usr/sbin/policy-rc.d "$root/usr/sbin/policy-rc.d"
 ln -sf ../run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
 echo winfer-os > "$root/etc/hostname"
@@ -126,7 +131,12 @@ EOF
 root_loop="$(losetup -f --show -o "$start" --sizelimit "$size" "$raw")"
 mkfs.vfat -F 32 -n WINFERBOOT "$esp_loop" >/dev/null
 # XFS: copies share their data (cp --reflink), and small synced writes, git's and npm's, take a third of ext4's time.
-mkfs.xfs -q -L winfer-os "$root_loop"
+# Allocation groups of 8 GiB, or 1 GiB for the Vultr raw image (1.4 GB root). The first start grows the disk in
+# whole groups, a last one of at least 511 MiB on any whole-GB disk from 32 GB up, so no group is left nearly full,
+# where XFS won't clone (cp fails with "No space left on device"). Fewer, larger groups than mkfs's own choice (4 at
+# 32 GB, 25 on a 25 GB raw disk). mkfs fails, rather than make a bad file system, if the disk is too small for the group size.
+if [ -n "${WINFER_OS_RAW:-}" ]; then agsize=1g; else agsize=8g; fi
+mkfs.xfs -q -L winfer-os -d agsize="$agsize" "$root_loop"
 mkdir -p "$work/esp" "$work/mnt"
 mount "$esp_loop" "$work/esp"
 rm -f "$work/boot/loader/random-seed"

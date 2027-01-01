@@ -152,7 +152,7 @@ machine, adds up to 30,000 characters to a prompt and nothing if it finds nothin
 
 **One call instead of five.** `winfer-check` formats and lints the changed files, type checks and runs the
 tests that go with the change, all at once and with the project's own tools, and prints only what failed. It
-knows JavaScript, TypeScript, Rust, Go and Python. What it couldn't check, for a tool that isn't installed
+knows JavaScript, TypeScript, Rust, Go, Python, Java (Maven, Gradle), PHP, Ruby, C and C++ (CMake, make). What it couldn't check, for a tool that isn't installed
 say, it names, and exits with 2 instead of 0 when that's types or tests. A guide in
 `/etc/claude-code/CLAUDE.md` and `~/.codex/AGENTS.md` tells agents what's here; the project's instructions
 and yours come first.

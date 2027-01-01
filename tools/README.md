@@ -43,4 +43,4 @@ Claude Code brings its own `grep` and `find` as shell functions, so its calls of
     tools/build.sh              # for this machine, into os/tools/<arm64|amd64>
     tools/test/run.sh os/tools/arm64/agent-tools 1
 
-`test/run.sh` makes random calls with all options (`compare.py`), with colours and `sort --debug` (`looks.py`) and `grep -P` calls (`perl.sh`), and compares what comes out, and what became of the files, with GNU's. It needs a Debian 13 that still has GNU's, not a WinferOS.
+`test/run.sh` makes random calls with all options (`compare.py`), with colours and `sort --debug` (`looks.py`) and `grep -P` calls (`perl.sh`) and very long lines (`long.sh`), and compares what comes out, and what became of the files, with GNU's. It needs a Debian 13 that still has GNU's, not a WinferOS.

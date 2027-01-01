@@ -35,14 +35,21 @@ owned() {
   done
 }
 
+# Whether the file system of folder $1 can clone files at all. Elsewhere a copy is what a clone would be, so
+# nothing is copied, as before.
+clones_here() { case "$(stat -f -c %T "$1")" in xfs | btrfs) ;; *) return 1 ;; esac; }
+
 # Copies folder $2 (relative) from worktree $1, unless it's here, isn't ignored by git, or its parent isn't
 # here. With a slash, as git can't know that something missing is a folder, and many ignore "target/".
+# XFS refuses to clone a file in a group of the disk that's nearly full (cp: "No space left on device"), and cp
+# doesn't fall back to a copy, not even with --reflink=auto. So a top-level entry that won't clone is copied for real.
 take() {
   [ ! -e "$2" ] && [ -d "$(dirname "$2")" ] && git check-ignore -q "$2/" || return 0
   rm -rf "$2.warming"
   mkdir "$2.warming"
   # Eight at a time, as a package folder can hold tens of thousands of files.
-  if find "$1/$2" -mindepth 1 -maxdepth 1 -print0 | xargs -0 -r -P 8 -n 16 cp -a --reflink=always -t "$2.warming" 2>/dev/null; then
+  if find "$1/$2" -mindepth 1 -maxdepth 1 -print0 | xargs -0 -r -P 8 -n 16 cp -a --reflink=always -t "$2.warming" 2>/dev/null ||
+    { clones_here "$2.warming" && find "$1/$2" -mindepth 1 -maxdepth 1 -print0 | WARMING="$2.warming" xargs -0 -r -P 8 -n 1 sh -c 'cp -a --reflink=always -- "$0" "$WARMING/" 2>/dev/null || cp -a --reflink=never -- "$0" "$WARMING/"'; }; then
     mv "$2.warming" "$2" && echo "$2 from $1"
   else
     rm -rf "$2.warming"
@@ -80,3 +87,9 @@ EOF
   copied="$dir$(marker "$file" "$newest/$dir")"
   [ ! -e "$copied" ] || touch "$copied"
 done
+
+# Python: warm-python --find builds a .venv beside a sibling's for each folder of this worktree that has none. It
+# runs in its own session in the background, so the hook returns at once, and nothing is searched for beyond git's
+# list of this worktree's files.
+lib="$(cd "$(dirname "$0")" && pwd)"
+setsid nice -n 10 "$lib/warm-python" --find "$here" </dev/null >/dev/null 2>&1 &

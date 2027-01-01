@@ -29,6 +29,9 @@ os="$(. /etc/os-release && printf '%s %s' "${ID:-}" "${VERSION_ID:-}")"
 step "WinferOS $OS_VERSION"
 # First, as apt and dpkg follow some of them. Without the owner they have here.
 cp -R --preserve=mode,links "$HERE/rootfs/." /
+# The 16 KB kernel (the image for Apple chips) kills programs while memory is free unless its reserve for fragmentation
+# is off. image/ sets that for new machines; this is for those made before. 4 KB kernels keep the default.
+if [ "$(getconf PAGESIZE)" = 16384 ]; then printf 'vm.watermark_boost_factor = 0\n' > /etc/sysctl.d/61-winfer-os-16k.conf; fi
 # Some packages, Java's for one, link their man pages without asking whether there's a place for them.
 for n in 1 2 3 4 5 6 7 8 9; do mkdir -p "/usr/share/man/man$n"; done
 
@@ -144,7 +147,11 @@ done
 
 # Git leaves it to the kernel when a commit reaches the disk. On XFS a crash within half a minute then leaves
 # empty objects, and with them a repository that can't be read; 2 ms more for each commit prevent that.
-for setting in "core.fsync all" "core.fsyncMethod batch"; do
+# Git writes a checkout's files one after the other, and every agent's worktree is one. With 0 it writes them on
+# all cores: on 8 cores a worktree of vscode takes 1033 -> 415 ms (n=10), linux 3.8 -> 1.9 s (n=8), hono 22 -> 16 ms
+# (n=40). On one core it's no slower: linux 5.94 -> 5.92 s (n=8), hono 26.6 -> 26.6 ms (n=40). Git's manual calls
+# sequential the better one for few cores, so this is only a default: a value that somebody set stays.
+for setting in "core.fsync all" "core.fsyncMethod batch" "checkout.workers 0"; do
   git config --system --get "${setting% *}" >/dev/null || git config --system "${setting% *}" "${setting#* }"
 done
 
@@ -193,12 +200,12 @@ grep -qxF 'include "/etc/nftables.d/*.nft"' /etc/nftables.conf || printf '\nincl
 # Ours updates the system instead, once a day and without a Python process waiting for it.
 [ "$IMAGE" = 1 ] || systemctl stop apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
 systemctl mask -q apt-daily.timer apt-daily-upgrade.timer
-systemctl enable -q ssh nftables winfer-os-update.timer
+systemctl enable -q ssh nftables winfer-os-update.timer winfer-trim.timer
 
 if [ "$IMAGE" = 0 ]; then
   systemctl daemon-reload
   systemctl reset-failed apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
-  systemctl start winfer-os-update.timer
+  systemctl start winfer-os-update.timer winfer-trim.timer
   sysctl -q --system >/dev/null
   systemctl try-reload-or-restart systemd-journald
   if [ -z "$(swapon --noheadings --show)" ]; then systemctl start systemd-zram-setup@zram0 || step "no compressed swap: the kernel has no zram"; fi

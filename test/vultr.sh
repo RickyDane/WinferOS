@@ -28,11 +28,14 @@ port="$(free)"
 # QEMU starts this for each connection to the service.
 cat > "$work/service" <<EOF
 #!/bin/bash
+[ ! -e "$work/down" ] || sleep 60
 while IFS= read -r line && [ "\${line%\$'\r'}" != "" ]; do :; done
 printf 'HTTP/1.1 200 OK\r\nContent-Length: %s\r\nConnection: close\r\n\r\n' "\$(stat -c %s "$work/v1.json")"
 cat "$work/v1.json"
 EOF
 chmod +x "$work/service"
+# While this file exists the service is silent (requests stall), as it is in an outage.
+touch "$work/down"
 
 case "$image" in
   *arm64*)
@@ -54,6 +57,13 @@ truncate -s 25G "$work/disk.raw"
   -device virtio-rng-pci -serial "file:$work/console" &
 qemu=$!
 pids+=("$qemu")
+answers() { [ -n "$(ssh-keyscan -T 2 -p "$port" 127.0.0.1 2>/dev/null)" ]; }
+# A first start waits for the service (as it always did): while it is silent, SSH doesn't answer, and it does once
+# the service has answered.
+sleep 30
+! answers || fail "SSH answered before the metadata service did"
+rm -f "$work/down"
+ok "SSH waits for the metadata service at a first start"
 
 echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 "$work/host.pub")" > "$work/known"
 # Only the host key that was passed along counts.
@@ -88,3 +98,20 @@ on key "systemctl restart ssh"
 echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 <<< "$new")" > "$work/known"
 on key true || fail "no login at the copy"
 ok "a copy gets a host key of its own"
+# A key that the owner added by hand survives a restart while the service is silent: nothing is moved or removed
+# before the service has said which server this is.
+ssh-keygen -q -t ed25519 -N "" -C hand -f "$work/hand"
+on key "printf '%s\n' '$(cat "$work/hand.pub")' >> /root/.ssh/authorized_keys"
+touch "$work/down"
+on key 'systemctl reboot' < /dev/null || true
+sleep 60
+! answers || fail "SSH answered while the service was silent after a restart"
+rm -f "$work/down"
+# The service answers with the same instance id, so sshd starts after the seed, which takes a moment.
+started="$(date +%s)"
+until on hand true 2>"$work/ssh"; do
+  [ $(($(date +%s) - started)) -lt "${WAIT:-600}" ] || fail "no login with the key added by hand after ${WAIT:-600} s: $(tail -n 1 "$work/ssh")"
+  sleep 2
+done
+on key true || fail "the owner's key is gone"
+ok "a key added by hand survives a restart with the service silent"
