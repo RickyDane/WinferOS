@@ -44,9 +44,8 @@ cleanup() { rm -rf -- "$w" "$tmp"; }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-# Nothing to do if there's a .venv already, or it wouldn't be ignored by git (it must never show as a change).
+# Nothing to do if there's a .venv already.
 [ ! -e "$v" ] || exit 0
-git -C "$here" check-ignore -q -- "${dir:+$dir/}.venv/" || exit 1
 
 # The same definitions of the environment, byte for byte: the lock files, the requirements and the projects' settings.
 defs() { git -C "$1" ls-files -- '*pyproject.toml' 'uv.lock' '*requirements*.txt' '*setup.cfg' '*setup.py' '.python-version'; }
@@ -90,6 +89,18 @@ sort -o "$tmp/expected" "$tmp/expected"
 
 export UV_NO_PROGRESS=1 UV_PYTHON_DOWNLOADS=never UV_PYTHON="$py"
 
+# What a build has made among the sources, which git ignores and so isn't here: a file with the version, say. One that
+# the project's settings name is noted, to be copied at the end; with any other the project may not work here.
+made() { # <the sibling's project> <this one's> <a folder of its sources>
+  git -C "$1" -c core.quotePath=false ls-files --others --ignored --exclude-standard -- "$3" ':(exclude,glob)**/.venv/**' ':(exclude,glob)**/node_modules/**' |
+    grep -E '\.(py|pyi|so|pyd)$' | grep -vE '(^|/)(build|dist|venv|\.tox|\.nox)/' > "$tmp/made"
+  while IFS= read -r g; do
+    [ ! -e "$2/$g" ] || continue
+    case "$g" in *.py | *.pyi) grep -qF -e "\"$g\"" -e "'$g'" -- "$2/pyproject.toml" || return 1 ;; *) return 1 ;; esac
+    printf '%s\n%s\n' "$1/$g" "$2/$g" >> "$tmp/copies"
+  done < "$tmp/made"
+}
+
 # A project installed in place from the sibling's own records: its dist-info, its .pth files and its scripts, with the
 # sibling's path changed to this one. Only a plain path in a .pth file, the dist-info, and scripts are accepted; any
 # other entry (a compiled file, a finder module) and any other project is refused, so that nothing is built.
@@ -100,11 +111,12 @@ link() {
   done
   [ -n "$d" ] || return 1
   name="$(basename "$d")"; rec="$d/RECORD"
-  awk -F, -v n="$name" '$1 !~ ("^" n "/") && $1 !~ /^[^\/]*\.pth$/ && $1 !~ /^\.\.\/\.\.\/\.\.\/bin\/[^\/]*$/ { bad = 1 } END { exit bad }' "$rec" || return 1
+  awk -F, -v n="$name" 'index($1, n "/") != 1 && $1 !~ /^[^\/]*\.pth$/ && $1 !~ /^\.\.\/\.\.\/\.\.\/bin\/[^\/]*$/ { bad = 1 } END { exit bad }' "$rec" || return 1
   pths="$(awk -F, '$1 ~ /^[^\/]*\.pth$/ { print $1 }' "$rec")"
   for f in $pths; do
     while IFS= read -r line || [ -n "$line" ]; do
       case "$line" in "$sp" | "$sp"/*) ;; *) return 1 ;; esac
+      made "$sp" "$np" "$line" || return 1
     done < "$sitesib/$f" || return 1
   done
   sitenew="$(ls -d "$w"/lib/python3*/site-packages | head -n 1)" || return 1
@@ -178,11 +190,15 @@ build() {
 }
 case "$(stat -f -c %T "$here")" in xfs | btrfs) export UV_LINK_MODE=clone ;; *) export UV_LINK_MODE=copy ;; esac
 rm -rf -- "$w"
-build || { rm -rf -- "$w"; export UV_LINK_MODE=copy; build || exit 1; }
+: > "$tmp/copies"
+build || { rm -rf -- "$w"; : > "$tmp/copies"; export UV_LINK_MODE=copy; build || exit 1; }
 
 # The same packages as the sibling's, under the new worktree's paths. Anything else is a mismatch.
 "$uv" pip freeze --python "$w/bin/python" 2>/dev/null | sort > "$tmp/got" || exit 1
 cmp -s -- "$tmp/expected" "$tmp/got" || exit 1
+
+# It must never show as a change: uv gives every venv a .gitignore of its own, for all that's in it.
+[ -z "$(git -C "$here" status --porcelain -- "$w")" ] || exit 1
 
 # The build's own path in its scripts and activation files, changed to the final one, before the rename.
 grep -rIl -F -- "$w" "$w/bin" "$w/pyvenv.cfg" 2>/dev/null | while IFS= read -r f; do
@@ -191,6 +207,7 @@ done
 # An agent's own uv sync may have made a .venv meanwhile. -T: nothing is ever moved into it (a bare mv would put the
 # build inside it); -n: an existing one is never replaced. Then the build is in place only if its inode is at .venv.
 ino="$(stat -c %i "$w")" || exit 1
+while IFS= read -r from && IFS= read -r to; do cp -n -- "$from" "$to" || exit 1; done < "$tmp/copies"
 mv -n -T -- "$w" "$v" || exit 1
 [ "$(stat -c %i "$v" 2>/dev/null)" = "$ino" ] || exit 1
 exit 0

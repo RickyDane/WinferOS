@@ -146,8 +146,8 @@ echo "--- warm Python worktrees"
 # uv on demand, as an agent's first use would have it. A project with a lock file and its own package.
 pdir="$(runuser -u "$USER_NAME" -- mktemp -d -p "$AGENT_HOME")"
 agent "export UV_LINK_MODE=copy; uv --version >/dev/null && cd $pdir && git init -q py && cd py && git config user.email t@t && git config user.name t &&
-  mkdir -p src/pkg && printf '[project]\nname = \"pkg\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\ndependencies = [\"six\"]\n[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"\n' > pyproject.toml &&
-  echo 'X = 1' > src/pkg/__init__.py && printf '.venv/\n__pycache__/\n' > .gitignore && uv lock -q && git add -A && git commit -qm 1 && uv sync -q && echo SECRET > .env &&
+  mkdir -p src/pkg && printf '[project]\nname = \"pkg\"\nversion = \"0.1.0+g1.2\"\nrequires-python = \">=3.10\"\ndependencies = [\"six\"]\n[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"\n' > pyproject.toml &&
+  echo 'X = 1' > src/pkg/__init__.py && printf '__pycache__/\n' > .gitignore && uv lock -q && git add -A && git commit -qm 1 && uv sync -q && echo SECRET > .env &&
   git worktree add -q ../same && git worktree add -q ../other && git worktree add -q ../nouv && echo 2 >> ../other/uv.lock && git -C ../other commit -qam 2 2>/dev/null" || echo 'the fixture failed'
 agent "cd $pdir/same && $LIB/warm-worktree" >/dev/null
 for _ in $(seq 1200); do test -e "$pdir/same/.venv" && break; sleep 0.1; done # CI emulates arm64, slowly
@@ -186,8 +186,8 @@ echo 'NAME = 1' > "my lib/src/mylib/__init__.py"
 cd "$1" && mkdir "plain repo" && cd "plain repo" && git init -q . && printf '.venv/\n' > .gitignore && mkdir "plain dir"
 echo six > "plain dir/requirements.txt" && (cd "plain dir" && uv venv -q .venv && uv pip install -q --python .venv six) && git add -A && git -c user.email=t@t -c user.name=t commit -qm 1 && git worktree add -q -b plainnew "../plain new"
 # A project whose build backend writes a marker when it runs: a new worktree must never run it.
-cd "$1" && mkdir marked && cd marked && git init -q . && printf '.venv/\n' > .gitignore && mkdir -p src/marked
-printf '[project]\nname = "marked"\nversion = "0.1.0"\nrequires-python = ">=3.10"\ndependencies = ["six"]\n[build-system]\nrequires = ["setuptools>=64"]\nbuild-backend = "markbe"\nbackend-path = ["."]\n' > pyproject.toml
+cd "$1" && mkdir marked && cd marked && git init -q . && printf '.venv/\n_version.py\nlocal.py\n' > .gitignore && mkdir -p src/marked
+printf '[project]\nname = "marked"\nversion = "0.1.0"\nrequires-python = ">=3.10"\ndependencies = ["six"]\n[build-system]\nrequires = ["setuptools>=64"]\nbuild-backend = "markbe"\nbackend-path = ["."]\n[tool.made]\nversion-file = "src/marked/_version.py"\n' > pyproject.toml
 cat > markbe.py <<'P'
 import os
 from setuptools import build_meta as _m
@@ -199,8 +199,8 @@ for _n in ["build_wheel", "build_editable", "build_sdist", "get_requires_for_bui
         return getattr(_m, _n)(*a, **k)
     globals()[_n] = _f
 P
-echo 'X = 1' > src/marked/__init__.py
-uv lock -q && git add -A && git -c user.email=t@t -c user.name=t commit -qm 1 && uv sync -q && rm -f ~/warm-mark-ran && git worktree add -q -b markednew ../marked-new
+echo 'from ._version import V' > src/marked/__init__.py && echo 'V = 1' > src/marked/_version.py
+uv lock -q && git add -A && git -c user.email=t@t -c user.name=t commit -qm 1 && uv sync -q && rm -f ~/warm-mark-ran && git worktree add -q -b markednew ../marked-new && git worktree add -q -b markedtwo ../marked-two
 EOF
 # What is running in a folder is counted by the working directory of each process, as the build runs in its folder.
 cat > "$qdir/state.sh" <<'EOF'
@@ -245,10 +245,16 @@ ok "no uv.lock, a sibling's venv made by uv: the same" is "$(agent "sh '$qdir/bu
 cat > "$qdir/marked.sh" <<'EOF'
 cd "$1/marked-new" && sh /usr/local/lib/winfer-os/warm-worktree
 i=0; while [ ! -e .venv/bin/python ] && [ $i -lt 1200 ]; do sleep 0.1; i=$((i + 1)); done
-echo "$([ -e ~/warm-mark-ran ] && echo ran || echo absent) $([ "$(uv pip freeze --python .venv | sed "s|$1/marked-new|W|")" = "$(uv pip freeze --python "$1/marked/.venv" | sed "s|$1/marked|W|")" ] && echo same || echo different)"
+echo "$([ -e ~/warm-mark-ran ] && echo ran || echo absent) $([ "$(uv pip freeze --python .venv | sed "s|$1/marked-new|W|")" = "$(uv pip freeze --python "$1/marked/.venv" | sed "s|$1/marked|W|")" ] && echo same || echo different) $(.venv/bin/python -c 'import marked; print(marked.V)')"
+# Now the sibling has a file that no setting names: its package may need it, and it may be private.
+echo 'KEY = 1' > "$1/marked/src/marked/local.py"; rm -rf "$1/marked-new"
+cd "$1/marked-two" && sh /usr/local/lib/winfer-os/warm-python "$1/marked" ""
+ls -A "$1/marked-two" "$1/marked-two/src/marked" | grep -e venv -e local -e _version || echo nothing
 EOF
 chown "$USER_NAME" "$qdir/marked.sh"
-ok "a build backend that writes a marker is never run, and the packages are the sibling's" is "$(agent "sh '$qdir/marked.sh' '$qdir'")" "absent same"
+agent "sh '$qdir/marked.sh' '$qdir'" > "$qdir/marked.out"
+ok "a build backend that writes a marker is never run, what it made is there, and the packages are the sibling's" is "$(head -n 1 "$qdir/marked.out")" "absent same 1"
+ok "but with a file among the sources that no setting names, there's no environment" is "$(tail -n +2 "$qdir/marked.out")" nothing
 cat > "$qdir/race.sh" <<'EOF'
 # Ten rounds: a new worktree, the hook, and the agent's own uv sync at a random time within a second after it.
 set -u
