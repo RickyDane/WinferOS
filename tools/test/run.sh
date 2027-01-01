@@ -16,4 +16,5 @@ failed=0
 TOOLS="$work/" python3 "$here/compare.py" all "$seed" "${CASES:-5000}" || failed=1
 TOOLS="$work/" python3 "$here/looks.py" "$seed" || failed=1
 "$here/perl.sh" "$work" || failed=1
+"$here/long.sh" "$work" || failed=1
 [ "$failed" = 0 ] && echo "ok" || { echo "FAILED"; exit 1; }
