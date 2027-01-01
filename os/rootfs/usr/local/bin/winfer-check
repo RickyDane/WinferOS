@@ -422,6 +422,8 @@ async function types(step) {
 // What ended is kept, for a time limit's report (see partial).
 async function run(name, step) {
   const r = await runStep(name, step)
+  const again = finished.findIndex((f) => f.name === name && !f.where) // after a fix it has run a second time
+  if (again >= 0) finished.splice(again, 1)
   if (!r.notChecked) finished.push(r)
   return r
 }
