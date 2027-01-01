@@ -807,3 +807,34 @@ project empty-lines '{"test":"node empty-lines.js"}'; commit
 echo 'process.stdout.write("\n".repeat(200000) + "  Tests: 3 passed\n")' > empty-lines.js
 got=0; out="$(timeout 10 "$check" --all 2>&1)" || got=$?
 assert "a run that prints 200,000 empty lines takes no longer for it" '[ "$got" = 0 ] && grep -q "ok     tests.*3 passed" <<< "$out"'
+
+# --- The right tests, and the right changes ---
+project other-runner '{"test":"npm run unit","unit":"node --test"}'; rm node_modules; mkdir -p node_modules/.bin node_modules/jest
+printf '{"name":"x","scripts":{"test":"npm run unit","unit":"node --test"},"devDependencies":{"jest":"30"}}\n' > package.json
+printf '#!/bin/sh\necho "No tests found, exiting with code 0"\n' > node_modules/.bin/jest; chmod +x node_modules/.bin/jest
+echo 'exports.f = () => 1' > f.js; echo 'require("node:test")("adds", () => require("node:assert").equal(require("./f.js").f(), 1))' > f.test.js; commit
+echo 'exports.f = () => 2' > f.js
+expect 1 "FAILED tests" "a jest that's installed but isn't what the test script runs doesn't say ok" " "
+printf '{"name":"x","scripts":{"test":"jest && npm run unit","unit":"node --test"},"devDependencies":{"jest":"30"}}\n' > package.json
+expect 1 "FAILED tests" "a test script with jest and another runner is run whole" " "
+printf '{"name":"x","scripts":{"test":"react-scripts test","unit":"node --test"},"devDependencies":{"jest":"30"}}\n' > package.json; commit; echo '// x' >> f.js
+expect 0 "findRelatedTests" "a jest behind a wrapper (react-scripts) still runs only the related tests" " "
+
+project committed '{"test":"node --test"}'; echo 'exports.f = () => 1' > f.js; cp "$work/other-runner/f.test.js" .; commit; git branch -M main
+expect 2 "nothing differs from HEAD" "a clean tree on main has nothing to check" " "
+git checkout -qb feature; echo 'exports.f = () => 2' > f.js; commit
+expect 1 "1 commit(s) since main" "on a branch where all is committed, its commits are checked" " "
+echo 'exports.f = () => 1' > f.js
+expect 0 "ok     tests" "what isn't committed yet goes first" " "
+assert "and nothing is said about commits then" '! grep -q "commit(s) since" <<< "$out"'
+
+mkdir -p "$work/nogit"; cd "$work/nogit"; export GIT_CEILING_DIRECTORIES="$work"
+printf '{"name":"x","scripts":{"test":"node --test"}}\n' > package.json; echo 'exports.f = () => 2' > f.js; cp "$work/other-runner/f.test.js" .
+expect 1 "this isn't a git repository" "a project without git is checked whole, and says so" " "
+expect 2 "would rewrite the whole project" "but --fix doesn't rewrite all of it" "--fix"
+git init -q .
+expect 1 "there is no commit yet" "so is one without a commit" " "
+unset GIT_CEILING_DIRECTORIES
+project bad-json '{}'; echo '{"name": "x",}' > package.json
+expect 1 "package.json isn't valid JSON" "a broken package.json is named in one line"
+assert "without a stack trace" '[ "$(wc -l <<< "$out")" = 1 ]'

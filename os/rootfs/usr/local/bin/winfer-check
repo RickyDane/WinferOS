@@ -57,7 +57,12 @@ for (; ; here = path.dirname(here)) {
 const repository = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stdout?.trim() || null
 const base = root ?? repository ?? here
 if (!base) quit("no project here or above; run the project's own checks")
-const pkg = root ? JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) : {}
+let pkg = {}
+try { if (root) pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) } catch (e) {
+  const why = `package.json isn't valid JSON: ${e.message.split('\n')[0]}`
+  console.log(opt.json ? JSON.stringify({ ok: false, checks: [{ name: 'package.json', ok: false, output: why }], missing: [], skipped: [] }, null, 1) : `FAILED ${why}`)
+  process.exit(1)
+}
 const scripts = pkg.scripts ?? {}
 const deps = { ...pkg.dependencies, ...pkg.devDependencies }
 // What the root's tests do with the packages' ('none', 'covers', 'unknown', see check-languages). A vitest or jest of the
@@ -76,6 +81,26 @@ const scope = new Map() // folder -> { checks: 'tests,types' (only these), all: 
 const scoped = (dir) => scope.get(dir) ?? {}
 const ownChecks = (dir) => { const c = languages.packageChecks(dir); return [c.tests && 'tests', c.types && 'types'].filter(Boolean).join(',') }
 const runTests = (dir, all) => { nested.set(dir, [...(nested.get(dir) ?? [])]); scope.set(dir, { checks: languages.hasLock(dir) ? null : ownChecks(dir) || null, all: all || !!scoped(dir).all }) }
+// What the report says about which changes were checked, when that isn't "what differs from HEAD".
+let basis = null
+if (!opt.prepare && !opt.all && opt.since === 'HEAD' && git('rev-parse', '--verify', '-q', 'HEAD').status !== 0) {
+  // Without a commit nothing can be told apart as changed: all of it is checked, but not rewritten.
+  const why = repository ? 'there is no commit yet' : "this isn't a git repository"
+  if (opt.fix) quit(`${why}, so --fix would rewrite the whole project: use --all --fix for that, or winfer-check without --fix`)
+  opt.all = true
+  basis = `All was checked, as ${why}.`
+}
+if (!opt.prepare && !opt.all && !opt['only-js'] && opt.since === 'HEAD' && git('status', '--porcelain', '--', '.').stdout === '') {
+  // All is committed: then it's about the commits of this branch, or those that aren't pushed yet.
+  const head = git('rev-parse', 'HEAD').stdout.trim()
+  for (const main of ['origin/HEAD', 'origin/main', 'origin/master', 'main', 'master']) {
+    const from = git('merge-base', main, 'HEAD').stdout.trim()
+    if (!from || from === head) continue
+    opt.since = from
+    basis = `Nothing is uncommitted here, so this is about the ${git('rev-list', '--count', `${from}..HEAD`).stdout.trim()} commit(s) since ${main}.`
+    break
+  }
+}
 if (!opt.prepare && (!opt.all || opt.fix)) {
   const diff = git('diff', '--name-only', '--relative', '--no-renames', '-z', '--diff-filter=d', opt.since, '--')
   if (diff.status !== 0 && !opt.all) quit(diff.stderr.trim().split('\n')[0] || 'git diff failed; use --all')
@@ -239,14 +264,26 @@ function ownCache(tsc, flags) {
   return path.resolve(dir, o.outDir, o.rootDir ? path.relative(path.resolve(dir, o.rootDir), dir) : '', `${base}.tsbuildinfo`)
 }
 
+// The test script with the scripts it runs (npm run unit, run-s test:*), as one text.
+function testScript(name = 'test', seen = new Set()) {
+  if (!scripts[name] || seen.has(name)) return ''
+  seen.add(name)
+  const text = scripts[name], all = /\btest:(\.?\*|\{)/.test(text)
+  const named = Object.keys(scripts).filter((n) => (all && n.startsWith('test:')) || text.split(/[\s;&|"']+/).includes(n))
+  return [text, ...named.map((n) => testScript(n, seen))].join(' ; ')
+}
+// It names a runner that isn't vitest or jest. One of those may still be installed, for some other tests or none, and passes
+// without having seen the project's: so the script itself is run.
+const otherRunner = () => /(^|[\s;&|/])(mocha|ava|tap|tape|uvu|jasmine|borp)(\s|$)|\b(node|tsx|ts-node)\s[^;&|]*--test(\s|=|$)|\bbun test\b|\bdeno test\b/.test(testScript())
 function tests() {
+  const other = otherRunner()
   const vp = bin('vp') && uses('vp test')
-  if (vp || (bin('vitest') && deps.vitest)) {
+  if (!other && (vp || (bin('vitest') && deps.vitest))) {
     const cmd = vp ? bin('vp') : bin('vitest'), pre = vp ? ['test'] : []
     if (opt.all || opt.allTests) return { cmd, args: [...pre, '--run', '--coverage.enabled=false'], all: true }
     return code.length ? { cmd, args: [...pre, 'related', '--run', '--passWithNoTests', '--coverage.enabled=false', ...code] } : null
   }
-  if (bin('jest') && (deps.jest || uses('jest'))) {
+  if (!other && bin('jest') && (deps.jest || uses('jest'))) {
     if (opt.all || opt.allTests) return { cmd: bin('jest'), args: ['--coverage=false'], all: true }
     return code.length ? { cmd: bin('jest'), args: ['--coverage=false', '--passWithNoTests', '--findRelatedTests', ...code] } : null
   }
@@ -693,11 +730,12 @@ async function main() {
   const names = new Set([...results, ...missing].map((r) => r.name))
   const skipped = ['types', 'tests', 'lint', 'format'].filter((n) => !names.has(n))
   const passed = results.every((r) => r.ok), complete = missing.every((m) => m.minor)
-  if (opt.json) console.log(JSON.stringify({ ok: passed && complete, checks: results.map((r) => ({ ...r, output: r.ok ? undefined : r.output })), missing, skipped }, null, 1))
+  if (opt.json) console.log(JSON.stringify({ ok: passed && complete, ...(basis && { basis }), checks: results.map((r) => ({ ...r, output: r.ok ? undefined : r.output })), missing, skipped }, null, 1))
   else {
     const notes = []
     if (more.examples.length) notes.push(`not checked: ${more.examples.length > 3 ? `${more.examples.length} examples with projects of their own` : more.examples.map((d) => path.relative(process.cwd(), d)).join(', ')} (run it there)`)
     if (skipped.length && installed) notes.push(`not run: ${skipped.join(', ')} (nothing found for it, or the change has no such files)`)
+    if (basis) notes.unshift(basis)
     if (passed && !missing.length) notes.push("These are the project's own tools: running them again gives the same result.")
     if (nativeFor) notes.push(`Types: by the native TypeScript, which found the same as the project's ${nativeFor} here (--exact runs that one).`)
     const text = report(shown, results, notes).join('\n')
