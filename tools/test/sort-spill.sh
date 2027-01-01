@@ -9,6 +9,7 @@
 set -u
 ours="$1"
 [ -x "$ours" ] || { echo "$ours can't be run" >&2; exit 2; } # the PATH would give another sort
+command -v strace > /dev/null && [ -x /usr/bin/sort.gnu ] || { echo "sort-spill.sh needs strace, and Debian's sort at /usr/bin/sort.gnu" >&2; exit 2; }
 gnu="${GNU:-/usr/bin/}sort"
 work="$(mktemp -d)"
 tmp="$work/tmp"

@@ -41,9 +41,13 @@ jobs:
           docker run --rm --tmpfs /dev/shm:rw,noatime,mode=1777,size=1g -v "$PWD:/src:ro" debian:13 sh -c '
             set -e
             apt-get -qq update
-            apt-get -qq install -y --no-install-recommends python3 tzdata >/dev/null
+            apt-get -qq install -y --no-install-recommends python3 tzdata strace locales >/dev/null
+            cp /usr/bin/sort /usr/bin/sort.gnu # as os/base.sh keeps it
             useradd -m tester
-            runuser -u tester -- /src/tools/test/run.sh /src/os/tools/${{ matrix.arch }}/agent-tools "$1"' sh "$GITHUB_RUN_NUMBER"
+            runuser -u tester -- /src/tools/test/run.sh /src/os/tools/${{ matrix.arch }}/agent-tools "$1"
+            # Again with a language installed, and as root, who can take sort.gnu away.
+            localedef -i de_DE -f UTF-8 de_DE.UTF-8
+            /src/tools/test/sort-spill.sh /src/os/tools/${{ matrix.arch }}/agent-tools' sh "$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v7
         with:
           name: tools-${{ matrix.arch }}
