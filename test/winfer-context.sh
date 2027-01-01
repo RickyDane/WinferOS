@@ -367,3 +367,12 @@ awk 'BEGIN { for (i = 0; i < 400000; i++) print i ",ledgerfmt,some,more,data" }'
 out="$(loose "$ledger" 'The ledgerfmt import of rates.csv skips the last row' big-file)"
 grep -q 'rates.csv' <<< "$out" && grep -q 'src/ledgerfmt.ts' <<< "$out" && ! grep -q '7,ledgerfmt,some' <<< "$out" || fail "a data file of 10 MB: not its name only"
 ok "of a data file of 10 MB only the name is given"
+
+# Codex has one hook for the whole text, without a part: where no folder for the state is there yet, it's made.
+whole="$(mktemp -d)"; git -C "$whole" init -q; printf 'export function roundCents(x) { return x }\n' > "$whole/cents.js"; mkdir "$whole/.run"
+git -C "$whole" add cents.js; git -C "$whole" -c user.name=t -c user.email=t@t commit -qm init
+codex() { printf '{"prompt":"roundCents is wrong for negative amounts","cwd":"%s","session_id":"codex"}' "$whole" | XDG_RUNTIME_DIR="$whole/.run" "$script" --hook; }
+grep -q 'cents.js (complete)' <<< "$(codex)" || fail "a hook without parts doesn't give the file"
+grep -q 'cents.js (complete)' <<< "$(codex)" && fail "a hook without parts gives the same file with every prompt"
+rm -rf -- "$whole"
+ok "a hook without parts (Codex) gives a file once, also in the first session"
