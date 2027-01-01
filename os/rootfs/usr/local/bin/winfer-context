@@ -40,6 +40,7 @@ const COMMANDS = /^(npm|npx|pnpm|yarn|bun|bunx|node|git|cargo|go|python3?|pip|py
 const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 2 ** 28 }).stdout ?? ''
 const escape = (s) => s.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')
 const unique = (l) => [...new Set(l)]
+const digest = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16)
 
 // --- What the prompt is about ---
 
@@ -319,7 +320,10 @@ function gather(prompt, cwd, session) {
   const failed = failures(cwd, prompt)
   // What failed names its files.
   for (const m of failed.matchAll(/(?:^|[\s(])((?:[\w@.-]+\/)*[\w@.-]+\.[a-z]{1,4})(?=[:(\s])/gm)) about.paths.push(path.relative(root, path.resolve(cwd, m[1])))
-  const ranked = rank(root, files, about), given = new Set(session.given ?? [])
+  const ranked = rank(root, files, about), given = new Set(Array.isArray(session.given) ? session.given : [])
+  // What each file was like when it was given, and each places block: a file that changed is given again, the rest not.
+  const sums = session.sums && typeof session.sums === 'object' ? session.sums : (session.sums = {})
+  const placed = session.places && typeof session.places === 'object' ? session.places : (session.places = {})
   const best = ranked[0]?.score ?? 0, sure = ranked.some((e) => e.strong) || (ranked[0]?.hits ?? 0) > 1 || best > 4
   // What goes where, as pack() does it; the last part keeps room for the names of further files.
   const out = [], space = Array.from({ length: PARTS }, (_, i) => PART - (i ? OPEN : INTRO).length - (i === PARTS - 1 ? 800 : 0))
@@ -333,14 +337,22 @@ function gather(prompt, cwd, session) {
   if (first) put(facts(root, cwd))
   if (failed) put(failed)
   // Names only: a word in backticks can be anywhere. Unless it's to be changed everywhere.
-  for (const n of about.names.filter((n) => /[a-z][A-Z]|_/.test(n) || /\b(rename|replace|remove|delete|everywhere|all (uses|usages|places|callers))\b/i.test(prompt)).slice(0, 3)) { const p = places(root, n); if (p) put(p) }
+  for (const n of about.names.filter((n) => /[a-z][A-Z]|_/.test(n) || /\b(rename|replace|remove|delete|everywhere|all (uses|usages|places|callers))\b/i.test(prompt)).slice(0, 3)) {
+    const p = places(root, n)
+    if (p && placed[n] !== digest(p) && put(p)) placed[n] = digest(p) // once, unless its lines changed
+  }
   const chosen = []
   const take = (f, most) => {
     const room = Math.max(...space) - 100
-    if (chosen.includes(f) || given.has(f) || room < 600) return
-    const whole = blocks(root, f, about.found ?? [], most)
+    if (chosen.includes(f) || room < 600) return
+    const text = read(root, f)
+    if (text === null || SECRET.test(f)) return
+    const sum = digest(text), changed = given.has(f)
+    if (changed && (!(f in sums) || sums[f] === sum)) return // as it was given (or given before the state kept its content)
+    const mark = (b) => (changed ? b.replace(`## ${f} (`, `## ${f} (changed since it was given; `) : b)
+    const whole = blocks(root, f, about.found ?? [], most).map(mark)
     if (!whole.length) return
-    if (put(...whole) || put(...blocks(root, f, about.found ?? [], Math.min(most, room)))) chosen.push(f)
+    if (put(...whole) || put(...blocks(root, f, about.found ?? [], Math.min(most, room)).map(mark))) { chosen.push(f); sums[f] = sum }
   }
   if (sure && (first || ranked[0]?.score >= 1000 || ranked[0]?.strong)) {
     const top = ranked.filter((e) => e.score >= best * (best >= 1000 ? 0.9 : 0.25)).slice(0, 8)
@@ -353,7 +365,7 @@ function gather(prompt, cwd, session) {
   }
   const more = ranked.filter((e) => !chosen.includes(e.f)).slice(0, first ? 12 : 5).map((e) => e.f)
   if (more.length && (first || chosen.length)) out.push(`Also found: ${more.join(', ').slice(0, 700)}\n`)
-  session.given = [...given, ...chosen]
+  session.given = [...new Set([...given, ...chosen])]
   return out.filter(Boolean)
 }
 
@@ -405,11 +417,12 @@ const drop = (folder) => {
   fs.renameSync(folder, gone)
   fs.rmSync(gone, { recursive: true, force: true })
 }
-// Folders that nothing has touched for OLD; the session files stay, as they say what was given.
+// Folders that nothing has touched for OLD. The session files say what was given, and are kept in memory: they go after a
+// week, and a session that goes on after that gets its files once more.
 const sweep = (dir, keep) => {
   for (const e of fs.readdirSync(dir)) {
     const p = path.join(dir, e)
-    try { if (p !== keep && !e.endsWith('.json') && Date.now() - fs.statSync(p).mtimeMs > OLD) drop(p) } catch {}
+    try { if (p !== keep && Date.now() - fs.statSync(p).mtimeMs > (e.endsWith('.json') ? 7 * 86_400_000 : OLD)) drop(p) } catch {}
   }
 }
 // The parts of this prompt from its folder: the owner's, or null when this part has to look up by itself.

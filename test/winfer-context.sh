@@ -198,6 +198,76 @@ TURN=again; parts3 s-order "the same prompt again in a session, with a new promp
 grep -q callback3 <<< "$(for i in 1 2 3; do text "s-order.$i"; done)" || fail "the same prompt again didn't find the new file"
 ok "the same prompt again finds the new file"
 
+# --- A file that changed, repeated places blocks, and damaged state ---
+# The repository is changed in place below; each check says what it expects after each change.
+all() { for i in 1 2 3; do text "$1.$i"; done; }
+count() { all "$1" | grep -c "$2" || true; } # <session> <what>: how many times it's in the text of the three parts
+key_of() { printf '%s' "$1" | sha256sum | cut -c1-16; }
+state() { printf '%s/winfer-context/%s.json' "$XDG_RUNTIME_DIR" "$(key_of "$1")"; }
+printf 'export function resolveCallback(a: string) { return a }\n' > "$repo/src/callback.ts"
+
+# Stale: given, then changed, then named again: the new text is given once, marked as changed; the next prompt gives nothing.
+TURN=st1; parts3 s-stale "a file is given at the first prompt" 1 2 3
+[ "$(count s-stale '^## src/callback.ts (complete)')" = 1 ] || fail "the file wasn't given at the first prompt"
+printf 'export function resolveCallback(a: string) { return a + "!" }\n' > "$repo/src/callback.ts"
+TURN=st2; parts3 s-stale "a changed file, named again" 1 2 3
+[ "$(count s-stale '^## src/callback.ts (changed since it was given; complete)')" = 1 ] || fail "the changed file isn't given again, marked as changed"
+all s-stale | grep -q 'a + "!"' || fail "the changed file's new text isn't given"
+[ "$(count s-stale '^## src/app.ts (')" = 0 ] || fail "a file that didn't change is given again"
+TURN=st3; parts3 s-stale "the same file again, unchanged" 1 2 3
+[ "$(count s-stale 'changed since')" = 0 ] && [ "$(count s-stale '^## src/callback.ts (')" = 0 ] || fail "an unchanged file is given again"
+ok "a changed file is given again, marked as changed; an unchanged one is not"
+
+# Repeat: the places block of a name is given once, and again only when its lines changed.
+TURN=pl1; parts3 s-pl "places at the first prompt" 1 2 3
+[ "$(count s-pl 'Every line with the word resolveCallback')" = 1 ] || fail "the places block wasn't given at the first prompt"
+TURN=pl2; parts3 s-pl "places, unchanged" 1 2 3
+[ "$(count s-pl 'Every line with the word')" = 0 ] || fail "an unchanged places block is given again"
+printf 'import { resolveCallback } from "./callback"\nexport const x = resolveCallback("a")\nexport const z = resolveCallback("c")\n' > "$repo/src/app.ts"
+TURN=pl3; parts3 s-pl "places, a line changed" 1 2 3
+[ "$(count s-pl 'Every line with the word resolveCallback')" = 1 ] && all s-pl | grep -q 'resolveCallback("c")' || fail "a changed places block isn't given"
+ok "a places block is given once, and again when its lines changed"
+
+# Damaged or old-format state: no fault, the text is as before; an old state keeps what it gave.
+printf 'not json' > "$(state s-dmg)"
+printf '{"given":"abc","sums":5,"places":null}' > "$(state s-odd)"
+printf '{"given":["src/callback.ts","src/app.ts"]}' > "$(state s-old)"
+TURN=dm1; parts3 s-dmg "damaged state: the prompt gives its text" 1 2 3
+TURN=dm1; parts3 s-odd "odd state: the prompt gives its text" 1 2 3
+[ -n "$(all s-odd)" ] || fail "an odd state gives nothing"
+TURN=dm1; parts3 s-old "old-format state: the prompt" 1 2 3
+[ "$(count s-old '^## src/callback.ts (')" = 0 ] || fail "an old-format state gives a file it has given before"
+ok "damaged and old-format states don't fail the prompt"
+
+# Parallel: two sessions, a file that changed, all parts at once: each session gets the change once, the same in each part.
+printf 'export function resolveCallback(a: string) { return a }\n' > "$repo/src/callback.ts"
+TURN=pa1; for s in s-pa-a s-pa-b; do parts3 "$s" "parallel: first prompt" 1 2 3; done
+printf 'export function resolveCallback(a: string) { return a + "?" }\n' > "$repo/src/callback.ts"
+TURN=pa2; for s in s-pa-a s-pa-b; do for i in 1 2 3; do part "$s" "$i" & done; done; wait
+[ -z "$(left)" ] || fail "parallel sessions left something: $(left)"
+for s in s-pa-a s-pa-b; do
+  [ "$(count "$s" 'changed since')" = 1 ] || fail "parallel: $s doesn't give the change once"
+done
+[ "$(all s-pa-a)" = "$(all s-pa-b)" ] || fail "parallel: the two sessions differ"
+ok "parallel sessions, a changed file: each gives the change once, with the same text"
+
+
+# The first prompt of a session gives what it gives today: fresh sessions agree with the reference.
+TURN=fin; parts3 s-fin "the first prompt of a new session" 1 2 3
+TURN=fin2; parts3 s-fin2 "the first prompt of another new session" 1 2 3
+[ "$(all s-fin)" = "$(all s-fin2)" ] || fail "two new sessions differ"
+ok "new sessions give the same text"
+
+# A session's file goes after a week without a change, and only then: the folder is in memory.
+age() { node -e 'const t = Date.now() / 1000 - process.argv[2] * 86400; require("node:fs").utimesSync(process.argv[1], t, t)' "$(state "$1")" "$2"; }
+age s-fin 8; age s-fin2 6
+TURN=week; parts3 s-week "a prompt after a week" 1 2 3
+[ ! -e "$(state s-fin)" ] && [ -e "$(state s-fin2)" ] && [ -e "$(state s-week)" ] && [ -z "$(left)" ] || fail "session files after a week: $(ls "$XDG_RUNTIME_DIR/winfer-context")"
+ok "a session's file goes after a week, and a newer one stays"
+TURN=late; parts3 s-fin "a session that goes on after its file is gone" 1 2 3
+[ "$(all s-fin)" = "$(all s-fin2)" ] || fail "a session that goes on after a week doesn't get its files once more"
+ok "and that session gets its files once more"
+
 # Codex has one hook for the whole text, without a part: where no folder for the state is there yet, it's made.
 whole="$(mktemp -d)"; git -C "$whole" init -q; printf 'export function roundCents(x) { return x }\n' > "$whole/cents.js"; mkdir "$whole/.run"
 git -C "$whole" add cents.js; git -C "$whole" -c user.name=t -c user.email=t@t commit -qm init
