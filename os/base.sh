@@ -195,12 +195,12 @@ grep -qxF 'include "/etc/nftables.d/*.nft"' /etc/nftables.conf || printf '\nincl
 # Ours updates the system instead, once a day and without a Python process waiting for it.
 [ "$IMAGE" = 1 ] || systemctl stop apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
 systemctl mask -q apt-daily.timer apt-daily-upgrade.timer
-systemctl enable -q ssh nftables winfer-os-update.timer
+systemctl enable -q ssh nftables winfer-os-update.timer winfer-trim.timer
 
 if [ "$IMAGE" = 0 ]; then
   systemctl daemon-reload
   systemctl reset-failed apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
-  systemctl start winfer-os-update.timer
+  systemctl start winfer-os-update.timer winfer-trim.timer
   sysctl -q --system >/dev/null
   systemctl try-reload-or-restart systemd-journald
   if [ -z "$(swapon --noheadings --show)" ]; then systemctl start systemd-zram-setup@zram0 || step "no compressed swap: the kernel has no zram"; fi

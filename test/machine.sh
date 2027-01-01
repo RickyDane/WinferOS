@@ -51,6 +51,11 @@ assert last >= 64 * 2 ** 20 // bs, "%d groups, last %d blocks of %d" % (agcount,
   ok "the running kernel has a boot entry" bash -c 'ls /boot/efi/loader/entries/*"$(uname -r)"*.conf'
 fi
 
+if [ "$(systemd-detect-virt)" = apple ]; then
+  ok "freed disk space goes back to the Mac every hour" is "$(systemctl show winfer-trim.timer -P ActiveState -P Unit | xargs)" "fstrim.service active"
+else
+  ok "no hourly trim outside a Mac" is "$(systemctl show winfer-trim.timer -P ActiveState)" inactive
+fi
 ok "it starts again after a kernel panic" is "$(cat /proc/sys/kernel/panic)" 10
 ok "winfer-os tells what went wrong" bash -c 'winfer-os | jq -e ".oomKills >= 0 and (.failedServices | type) == \"array\" and (.clockSynced | type) == \"boolean\""'
 ok "git writes commits to the disk" is "$(agent 'git config core.fsync; git config core.fsyncMethod')" $'all\nbatch'
