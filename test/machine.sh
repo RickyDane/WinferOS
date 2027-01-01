@@ -150,7 +150,7 @@ agent "export UV_LINK_MODE=copy; uv --version >/dev/null && cd $pdir && git init
   echo 'X = 1' > src/pkg/__init__.py && printf '.venv/\n__pycache__/\n' > .gitignore && uv lock -q && git add -A && git commit -qm 1 && uv sync -q && echo SECRET > .env &&
   git worktree add -q ../same && git worktree add -q ../other && git worktree add -q ../nouv && echo 2 >> ../other/uv.lock && git -C ../other commit -qam 2 2>/dev/null" || echo 'the fixture failed'
 agent "cd $pdir/same && $LIB/warm-worktree" >/dev/null
-for _ in $(seq 100); do test -e "$pdir/same/.venv" && break; sleep 0.1; done
+for _ in $(seq 1200); do test -e "$pdir/same/.venv" && break; sleep 0.1; done # CI emulates arm64, slowly
 ok "a Python worktree gets its sibling's environment, built beside it" test -x "$pdir/same/.venv/bin/python"
 ok "which imports its own code, not the sibling's" is "$(agent "cd $pdir/same && .venv/bin/python -c 'import pkg; print(pkg.__file__)'")" "$pdir/same/src/pkg/__init__.py"
 ok "and its scripts and activation point to it" is "$(agent "grep -rlF $pdir/py/.venv $pdir/same/.venv/bin | wc -l")" 0
@@ -192,9 +192,8 @@ n=$(for p in /proc/[0-9]*; do [ "$(readlink "$p/cwd" 2>/dev/null)" = "$d" ] && e
 echo "$(test -e "$d/.venv.warming" && echo yes || echo no) $(test -e "$d/.venv" && echo yes || echo no) $([ "$n" -gt 0 ] && echo busy || echo idle)"
 EOF
 cat > "$qdir/term.sh" <<'EOF'
-# Starts a build, and after four seconds tells it to stop, as a SIGTERM to the script would. The build ends with the
-# step that runs (each step has its own limit), and leaves nothing.
-pid="$(cd "$1/slow-term" && WH_SLEEP=1 sh /usr/local/lib/winfer-os/warm-python "$1/slow" "" </dev/null >/dev/null 2>&1 & echo $!)"
+# Starts a build as warm-python --find does, and after four seconds tells it to stop: all of it ends, and leaves nothing.
+pid="$(cd "$1/slow-term" && WH_SLEEP=1 exec timeout 120 /usr/local/lib/winfer-os/warm-python "$1/slow" "" </dev/null >/dev/null 2>&1 & echo $!)"
 sleep 4
 echo "building=$(sh "$1/state.sh" "$1/slow-term" | cut -d" " -f1)"
 kill -TERM "$pid"
@@ -205,7 +204,7 @@ cat > "$qdir/build.sh" <<'EOF'
 # for the environment, and prints its imports and whether its packages are the sibling's.
 cd "$2" || exit 1
 sh /usr/local/lib/winfer-os/warm-worktree
-i=0; while [ ! -e "$2/$3/.venv/bin/python" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+i=0; while [ ! -e "$2/$3/.venv/bin/python" ] && [ $i -lt 1200 ]; do sleep 0.1; i=$((i+1)); done
 [ -e "$2/$3/.venv/bin/python" ] || { echo "no environment"; exit 0; }
 cd "$2/$3" && printf '%s ' "$(.venv/bin/python -c 'import mylib; print(mylib.__file__)' 2>/dev/null || echo importfailed)"
 enc() { printf '%s' "$1" | sed 's/ /%20/g'; }
@@ -215,14 +214,14 @@ theirs="$(uv pip freeze --python "$1/$3/.venv" | sed "s|$(enc "$1")|W|" | sort)"
 EOF
 chown -R "$USER_NAME" "$qdir"
 agent "sh '$qdir/fixture.sh' '$qdir'" >/dev/null 2>&1 || echo "the fixture failed"
-agent "cd '$qdir/slow-new' && WH_SLEEP=1 $LIB/warm-worktree" >/dev/null
+agent "cd '$qdir/slow-new' && WH_SLEEP=1 WARM_PYTHON_LIMIT=10 $LIB/warm-worktree" >/dev/null
 sleep 4
 ok "a build past its time limit is under way" is "$(agent "sh '$qdir/state.sh' '$qdir/slow-new'")" "yes no busy"
 j=0; while [ $j -lt 200 ] && [ "$(agent "sh '$qdir/state.sh' '$qdir/slow-new'")" != "no no idle" ]; do sleep 0.1; j=$((j + 1)); done
 ok "after the time limit (within 20 s): no build left, no .venv, no build backend" is "$(agent "sh '$qdir/state.sh' '$qdir/slow-new'")" "no no idle"
 agent "sh '$qdir/term.sh' '$qdir'" >/dev/null
 j=0; while [ $j -lt 200 ] && [ "$(agent "sh '$qdir/state.sh' '$qdir/slow-term'")" != "no no idle" ]; do sleep 0.1; j=$((j + 1)); done
-ok "told to stop: within 20 s nothing is left (it ends with the step that runs)" is "$(agent "sh '$qdir/state.sh' '$qdir/slow-term'")" "no no idle"
+ok "told to stop: nothing is left" is "$(agent "sh '$qdir/state.sh' '$qdir/slow-term'")" "no no idle"
 ok "a folder with spaces in its name gets the sibling's environment, its own code" is "$(agent "sh '$qdir/build.sh' '$qdir/my repo' '$qdir/new one' 'my lib'")" "$qdir/new one/my lib/src/mylib/__init__.py same"
 ok "no uv.lock, a sibling's venv made by uv: the same" is "$(agent "sh '$qdir/build.sh' '$qdir/plain repo' '$qdir/plain new' 'plain dir'")" "importfailed same"
 cat > "$qdir/race.sh" <<'EOF'
@@ -236,7 +235,7 @@ while [ $i -lt 10 ]; do
   (cd "$q/race$i" && sh /usr/local/lib/winfer-os/warm-worktree >/dev/null 2>&1)
   sleep "$(awk -v s="$i" 'BEGIN { srand(s * 31 + 7); printf "%.3f", rand() }')"
   (cd "$q/race$i" && uv sync -q >/dev/null 2>&1) || bad=$((bad + 1))
-  j=0; while [ $j -lt 150 ] && ps -u "$(id -u)" -o args | grep -q "[w]arm-python --find $q/race$i"; do sleep 0.1; j=$((j + 1)); done
+  j=0; while [ $j -lt 1200 ] && ps -u "$(id -u)" -o args | grep -q "[w]arm-python --find $q/race$i"; do sleep 0.1; j=$((j + 1)); done
   sleep 0.3
   [ "$(cd "$q/race$i" && .venv/bin/python -c 'import slow; print(slow.__file__)' 2>/dev/null)" = "$q/race$i/src/slow/__init__.py" ] || bad=$((bad + 1))
   [ ! -e "$q/race$i/.venv/.venv.warming" ] && [ ! -e "$q/race$i/.venv/.venv" ] && [ ! -e "$q/race$i/.venv.warming" ] || bad=$((bad + 1))

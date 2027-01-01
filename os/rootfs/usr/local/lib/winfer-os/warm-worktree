@@ -92,4 +92,4 @@ done
 # runs in its own session in the background, so the hook returns at once, and nothing is searched for beyond git's
 # list of this worktree's files.
 lib="$(cd "$(dirname "$0")" && pwd)"
-setsid "$lib/warm-python" --find "$here" </dev/null >/dev/null 2>&1 &
+setsid nice -n 10 "$lib/warm-python" --find "$here" </dev/null >/dev/null 2>&1 &

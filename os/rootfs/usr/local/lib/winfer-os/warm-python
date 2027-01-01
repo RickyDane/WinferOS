@@ -9,8 +9,9 @@ set -u
 export LC_ALL=C
 
 # warm-python --find <worktree>: for each folder of the worktree with a Python project and no .venv, the newest
-# siblings' .venv there (three at most), each built by warm-python below under a time limit. The folders come from
-# git's own list of files, so nothing else of a big repository is read; without any, it stops at once.
+# siblings' .venv there (three at most), each built by warm-python below. Its time limit is long: a slow machine needs it, and
+# nobody waits for this. The folders come from git's own list of files, so nothing else of a big repository is read;
+# without any, it stops at once.
 find_work() {
   here="$1"; cd "$here" || exit 1
   git ls-files -z -- '*uv.lock' '*pyproject.toml' '*requirements*.txt' '*setup.py' '*setup.cfg' '*.python-version' |
@@ -23,7 +24,7 @@ find_work() {
         printf '%s\n' "$(stat -c %Y "$other${d:+/$d}/.venv/bin/python") $other"
       done | sort -rn | head -n 3 | while IFS= read -r line; do
         [ ! -e "$here${d:+/$d}/.venv" ] || break
-        timeout 10 "$0" "${line#* }" "$d" </dev/null >/dev/null 2>&1
+        timeout "${WARM_PYTHON_LIMIT:-120}" "$0" "${line#* }" "$d" </dev/null >/dev/null 2>&1
       done
     done
 }
@@ -35,8 +36,8 @@ new="$here${dir:+/$dir}"
 v="$new/.venv"; w="$new/.venv.warming"
 sibs="$sib${dir:+/$dir}"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/warm-python.XXXXXX")" || exit 1
-# Whatever ends this, a signal included, leaves no .venv.warming behind: the build's children have had the signal too,
-# and a shell runs its traps only after the command it waits for has ended. A SIGKILL can't be trapped: the next run clears it.
+# Whatever ends this leaves no .venv.warming behind: at the limit `timeout` signals the whole group, so uv and the build end
+# at once, and then the trap runs. A SIGKILL can't be trapped: the next run clears it.
 cleanup() { rm -rf -- "$w" "$tmp"; }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
@@ -64,7 +65,7 @@ case "$uv" in /usr/games/* | */winfer-os/*) exit 1 ;; esac
 
 # What the sibling has: name==version lines, and editable installs of folders in the repository. Anything else (a
 # git or file install, a folder outside the repository) can't be made the same offline, so it's left alone.
-timeout 5 "$uv" pip freeze --python "$sibs/.venv" > "$tmp/freeze" 2>/dev/null || exit 1
+"$uv" pip freeze --python "$sibs/.venv" > "$tmp/freeze" 2>/dev/null || exit 1
 grep -v -e '==' -e '^-e file://' "$tmp/freeze" && exit 1
 grep '==' "$tmp/freeze" | sort > "$tmp/pins"
 : > "$tmp/editable"; : > "$tmp/expected"
@@ -93,35 +94,35 @@ build() {
     best=""; least=-1
     for flags in "" "--all-groups" "--all-extras" "--all-extras --all-groups" "--all-packages" "--all-packages --all-groups" "--all-packages --all-extras --all-groups"; do
       # shellcheck disable=SC2086 # the flags are words of their own
-      timeout 5 "$uv" export --frozen --no-hashes --no-emit-workspace --no-emit-project $flags 2>/dev/null |
+      "$uv" export --frozen --no-hashes --no-emit-workspace --no-emit-project $flags 2>/dev/null |
         grep '==' | sed 's/ *;.*$//' | sort > "$tmp/export" || continue
       n="$(comm -3 "$tmp/pins" "$tmp/export" | wc -l)"
       if [ "$least" -lt 0 ] || [ "$n" -lt "$least" ]; then least="$n"; best="$flags"; fi
     done
     [ "$least" -ge 0 ] || return 1
     # shellcheck disable=SC2086
-    (cd "$new" && UV_PROJECT_ENVIRONMENT="$w" timeout 10 "$uv" sync --frozen --offline --no-progress $best >/dev/null 2>&1) || return 1
+    (cd "$new" && UV_PROJECT_ENVIRONMENT="$w" "$uv" sync --frozen --offline --no-progress $best >/dev/null 2>&1) || return 1
   else
-    timeout 10 "$uv" venv -q --python "$py" "$w" || return 1
+    "$uv" venv -q --python "$py" "$w" || return 1
   fi
   [ -x "$w/bin/python" ] || return 1
 
   # What's still different: packages the sibling has beyond the lock file (installed by hand, say), and any others.
-  timeout 5 "$uv" pip freeze --python "$w/bin/python" 2>/dev/null | grep '==' | sort > "$tmp/have" || return 1
+  "$uv" pip freeze --python "$w/bin/python" 2>/dev/null | grep '==' | sort > "$tmp/have" || return 1
   comm -13 "$tmp/pins" "$tmp/have" | sed 's/==.*//' > "$tmp/remove"
   comm -23 "$tmp/pins" "$tmp/have" > "$tmp/add"
   if [ -s "$tmp/remove" ]; then
     # shellcheck disable=SC2046
-    timeout 10 "$uv" pip uninstall -q --python "$w/bin/python" $(cat "$tmp/remove") || return 1
+    "$uv" pip uninstall -q --python "$w/bin/python" $(cat "$tmp/remove") || return 1
   fi
   if [ -s "$tmp/add" ]; then
-    timeout 10 "$uv" pip install -q --offline --no-deps --python "$w/bin/python" -r "$tmp/add" || return 1
+    "$uv" pip install -q --offline --no-deps --python "$w/bin/python" -r "$tmp/add" || return 1
   fi
   # The projects installed in place, where the lock file didn't install them.
-  timeout 5 "$uv" pip freeze --python "$w/bin/python" 2>/dev/null | grep '^-e file://' | sort > "$tmp/have-e" || return 1
+  "$uv" pip freeze --python "$w/bin/python" 2>/dev/null | grep '^-e file://' | sort > "$tmp/have-e" || return 1
   while IFS= read -r path; do
     grep -qxF -- "-e file://$(url "$path")" "$tmp/have-e" && continue
-    timeout 10 "$uv" pip install -q --offline --no-deps --python "$w/bin/python" -e "$path" || return 1
+    "$uv" pip install -q --offline --no-deps --python "$w/bin/python" -e "$path" || return 1
   done < "$tmp/editable"
   return 0
 }
@@ -130,7 +131,7 @@ rm -rf -- "$w"
 build || { rm -rf -- "$w"; export UV_LINK_MODE=copy; build || exit 1; }
 
 # The same packages as the sibling's, under the new worktree's paths. Anything else is a mismatch.
-timeout 5 "$uv" pip freeze --python "$w/bin/python" 2>/dev/null | sort > "$tmp/got" || exit 1
+"$uv" pip freeze --python "$w/bin/python" 2>/dev/null | sort > "$tmp/got" || exit 1
 cmp -s -- "$tmp/expected" "$tmp/got" || exit 1
 
 # The build's own path in its scripts and activation files, changed to the final one, before the rename.
