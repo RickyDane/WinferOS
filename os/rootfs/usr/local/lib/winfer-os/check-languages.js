@@ -11,6 +11,19 @@ const read = (f) => { try { return fs.readFileSync(f, 'utf8') } catch { return '
 const has = (...p) => fs.existsSync(path.join(...p))
 const unique = (l) => [...new Set(l)]
 const output = (cwd, cmd, ...args) => spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 2 ** 28 }).stdout ?? ''
+// The files git knows or would add, by pathspecs. Outside git (a new folder, a copy) the same names from a walk: with git's
+// 'nothing' the Python, Go and Ruby checks found no files and passed over their tests without a word.
+const known = new Map()
+function inGit(dir) {
+  if (!known.has(dir)) known.set(dir, spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: dir, encoding: 'utf8' }).status === 0)
+  return known.get(dir)
+}
+function listed(dir, ...globs) {
+  if (inGit(dir)) return output(dir, 'git', 'ls-files', '-z', '-co', '--exclude-standard', '--', ...globs).split('\0').filter(Boolean)
+  const fits = globs.map((g) => new RegExp(`^${g.split('*').map(escape).join('.*')}$`))
+  return output(dir, 'find', '.', '-type', 'd', '(', ...['node_modules', '.git', '.venv', 'venv', '__pycache__', 'target', 'dist', 'build'].flatMap((n, i) => [...(i ? ['-o'] : []), '-name', n]), ')', '-prune', '-o', '-type', 'f', '-print0').split('\0')
+    .map((f) => f.slice(2)).filter((f) => f && fits.some((re) => re.test(f)))
+}
 const inside = (dir, f) => f === dir || f.startsWith(dir.endsWith('/') ? dir : `${dir}/`)
 const escape = (s) => s.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')
 
@@ -23,7 +36,7 @@ const EXAMPLE = /(^|\/)(examples?|samples?|demos?|bench(marks?)?)(\/|$)/i
 // Files that many projects have without being one of that language: a Makefile counts for C with C sources and nothing else
 // in its folder, a Gemfile with Ruby files beside it (a documentation site has none).
 const LATER = ['java', 'php', 'ruby', 'cpp']
-const sources = (dir, ...globs) => output(dir, 'git', 'ls-files', '-co', '--exclude-standard', '--', ...globs).trim() !== ''
+const sources = (dir, ...globs) => listed(dir, ...globs).length > 0
 function marksOf(l, dir) {
   const found = MARKERS[l].filter((m) => has(dir, m))
   if (!found.length) return found
@@ -34,7 +47,7 @@ function marksOf(l, dir) {
 const languagesIn = (dir) => Object.keys(MARKERS).filter((l) => marksOf(l, dir).length)
 const above = (dir, top) => { const out = []; for (let d = dir; inside(top, d); d = path.dirname(d)) { out.push(d); if (path.dirname(d) === d) break } return out }
 // The files of these names that git knows or would add.
-const named = (dir, names) => output(dir, 'git', 'ls-files', '-z', '-co', '--exclude-standard', '--', ...names.flatMap((n) => [n, `*/${n}`])).split('\0').filter((f) => f && has(dir, f) && !MATERIAL.test(path.dirname(f)))
+const named = (dir, names) => listed(dir, ...names.flatMap((n) => [n, `*/${n}`])).filter((f) => has(dir, f) && !MATERIAL.test(path.dirname(f)))
 
 // The folder of the project a file belongs to, at most the repository's. A list of packages alone makes none
 // if there's a project around it.
@@ -232,7 +245,7 @@ function goUsers(dir, top) {
 
 function go({ dir, top, changed, all, fix }) {
   // go itself leaves these folders out, too.
-  const files = (all ? output(dir, 'git', 'ls-files', '-z', '-co', '--exclude-standard', '*.go').split('\0') : changed.filter((f) => f.endsWith('.go')).map((f) => path.relative(dir, f))).filter((f) => f && has(dir, f) && !/(^|\/)(vendor|testdata)\//.test(f))
+  const files = (all ? listed(dir, '*.go') : changed.filter((f) => f.endsWith('.go')).map((f) => path.relative(dir, f))).filter((f) => f && has(dir, f) && !/(^|\/)(vendor|testdata)\//.test(f))
   const missing = []
   // go runs only the tests whose package or its imports changed, and knows the results of the others.
   const test = (cwd) => ({ cwd, cmd: 'go', args: ['test', './...'], all: true, count: (o) => `${(o.match(/^ok\s/gm) ?? []).length} packages`, trim: (o) => o.split('\n').filter((l) => !/^(ok|\?)\s/.test(l)).join('\n') })
@@ -259,7 +272,7 @@ function python({ dir, top, changed, all, fix }) {
   const lacks = (name, cmd) => { missing.push({ name, why: `the project uses ${cmd}, which isn't in a .venv here or in PATH`, minor: name === 'lint' || name === 'format' }) }
   const place = (a) => !a.startsWith('-') && (a.endsWith('.py') ? has(dir, a) : has(dir, a) && fs.statSync(path.join(dir, a)).isDirectory())
 
-  const files = output(dir, 'git', 'ls-files', '-z', '-co', '--exclude-standard', '*.py', '*.pyi').split('\0').filter((f) => f && has(dir, f))
+  const files = listed(dir, '*.py', '*.pyi').filter((f) => f && has(dir, f))
   const mine = changed.filter((f) => /\.pyi?$/.test(f)).map((f) => path.relative(dir, f)), there = mine.filter((f) => has(dir, f))
 
   const pytest = section('pytest(\\.ini_options)?'), names = pytest?.match(/^\s*python_files\s*=\s*(\[[^\]]*\]|.*(?:\n[ \t]+\S.*)*)/m)?.[1]
