@@ -41,7 +41,7 @@ jobs:
       - name: Compare them with GNU's
         # Debian 13's, which they replace. As a user, as root may read everything.
         run: |
-          docker run --rm --tmpfs /dev/shm:rw,noatime,mode=1777,size=1g -v "$PWD:/src:ro" debian:13 sh -c '
+          docker run --rm --tmpfs /dev/shm:rw,noatime,mode=1777,size=1g --tmpfs /small:rw,mode=1777,size=4m -e SMALL=/small -v "$PWD:/src:ro" debian:13 sh -c '
             set -e
             apt-get -qq update
             apt-get -qq install -y --no-install-recommends python3 tzdata >/dev/null

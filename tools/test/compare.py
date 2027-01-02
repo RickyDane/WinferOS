@@ -70,7 +70,9 @@ def sort(r):
         p = lambda r: str(r.choice([1, 1, 2, 2, 3, 0 if r.random() < .05 else 1])) + r.choice(['', '', '.1', '.2', '.3', '.0' if r.random() < .3 else ''])
         m = lambda r: ''.join(r.choice(M.replace('R', '')) for _ in range(r.choice([0, 0, 1, 1, 2])))
         return p(r) + m(r) + (',' + p(r) + m(r) if r.random() < .6 else '')
-    return some(r, ['-b', '-d', '-f', '-g', '-i', '-M', '-h', '-n', '-r', '-V', '-s', '-u', '-z', '-m', '-c', '-C', '--sort=version', '--sort=x', '--check=quiet', '--parallel=2', '-S1M', '--batch-size=3', '--files0-from=files0'], .06) + some(r, [lambda r: ['-k', key(r)], lambda r: '-k' + key(r)], .35) + some(r, [lambda r: '-t' + r.choice([':', ' ', 'o', '\\0', 'é', 'ab', ''])], .25) + some(r, [['-o', 'out'], ['-o', 'nums']], .04) + files(r)
+    # With so little memory nothing fits: half of the calls go through a temporary file, and with SPILL=1 all.
+    small = ['-S' + r.choice(['0', '1b', '7b', '40b', '300b', '2K'])] + r.choice([[], [], ['--batch-size=2'], ['--batch-size=3']]) if os.environ.get('SPILL') or r.random() < .5 else r.choice([[], [], ['-S1M']])
+    return small + some(r, ['-b', '-d', '-f', '-g', '-i', '-M', '-h', '-n', '-r', '-V', '-s', '-u', '-z', '-m', '-c', '-C', '--sort=version', '--sort=x', '--check=quiet', '--parallel=2', '--files0-from=files0'], .06) + some(r, [lambda r: ['-k', key(r)], lambda r: '-k' + key(r)], .35) + some(r, [lambda r: '-t' + r.choice([':', ' ', 'o', '\\0', 'é', 'ab', ''])], .25) + some(r, [['-o', 'out'], ['-o', 'nums']], .04) + files(r)
 def grep(r):
     e = r.random(); a = []
     e = False if e < .45 else True
