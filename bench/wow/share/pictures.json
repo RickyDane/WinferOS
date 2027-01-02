@@ -1,0 +1,159 @@
+[
+ {
+  "id": "main",
+  "file": "card-main",
+  "shapes": [
+   "tall",
+   "wide"
+  ],
+  "name": "The main picture",
+  "alt": {
+   "en": "Bar charts, lowest first. Tool calls per task, −52% – WinferOS 2.2: 2.0; macOS: 4.3. Tokens per task, −31% – WinferOS 2.2: 74k; macOS: 107k. Time per task, −31% – WinferOS 2.2: 19.0 s; macOS: 27.6 s. Cost per task, −15% – WinferOS 2.2: 9.0¢; macOS: 10.5¢. New npm worktree (vs npm ci) – WinferOS: 0.24 s; macOS: 2.01 s; Debian 13: 2.69 s; Windows 11: 27.1 s. Disk, 5 worktrees (vs npm ci) – WinferOS: 85 MB; Windows 11: 828 MB; Debian 13: 1.1 GB; macOS: 1.1 GB. Search node_modules (built-in) – WinferOS: 22 ms; Debian 13: 0.13 s; Windows 11: 1.08 s; macOS: 1.18 s. git status – WinferOS: 1.6 ms; Debian 13: 2.0 ms; macOS: 22 ms; Windows 11: 48 ms. Check an edit (vs all tests) – WinferOS: 3.79 s; macOS: 6.83 s; Debian 13: 13.7 s; Windows 11: 26.4 s. Check output (vs all tests) – WinferOS: 527 chars; Debian 13: 9,778 chars; Windows 11: 10,578 chars; macOS: 10,578 chars. The agents ran on two different computers, a cloud server and a MacBook; the rest on one MacBook. Agent results for Windows 11 and Debian 13 are coming soon.",
+   "de": "Balkendiagramme, das Niedrigste zuerst. Tool-Aufrufe pro Aufgabe, −52 % – WinferOS 2.2: 2,0; macOS: 4,3. Tokens pro Aufgabe, −31 % – WinferOS 2.2: 74 Tausend; macOS: 107 Tausend. Zeit pro Aufgabe, −31 % – WinferOS 2.2: 19,0 s; macOS: 27,6 s. Kosten pro Aufgabe, zu Listenpreisen, −15 % – WinferOS 2.2: 9,0 ¢; macOS: 10,5 ¢. Neuer npm-Worktree, bereit zum Testen (andere: npm ci) – WinferOS: 0,24 s; macOS: 2,01 s; Debian 13: 2,69 s; Windows 11: 27,1 s. Speicherplatz für fünf npm-Worktrees (andere: npm ci) – WinferOS: 85 MB; Windows 11: 828 MB; Debian 13: 1,1 GB; macOS: 1,1 GB. node_modules durchsuchen, mit eingebauten Werkzeugen – WinferOS: 22 ms; Debian 13: 0,13 s; Windows 11: 1,08 s; macOS: 1,18 s. git status – WinferOS: 1,6 ms; Debian 13: 2,0 ms; macOS: 22 ms; Windows 11: 48 ms. Eine Änderung prüfen (andere: alle Tests) – WinferOS: 3,79 s; macOS: 6,83 s; Debian 13: 13,7 s; Windows 11: 26,4 s. Ausgabe der Prüfung (andere: alle Tests) – WinferOS: 527 Zeichen; Debian 13: 9.778 Zeichen; Windows 11: 10.578 Zeichen; macOS: 10.578 Zeichen. Die Agenten liefen auf zwei verschiedenen Rechnern, einem Cloud-Server und einem MacBook, alles andere auf einem MacBook. Die Agenten-Ergebnisse für Windows 11 und Debian 13 folgen."
+  },
+  "caption": {
+   "en": "What changes for coding agents on WinferOS: fewer tool calls and tokens, and less waiting.",
+   "de": "Was sich für Coding-Agenten auf WinferOS ändert: weniger Tool-Aufrufe, weniger Tokens, weniger Warten."
+  },
+  "note": {
+   "en": "New npm worktree (vs npm ci) – By hand: Debian 13 0.26 s · macOS 2.35 s. Disk, 5 worktrees (vs npm ci) – By hand: macOS 62 MB · Debian 13 1.1 GB. Search node_modules (built-in) – ripgrep: 21 ms · Debian 13 26 ms · macOS 0.21 s. git status – Most of this gain is Linux's. Check an edit (vs all tests) – Same checks: macOS 5.76 s · Debian 13 8.54 s. Check output (vs all tests) – Same checks: Debian 13 4,726 · macOS 5,144.",
+   "de": "Neuer npm-Worktree, bereit zum Testen (andere: npm ci) – Von Hand kopiert: Debian 13 0,26 s · macOS 2,35 s. Speicherplatz für fünf npm-Worktrees (andere: npm ci) – Von Hand kopiert: macOS 62 MB · Debian 13 1,1 GB. node_modules durchsuchen, mit eingebauten Werkzeugen – ripgrep: 21 ms · Debian 13 26 ms · macOS 0,21 s. git status – Der größte Teil dieses Gewinns kommt von Linux. Eine Änderung prüfen (andere: alle Tests) – Dieselben Prüfungen: macOS 5,76 s · Debian 13 8,54 s. Ausgabe der Prüfung (andere: alle Tests) – Dieselben Prüfungen: Debian 13 4.726 · macOS 5.144.",
+   "measured": "Speed: medians of 10 to 30 runs, 2027-01-01. WinferOS 2.3-60a114b in a VM with 4 CPUs, 8 GB; macOS 27.2.1 natively, without a VM, on all 10 cores and with 32 GB; Debian 13 in a VM of the same size; Windows 11 (NTFS, Defender on) in a Parallels VM of the same size. Apple M1 Pro, same computer for all. npm worktree: axios, 631 packages, from a warm cache. By hand: cp -a on Debian, cp -c on macOS. Check: jotai, related tests against pnpm test. Search: grep, on Windows findstr; ripgrep 14.1.1 on WinferOS and Debian 13, 16.0.0 on macOS and Windows 11. Agents: 71 tasks, 426 runs, median per task, then the average; Claude Sonnet 5.6, high effort; list prices. Cloud server: 10 vCPUs, 32 GB. Passed: WinferOS 212 of 213, macOS 213 of 213. github.com/RickyDane/WinferOS"
+  }
+ },
+ {
+  "id": "worktrees",
+  "file": "card",
+  "shapes": [
+   "wide",
+   "square"
+  ],
+  "name": "Worktrees",
+  "alt": {
+   "en": "Bar charts, lowest first. New npm worktree, ready to test (others: npm ci) – WinferOS: 0.24 s; macOS: 2.01 s; Debian 13: 2.69 s; Windows 11: 27.1 s. Search node_modules, built-in tools – WinferOS: 22 ms; Debian 13: 0.13 s; Windows 11: 1.08 s; macOS: 1.18 s. Five npm worktrees (others: npm ci) – WinferOS: 1.23 s; Debian 13: 5.26 s; macOS: 7.92 s; Windows 11: 88.6 s.",
+   "de": "Balkendiagramme, das Niedrigste zuerst. Neuer npm-Worktree, bereit zum Testen (andere: npm ci) – WinferOS: 0,24 s; macOS: 2,01 s; Debian 13: 2,69 s; Windows 11: 27,1 s. node_modules durchsuchen, mit eingebauten Werkzeugen – WinferOS: 22 ms; Debian 13: 0,13 s; Windows 11: 1,08 s; macOS: 1,18 s. Fünf npm-Worktrees gleichzeitig (andere: npm ci) – WinferOS: 1,23 s; Debian 13: 5,26 s; macOS: 7,92 s; Windows 11: 88,6 s."
+  },
+  "caption": {
+   "en": "A new worktree is ready to test at once, as WinferOS fills it from the main checkout.",
+   "de": "Ein neuer Worktree ist sofort bereit zum Testen, denn WinferOS füllt ihn aus dem Haupt-Checkout."
+  }
+ },
+ {
+  "id": "agents",
+  "file": "card-agents",
+  "shapes": [
+   "wide",
+   "square"
+  ],
+  "name": "Agents at work",
+  "alt": {
+   "en": "Bar charts, lowest first. Tool calls per task, −52% – WinferOS 2.2: 2.0; macOS: 4.3. Time per task, −31% – WinferOS 2.2: 19.0 s; macOS: 27.6 s. Tokens per task, −31% – WinferOS 2.2: 74k; macOS: 107k. Cost per task, at list prices, −15% – WinferOS 2.2: 9.0¢; macOS: 10.5¢. Two different computers, a cloud server and a MacBook. Agent results for Windows 11 and Debian 13 are coming soon.",
+   "de": "Balkendiagramme, das Niedrigste zuerst. Tool-Aufrufe pro Aufgabe, −52 % – WinferOS 2.2: 2,0; macOS: 4,3. Zeit pro Aufgabe, −31 % – WinferOS 2.2: 19,0 s; macOS: 27,6 s. Tokens pro Aufgabe, −31 % – WinferOS 2.2: 74 Tausend; macOS: 107 Tausend. Kosten pro Aufgabe, zu Listenpreisen, −15 % – WinferOS 2.2: 9,0 ¢; macOS: 10,5 ¢. Zwei verschiedene Rechner, ein Cloud-Server und ein MacBook. Die Agenten-Ergebnisse für Windows 11 und Debian 13 folgen."
+  },
+  "caption": {
+   "en": "The same tasks with Claude Code, on WinferOS 2.2 and on macOS. Two different computers.",
+   "de": "Dieselben Aufgaben mit Claude Code, auf WinferOS 2.2 und auf macOS. Zwei verschiedene Rechner."
+  }
+ },
+ {
+  "id": "windows",
+  "file": "card-windows",
+  "shapes": [
+   "wide",
+   "square"
+  ],
+  "name": "Against Windows 11",
+  "alt": {
+   "en": "Bar charts, lowest first. New npm worktree, ready to test – WinferOS: 0.24 s; Windows, robocopy: 3.83 s; Windows, npm ci: 27.1 s. New pnpm worktree, ready to test – WinferOS: 1.43 s; WinferOS, pnpm install: 2.19 s; Windows, pnpm install: 27.2 s. Search node_modules – WinferOS, ripgrep: 21 ms; WinferOS, grep: 22 ms; Windows, ripgrep: 0.44 s; Windows, findstr: 1.08 s. Check after an edit – WinferOS: 3.79 s; Windows, same checks: 15.2 s; Windows, pnpm test: 26.4 s. git status – WinferOS: 1.6 ms; Debian 13: 2.0 ms; Windows 11: 48 ms.",
+   "de": "Balkendiagramme, das Niedrigste zuerst. Neuer npm-Worktree, bereit zum Testen – WinferOS: 0,24 s; Windows, robocopy: 3,83 s; Windows, npm ci: 27,1 s. Neuer pnpm-Worktree, bereit zum Testen – WinferOS: 1,43 s; WinferOS, pnpm install: 2,19 s; Windows, pnpm install: 27,2 s. node_modules durchsuchen – WinferOS, ripgrep: 21 ms; WinferOS, grep: 22 ms; Windows, ripgrep: 0,44 s; Windows, findstr: 1,08 s. Eine Änderung prüfen – WinferOS: 3,79 s; Windows, dieselben Prüfungen: 15,2 s; Windows, pnpm test: 26,4 s. git status – WinferOS: 1,6 ms; Debian 13: 2,0 ms; Windows 11: 48 ms."
+  },
+  "caption": {
+   "en": "WinferOS and Windows 11, each in a VM of the same size on the same Mac.",
+   "de": "WinferOS und Windows 11, jeweils in einer gleich großen VM auf demselben Mac."
+  }
+ },
+ {
+  "id": "everyday",
+  "file": "card-everyday",
+  "shapes": [
+   "wide",
+   "square"
+  ],
+  "name": "Everyday work",
+  "alt": {
+   "en": "Bar charts, lowest first. New pnpm worktree, ready to test – WinferOS: 1.43 s; Debian 13: 1.82 s; macOS: 5.76 s; Windows 11: 27.2 s. Check after an edit (others: pnpm test, all tests) – WinferOS: 3.79 s; macOS: 6.83 s; Debian 13: 13.7 s; Windows 11: 26.4 s. Disk space for five npm worktrees (others: npm ci) – macOS, cp -c: 62 MB; WinferOS: 85 MB; Windows 11: 828 MB; Debian 13: 1.1 GB; macOS: 1.1 GB. git status – WinferOS: 1.6 ms; Debian 13: 2.0 ms; macOS: 22 ms; Windows 11: 48 ms.",
+   "de": "Balkendiagramme, das Niedrigste zuerst. Neuer pnpm-Worktree, bereit zum Testen – WinferOS: 1,43 s; Debian 13: 1,82 s; macOS: 5,76 s; Windows 11: 27,2 s. Eine Änderung prüfen (andere: alle Tests) – WinferOS: 3,79 s; macOS: 6,83 s; Debian 13: 13,7 s; Windows 11: 26,4 s. Speicherplatz für fünf npm-Worktrees (andere: npm ci) – macOS, cp -c: 62 MB; WinferOS: 85 MB; Windows 11: 828 MB; Debian 13: 1,1 GB; macOS: 1,1 GB. git status – WinferOS: 1,6 ms; Debian 13: 2,0 ms; macOS: 22 ms; Windows 11: 48 ms."
+  },
+  "caption": {
+   "en": "Worktrees, checks, disk space and git on four systems.",
+   "de": "Worktrees, Prüfungen, Speicherplatz und git auf vier Systemen."
+  }
+ },
+ {
+  "id": "machines",
+  "file": "card-machines",
+  "shapes": [
+   "wide",
+   "square"
+  ],
+  "name": "Machines",
+  "alt": {
+   "en": "Bar charts, lowest first. A new machine, ready for agents – WinferOS: 21.9 s; Debian 13: 35.7 s. Start the VM and run a command – WinferOS: 2.93 s; Debian 13: 6.39 s.",
+   "de": "Balkendiagramme, das Niedrigste zuerst. Eine neue Maschine, bereit für Agenten – WinferOS: 21,9 s; Debian 13: 35,7 s. VM starten und einen Befehl ausführen – WinferOS: 2,93 s; Debian 13: 6,39 s."
+  },
+  "caption": {
+   "en": "From a disk image to a machine on which agents can work.",
+   "de": "Vom Festplatten-Image zur Maschine, auf der Agenten arbeiten können."
+  }
+ },
+ {
+  "id": "overview",
+  "file": "card-overview",
+  "shapes": [
+   "wide",
+   "square"
+  ],
+  "name": "Overview",
+  "alt": {
+   "en": "WinferOS in numbers. New npm worktree – 0.24 s vs 2.01 s, npm ci on macOS. Search node_modules – 22 ms vs 1.18 s, grep on macOS. Disk for five worktrees – 85 MB vs 1.1 GB, npm ci on macOS. Check after an edit – 3.79 s vs 6.83 s, pnpm test on macOS. Check output to read – 527 vs 10,578 characters, pnpm test on macOS. Tool calls per task, −52% – 2.0 vs 4.3, Claude Code on macOS. Time per task, −31% – 19.0 s vs 27.6 s, Claude Code on macOS. Start the VM – 2.93 s vs 6.39 s, Debian 13.",
+   "de": "WinferOS in Zahlen. Neuer npm-Worktree, bereit zum Testen – 0,24 s gegen 2,01 s, npm ci auf macOS. node_modules durchsuchen – 22 ms gegen 1,18 s, grep auf macOS. Speicherplatz für fünf npm-Worktrees – 85 MB gegen 1,1 GB, npm ci auf macOS. Eine Änderung prüfen – 3,79 s gegen 6,83 s, pnpm test auf macOS. Ausgabe der Prüfung – 527 gegen 10.578 Zeichen, pnpm test auf macOS. Tool-Aufrufe pro Aufgabe, −52 % – 2,0 gegen 4,3, Claude Code auf macOS. Zeit pro Aufgabe, −31 % – 19,0 s gegen 27,6 s, Claude Code auf macOS. VM starten und einen Befehl ausführen – 2,93 s gegen 6,39 s, Debian 13."
+  },
+  "caption": {
+   "en": "The most important numbers, each with what it's compared with.",
+   "de": "Die wichtigsten Zahlen, jede mit dem, womit sie verglichen wird."
+  }
+ },
+ {
+  "id": "five",
+  "file": "card-five",
+  "shapes": [
+   "wide",
+   "square"
+  ],
+  "name": "Five comparisons",
+  "alt": {
+   "en": "Bar charts, lowest first. New npm worktree, ready to test (others: npm ci) – WinferOS: 0.24 s; macOS: 2.01 s; Debian 13: 2.69 s; Windows 11: 27.1 s. New pnpm worktree, ready to test – WinferOS: 1.43 s; Debian 13: 1.82 s; macOS: 5.76 s; Windows 11: 27.2 s. Search node_modules, built-in tools – WinferOS: 22 ms; Debian 13: 0.13 s; Windows 11: 1.08 s; macOS: 1.18 s. Check after an edit (others: pnpm test, all tests) – WinferOS: 3.79 s; macOS: 6.83 s; Debian 13: 13.7 s; Windows 11: 26.4 s. git status – WinferOS: 1.6 ms; Debian 13: 2.0 ms; macOS: 22 ms; Windows 11: 48 ms.",
+   "de": "Balkendiagramme, das Niedrigste zuerst. Neuer npm-Worktree, bereit zum Testen (andere: npm ci) – WinferOS: 0,24 s; macOS: 2,01 s; Debian 13: 2,69 s; Windows 11: 27,1 s. Neuer pnpm-Worktree, bereit zum Testen – WinferOS: 1,43 s; Debian 13: 1,82 s; macOS: 5,76 s; Windows 11: 27,2 s. node_modules durchsuchen, mit eingebauten Werkzeugen – WinferOS: 22 ms; Debian 13: 0,13 s; Windows 11: 1,08 s; macOS: 1,18 s. Eine Änderung prüfen (andere: alle Tests) – WinferOS: 3,79 s; macOS: 6,83 s; Debian 13: 13,7 s; Windows 11: 26,4 s. git status – WinferOS: 1,6 ms; Debian 13: 2,0 ms; macOS: 22 ms; Windows 11: 48 ms."
+  },
+  "caption": {
+   "en": "Five everyday jobs on four systems, fastest first.",
+   "de": "Fünf alltägliche Aufgaben auf vier Systemen, das schnellste zuerst."
+  }
+ },
+ {
+  "id": "all",
+  "file": "card-all",
+  "shapes": [
+   "tall"
+  ],
+  "name": "All measurements",
+  "alt": {
+   "en": "Bar charts of all 20 tests, most of them on WinferOS, macOS, Debian 13 and Windows 11. 5 of them. New npm worktree, ready to test – WinferOS: 0.24 s; macOS: 2.01 s; Debian 13: 2.69 s; Windows 11: 27.1 s. Five npm worktrees at once – WinferOS: 1.23 s; Debian 13: 5.26 s; macOS: 7.92 s; Windows 11: 88.6 s. Search a node_modules – WinferOS: 22 ms; Debian 13: 0.13 s; Windows 11: 1.08 s; macOS: 1.18 s. Check a one-file change – WinferOS: 3.79 s; macOS: 6.83 s; Debian 13: 13.7 s; Windows 11: 26.4 s. git status – WinferOS: 1.6 ms; Debian 13: 2.0 ms; macOS: 22 ms; Windows 11: 48 ms.",
+   "de": "Balkendiagramme aller 20 Tests, die meisten auf WinferOS, macOS, Debian 13 und Windows 11. 5 davon. Neuer npm-Worktree, bereit zum Testen (andere: npm ci) – WinferOS: 0,24 s; macOS: 2,01 s; Debian 13: 2,69 s; Windows 11: 27,1 s. Fünf npm-Worktrees gleichzeitig (andere: npm ci) – WinferOS: 1,23 s; Debian 13: 5,26 s; macOS: 7,92 s; Windows 11: 88,6 s. node_modules durchsuchen, mit eingebauten Werkzeugen – WinferOS: 22 ms; Debian 13: 0,13 s; Windows 11: 1,08 s; macOS: 1,18 s. Eine Änderung prüfen (andere: alle Tests) – WinferOS: 3,79 s; macOS: 6,83 s; Debian 13: 13,7 s; Windows 11: 26,4 s. git status – WinferOS: 1,6 ms; Debian 13: 2,0 ms; macOS: 22 ms; Windows 11: 48 ms."
+  },
+  "caption": {
+   "en": "Everything that was measured, also where WinferOS isn't ahead.",
+   "de": "Alles, was gemessen wurde, auch wo WinferOS nicht vorn liegt."
+  }
+ }
+]

@@ -1,0 +1,3105 @@
+{
+ "schema": 1,
+ "system": "debian",
+ "trial": false,
+ "rounds": [
+  {
+   "started": "2027-01-01T19:40:12Z",
+   "trial": false,
+   "hands_not_checked": "the app Caffeine, which was to stay open, fakes input every 120 s",
+   "computer": {
+    "cpu": "Apple M1 Pro",
+    "cores": 10,
+    "memory_gb": 32,
+    "os": "macOS 27.2.1"
+   },
+   "before": {
+    "at": "2027-01-01T19:40:12Z",
+    "load": 2.55,
+    "idle_percent": 93.0,
+    "untouched_for_s": 64,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms": 0,
+   "parallels_service": false,
+   "tests": {
+    "vm_ready": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:40:15Z",
+     "variants": {
+      "limactl": {
+       "command": "limactl start, apt-get, the agents' installers",
+       "samples": [
+        {
+         "s": 38.236,
+         "at": "2027-01-01T19:40:15Z",
+         "load": 3.04,
+         "extra": {
+          "parts": {
+           "vm": 9.5,
+           "packages": 16.33,
+           "agents": 12.33,
+           "check": 0.07
+          },
+          "answers": [
+           "2.1.358 (Claude Code)",
+           "codex-cli 0.180.0",
+           "git version 2.47.3",
+           "v24.24.0",
+           "ripgrep 14.1.1"
+          ]
+         }
+        },
+        {
+         "s": 34.586,
+         "at": "2027-01-01T19:40:53Z",
+         "load": 2.91,
+         "extra": {
+          "parts": {
+           "vm": 8.76,
+           "packages": 16.02,
+           "agents": 9.74,
+           "check": 0.06
+          },
+          "answers": [
+           "2.1.358 (Claude Code)",
+           "codex-cli 0.180.0",
+           "git version 2.47.3",
+           "v24.24.0",
+           "ripgrep 14.1.1"
+          ]
+         }
+        },
+        {
+         "s": 35.905,
+         "at": "2027-01-01T19:41:28Z",
+         "load": 5.38,
+         "extra": {
+          "parts": {
+           "vm": 9.57,
+           "packages": 15.42,
+           "agents": 10.85,
+           "check": 0.07
+          },
+          "answers": [
+           "2.1.358 (Claude Code)",
+           "codex-cli 0.180.0",
+           "git version 2.47.3",
+           "v24.24.0",
+           "ripgrep 14.1.1"
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "vm_start": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:43:06Z",
+     "variants": {
+      "limactl": {
+       "command": "limactl start",
+       "samples": [
+        {
+         "s": 5.855,
+         "at": "2027-01-01T19:43:06Z",
+         "load": 2.86
+        },
+        {
+         "s": 6.884,
+         "at": "2027-01-01T19:43:17Z",
+         "load": 9.49
+        },
+        {
+         "s": 5.881,
+         "at": "2027-01-01T19:43:28Z",
+         "load": 8.41
+        },
+        {
+         "s": 6.88,
+         "at": "2027-01-01T19:43:37Z",
+         "load": 7.52
+        },
+        {
+         "s": 6.919,
+         "at": "2027-01-01T19:43:48Z",
+         "load": 6.51
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "worktree_npm": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:44:31Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add && npm ci",
+       "samples": [
+        {
+         "s": 2.63268,
+         "at": "2027-01-01T19:44:34Z",
+         "load": 0.54,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.67337,
+         "at": "2027-01-01T19:44:38Z",
+         "load": 0.57,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.82381,
+         "at": "2027-01-01T19:44:41Z",
+         "load": 0.69,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.67433,
+         "at": "2027-01-01T19:44:44Z",
+         "load": 0.69,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.67395,
+         "at": "2027-01-01T19:44:48Z",
+         "load": 0.95,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.70808,
+         "at": "2027-01-01T19:44:51Z",
+         "load": 1.28,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.70794,
+         "at": "2027-01-01T19:44:54Z",
+         "load": 1.28,
+         "extra": {
+          "files": 15199
+         }
+        }
+       ]
+      },
+      "copy": {
+       "command": "git worktree add, cp -a from the main checkout, by hand",
+       "samples": [
+        {
+         "s": 0.34261,
+         "at": "2027-01-01T19:44:37Z",
+         "load": 0.54,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.26373,
+         "at": "2027-01-01T19:44:41Z",
+         "load": 0.57,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.25505,
+         "at": "2027-01-01T19:44:44Z",
+         "load": 0.69,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.25792,
+         "at": "2027-01-01T19:44:47Z",
+         "load": 0.69,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.2517,
+         "at": "2027-01-01T19:44:51Z",
+         "load": 0.95,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.25472,
+         "at": "2027-01-01T19:44:54Z",
+         "load": 1.28,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.26046,
+         "at": "2027-01-01T19:44:57Z",
+         "load": 1.28,
+         "extra": {
+          "files": 15199
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_five": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:45:01Z",
+     "variants": {
+      "install": {
+       "command": "5 × git worktree add && npm ci",
+       "samples": [
+        {
+         "s": 5.51442,
+         "at": "2027-01-01T19:45:10Z",
+         "load": 5.0,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 5.25641,
+         "at": "2027-01-01T19:45:19Z",
+         "load": 5.74,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 5.20866,
+         "at": "2027-01-01T19:45:29Z",
+         "load": 5.81,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 5.13834,
+         "at": "2027-01-01T19:45:37Z",
+         "load": 6.17,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 5.13225,
+         "at": "2027-01-01T19:45:46Z",
+         "load": 6.16,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        }
+       ]
+      },
+      "copy": {
+       "command": "5 × git worktree add, cp -a from the main checkout, by hand",
+       "samples": [
+        {
+         "s": 0.66311,
+         "at": "2027-01-01T19:45:17Z",
+         "load": 4.84,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 0.65449,
+         "at": "2027-01-01T19:45:26Z",
+         "load": 5.36,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 0.67912,
+         "at": "2027-01-01T19:45:35Z",
+         "load": 5.81,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 0.65863,
+         "at": "2027-01-01T19:45:44Z",
+         "load": 6.17,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 0.6314,
+         "at": "2027-01-01T19:45:53Z",
+         "load": 5.83,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "worktree_pnpm": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:45:57Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add && pnpm install --offline --frozen-lockfile",
+       "samples": [
+        {
+         "s": 1.8184,
+         "at": "2027-01-01T19:46:00Z",
+         "load": 6.08,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 1.76358,
+         "at": "2027-01-01T19:46:03Z",
+         "load": 5.67,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 1.7096,
+         "at": "2027-01-01T19:46:05Z",
+         "load": 5.67,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 1.78581,
+         "at": "2027-01-01T19:46:08Z",
+         "load": 5.3,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 1.79432,
+         "at": "2027-01-01T19:46:11Z",
+         "load": 4.95,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 1.74409,
+         "at": "2027-01-01T19:46:13Z",
+         "load": 4.95,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 1.75356,
+         "at": "2027-01-01T19:46:16Z",
+         "load": 4.8,
+         "extra": {
+          "files": 77875
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_python": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:46:22Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add && uv sync --offline --frozen",
+       "samples": [
+        {
+         "s": 0.14322,
+         "at": "2027-01-01T19:46:23Z",
+         "load": 4.8,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.14104,
+         "at": "2027-01-01T19:46:23Z",
+         "load": 4.49,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.14364,
+         "at": "2027-01-01T19:46:23Z",
+         "load": 4.49,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.148,
+         "at": "2027-01-01T19:46:23Z",
+         "load": 4.49,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.14256,
+         "at": "2027-01-01T19:46:24Z",
+         "load": 4.49,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.14267,
+         "at": "2027-01-01T19:46:24Z",
+         "load": 4.49,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.14244,
+         "at": "2027-01-01T19:46:24Z",
+         "load": 4.49,
+         "extra": {
+          "files": 8277
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "copy": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:46:27Z",
+     "variants": {
+      "cp": {
+       "command": "cp -R",
+       "samples": [
+        {
+         "s": 0.21127,
+         "at": "2027-01-01T19:46:27Z",
+         "load": 4.49,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.20811,
+         "at": "2027-01-01T19:46:28Z",
+         "load": 4.49,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.20756,
+         "at": "2027-01-01T19:46:28Z",
+         "load": 4.21,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.21229,
+         "at": "2027-01-01T19:46:28Z",
+         "load": 4.21,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.20958,
+         "at": "2027-01-01T19:46:29Z",
+         "load": 4.21,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.2113,
+         "at": "2027-01-01T19:46:29Z",
+         "load": 4.21,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.21948,
+         "at": "2027-01-01T19:46:29Z",
+         "load": 4.21,
+         "extra": {
+          "files": 15199
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "delete": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:46:32Z",
+     "variants": {
+      "rm": {
+       "command": "rm -rf",
+       "samples": [
+        {
+         "s": 0.08136,
+         "at": "2027-01-01T19:46:32Z",
+         "load": 4.21
+        },
+        {
+         "s": 0.08241,
+         "at": "2027-01-01T19:46:32Z",
+         "load": 4.21
+        },
+        {
+         "s": 0.08187,
+         "at": "2027-01-01T19:46:33Z",
+         "load": 4.21
+        },
+        {
+         "s": 0.08098,
+         "at": "2027-01-01T19:46:33Z",
+         "load": 3.96
+        },
+        {
+         "s": 0.08155,
+         "at": "2027-01-01T19:46:33Z",
+         "load": 3.96
+        },
+        {
+         "s": 0.0804,
+         "at": "2027-01-01T19:46:33Z",
+         "load": 3.96
+        },
+        {
+         "s": 0.08104,
+         "at": "2027-01-01T19:46:34Z",
+         "load": 3.96
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:46:36Z",
+     "variants": {
+      "grep": {
+       "command": "grep -rnI createRequire node_modules",
+       "samples": [
+        {
+         "s": 0.13375,
+         "at": "2027-01-01T19:46:36Z",
+         "load": 3.96,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.13115,
+         "at": "2027-01-01T19:46:37Z",
+         "load": 3.96,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.13225,
+         "at": "2027-01-01T19:46:37Z",
+         "load": 3.96,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.13188,
+         "at": "2027-01-01T19:46:37Z",
+         "load": 3.96,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.13139,
+         "at": "2027-01-01T19:46:37Z",
+         "load": 3.96,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.13218,
+         "at": "2027-01-01T19:46:37Z",
+         "load": 3.96,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.13854,
+         "at": "2027-01-01T19:46:37Z",
+         "load": 3.96,
+         "extra": {
+          "lines": 122
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search_rg": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:46:40Z",
+     "variants": {
+      "rg": {
+       "command": "rg -uu -n createRequire node_modules",
+       "samples": [
+        {
+         "s": 0.02628,
+         "at": "2027-01-01T19:46:40Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02623,
+         "at": "2027-01-01T19:46:40Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.0252,
+         "at": "2027-01-01T19:46:40Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02569,
+         "at": "2027-01-01T19:46:40Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02688,
+         "at": "2027-01-01T19:46:40Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.03018,
+         "at": "2027-01-01T19:46:40Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02717,
+         "at": "2027-01-01T19:46:40Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02537,
+         "at": "2027-01-01T19:46:40Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02531,
+         "at": "2027-01-01T19:46:40Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02615,
+         "at": "2027-01-01T19:46:40Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 122
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "find": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:46:42Z",
+     "variants": {
+      "find": {
+       "command": "find . -name package.json",
+       "samples": [
+        {
+         "s": 0.01832,
+         "at": "2027-01-01T19:46:42Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01776,
+         "at": "2027-01-01T19:46:42Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01771,
+         "at": "2027-01-01T19:46:42Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01786,
+         "at": "2027-01-01T19:46:42Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01776,
+         "at": "2027-01-01T19:46:42Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.02004,
+         "at": "2027-01-01T19:46:42Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.02046,
+         "at": "2027-01-01T19:46:42Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01823,
+         "at": "2027-01-01T19:46:42Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01835,
+         "at": "2027-01-01T19:46:42Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01913,
+         "at": "2027-01-01T19:46:42Z",
+         "load": 3.64,
+         "extra": {
+          "lines": 684
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "check": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:46:45Z",
+     "variants": {
+      "all": {
+       "command": "pnpm test",
+       "samples": [
+        {
+         "s": 14.01149,
+         "at": "2027-01-01T19:47:07Z",
+         "load": 4.49,
+         "extra": {
+          "output_chars": 9777,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 13.87377,
+         "at": "2027-01-01T19:47:30Z",
+         "load": 5.24,
+         "extra": {
+          "output_chars": 9776,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 13.94904,
+         "at": "2027-01-01T19:47:53Z",
+         "load": 5.69,
+         "extra": {
+          "output_chars": 9776,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 13.68383,
+         "at": "2027-01-01T19:48:15Z",
+         "load": 5.94,
+         "extra": {
+          "output_chars": 9779,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 13.63255,
+         "at": "2027-01-01T19:48:37Z",
+         "load": 6.74,
+         "extra": {
+          "output_chars": 9779,
+          "tests_passed": 451
+         }
+        }
+       ]
+      },
+      "scoped": {
+       "command": "prettier, eslint, tsc and the related tests, by hand",
+       "samples": [
+        {
+         "s": 8.6556,
+         "at": "2027-01-01T19:47:21Z",
+         "load": 4.51,
+         "extra": {
+          "output_chars": 4727,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 8.6542,
+         "at": "2027-01-01T19:47:44Z",
+         "load": 5.14,
+         "extra": {
+          "output_chars": 4725,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 8.63114,
+         "at": "2027-01-01T19:48:07Z",
+         "load": 5.44,
+         "extra": {
+          "output_chars": 4725,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 8.54064,
+         "at": "2027-01-01T19:48:29Z",
+         "load": 5.71,
+         "extra": {
+          "output_chars": 4726,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 8.51884,
+         "at": "2027-01-01T19:48:51Z",
+         "load": 6.32,
+         "extra": {
+          "output_chars": 4727,
+          "tests_passed": 127
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "types": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:49:02Z",
+     "variants": {
+      "tsc": {
+       "command": "tsc --noEmit",
+       "samples": [
+        {
+         "s": 2.62486,
+         "at": "2027-01-01T19:49:05Z",
+         "load": 5.98
+        },
+        {
+         "s": 2.65491,
+         "at": "2027-01-01T19:49:07Z",
+         "load": 5.58
+        },
+        {
+         "s": 2.62374,
+         "at": "2027-01-01T19:49:10Z",
+         "load": 5.58
+        },
+        {
+         "s": 2.63159,
+         "at": "2027-01-01T19:49:12Z",
+         "load": 5.29
+        },
+        {
+         "s": 2.6149,
+         "at": "2027-01-01T19:49:15Z",
+         "load": 5.29
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "unit": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:49:20Z",
+     "variants": {
+      "vitest": {
+       "command": "vitest run",
+       "samples": [
+        {
+         "s": 9.26403,
+         "at": "2027-01-01T19:49:29Z",
+         "load": 5.75
+        },
+        {
+         "s": 9.26916,
+         "at": "2027-01-01T19:49:38Z",
+         "load": 5.53
+        },
+        {
+         "s": 9.35256,
+         "at": "2027-01-01T19:49:48Z",
+         "load": 5.39
+        },
+        {
+         "s": 9.18753,
+         "at": "2027-01-01T19:49:57Z",
+         "load": 5.48
+        },
+        {
+         "s": 9.25917,
+         "at": "2027-01-01T19:50:06Z",
+         "load": 5.33
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "git_status": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:50:18Z",
+     "variants": {
+      "git": {
+       "command": "git status --short",
+       "samples": [
+        {
+         "s": 0.00216,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00192,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00249,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00202,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00225,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00234,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00227,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00201,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00238,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00202,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00189,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00235,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00237,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00206,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        },
+        {
+         "s": 0.00225,
+         "at": "2027-01-01T19:50:18Z",
+         "load": 5.33
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "node_start": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:50:20Z",
+     "variants": {
+      "node": {
+       "command": "node -e 0",
+       "samples": [
+        {
+         "s": 0.01423,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.01446,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.01393,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.01394,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.01418,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.01368,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.01375,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.01424,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.0142,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.01317,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.01408,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.01727,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.01447,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.01413,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.01379,
+         "at": "2027-01-01T19:50:20Z",
+         "load": 4.91
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "shell_start": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:50:23Z",
+     "variants": {
+      "shell": {
+       "command": "bash -c true",
+       "samples": [
+        {
+         "s": 0.00068,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.00068,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.00099,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.0008,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.00069,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.00065,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.0006,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.00063,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.00061,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.00065,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.00059,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.00057,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.00059,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.00058,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        },
+        {
+         "s": 0.00058,
+         "at": "2027-01-01T19:50:23Z",
+         "load": 4.91
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "first_sqlite3": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:50:25Z",
+     "variants": {
+      "call": {
+       "command": "sqlite3 --version (not found), sudo apt-get install -y sqlite3, sqlite3 --version",
+       "samples": [
+        {
+         "s": 1.22211,
+         "at": "2027-01-01T19:50:25Z",
+         "load": 4.51,
+         "extra": {
+          "answer": "3.46.1 2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16",
+          "packages": 1
+         }
+        },
+        {
+         "s": 1.33081,
+         "at": "2027-01-01T19:50:27Z",
+         "load": 4.31,
+         "extra": {
+          "answer": "3.46.1 2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16",
+          "packages": 1
+         }
+        },
+        {
+         "s": 1.39175,
+         "at": "2027-01-01T19:50:29Z",
+         "load": 4.31,
+         "extra": {
+          "answer": "3.46.1 2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16",
+          "packages": 1
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "first_gcc": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:50:33Z",
+     "variants": {
+      "call": {
+       "command": "gcc --version (not found), sudo apt-get install -y gcc, gcc --version",
+       "samples": [
+        {
+         "s": 7.89849,
+         "at": "2027-01-01T19:50:33Z",
+         "load": 3.89,
+         "extra": {
+          "answer": "gcc (Debian 14.2.0-19) 14.2.0",
+          "packages": 35
+         }
+        },
+        {
+         "s": 6.20446,
+         "at": "2027-01-01T19:50:42Z",
+         "load": 3.37,
+         "extra": {
+          "answer": "gcc (Debian 14.2.0-19) 14.2.0",
+          "packages": 35
+         }
+        },
+        {
+         "s": 6.23892,
+         "at": "2027-01-01T19:50:50Z",
+         "load": 3.18,
+         "extra": {
+          "answer": "gcc (Debian 14.2.0-19) 14.2.0",
+          "packages": 35
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "first_go": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:50:59Z",
+     "variants": {
+      "call": {
+       "command": "go version (not found), sudo apt-get install -y golang-go, go version",
+       "samples": [
+        {
+         "s": 11.30442,
+         "at": "2027-01-01T19:50:59Z",
+         "load": 2.64,
+         "extra": {
+          "answer": "go version go1.24.4 linux/arm64",
+          "packages": 49
+         }
+        },
+        {
+         "s": 11.0623,
+         "at": "2027-01-01T19:51:12Z",
+         "load": 2.28,
+         "extra": {
+          "answer": "go version go1.24.4 linux/arm64",
+          "packages": 49
+         }
+        },
+        {
+         "s": 11.03642,
+         "at": "2027-01-01T19:51:24Z",
+         "load": 2.09,
+         "extra": {
+          "answer": "go version go1.24.4 linux/arm64",
+          "packages": 49
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    }
+   },
+   "where": "VM",
+   "vm": {
+    "program": "Lima 2.3.1, Apple's Virtualization framework",
+    "cpus": 4,
+    "memory_gb": 8
+   },
+   "footprint": {
+    "disk_mb": 2308,
+    "disk_home_mb": 865,
+    "packages": 363,
+    "memory_used_mb": 338,
+    "processes": 109
+   },
+   "facts": {
+    "arch": "aarch64",
+    "cpus": 4,
+    "tools": {
+     "git": {
+      "version": "git version 2.47.3",
+      "runs": "native"
+     },
+     "node": {
+      "version": "v24.24.0",
+      "runs": "native"
+     },
+     "npm": {
+      "version": "11.21.3",
+      "runs": "native"
+     },
+     "pnpm": {
+      "version": "11.3.0",
+      "runs": "native"
+     },
+     "uv": {
+      "version": "uv 0.14.0 (aarch64-unknown-linux-gnu)",
+      "runs": "native"
+     },
+     "rg": {
+      "version": "ripgrep 14.1.1",
+      "runs": "native"
+     },
+     "shell": {
+      "version": "GNU bash, version 5.2.37(1)-release (aarch64-unknown-linux-gnu)",
+      "runs": "native"
+     },
+     "tsc (jotai's)": {
+      "version": "Version 6.0.3",
+      "runs": "native"
+     },
+     "grep": {
+      "version": "grep (GNU grep) 3.11",
+      "runs": "native"
+     },
+     "cp": {
+      "version": "cp (GNU coreutils) 9.7",
+      "runs": "native"
+     }
+    },
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "kernel": "Linux 6.12.115+deb13.1-cloud-arm64",
+    "filesystem": "ext4",
+    "page_size": 4096,
+    "memory_gb": 8
+   },
+   "after": {
+    "at": "2027-01-01T19:51:38Z",
+    "load": 2.46,
+    "idle_percent": 97.0,
+    "untouched_for_s": 30,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms_after": 0,
+   "round": 1
+  },
+  {
+   "started": "2027-01-01T22:16:06Z",
+   "trial": false,
+   "hands_not_checked": "the app Caffeine, which was to stay open, fakes input every 120 s",
+   "computer": {
+    "cpu": "Apple M1 Pro",
+    "cores": 10,
+    "memory_gb": 32,
+    "os": "macOS 27.2.1"
+   },
+   "before": {
+    "at": "2027-01-01T22:16:06Z",
+    "load": 2.09,
+    "idle_percent": 93.0,
+    "untouched_for_s": 88,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms": 0,
+   "parallels_service": false,
+   "tests": {
+    "vm_ready": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:16:09Z",
+     "variants": {
+      "limactl": {
+       "command": "limactl start, apt-get, the agents' installers",
+       "samples": [
+        {
+         "s": 35.733,
+         "at": "2027-01-01T22:16:09Z",
+         "load": 1.96,
+         "extra": {
+          "parts": {
+           "vm": 9.12,
+           "packages": 15.81,
+           "agents": 10.73,
+           "check": 0.07
+          },
+          "answers": [
+           "2.1.358 (Claude Code)",
+           "codex-cli 0.180.0",
+           "git version 2.47.3",
+           "v24.24.0",
+           "ripgrep 14.1.1"
+          ]
+         }
+        },
+        {
+         "s": 34.973,
+         "at": "2027-01-01T22:16:45Z",
+         "load": 6.02,
+         "extra": {
+          "parts": {
+           "vm": 8.65,
+           "packages": 15.76,
+           "agents": 10.5,
+           "check": 0.06
+          },
+          "answers": [
+           "2.1.358 (Claude Code)",
+           "codex-cli 0.180.0",
+           "git version 2.47.3",
+           "v24.24.0",
+           "ripgrep 14.1.1"
+          ]
+         }
+        },
+        {
+         "s": 35.7,
+         "at": "2027-01-01T22:17:20Z",
+         "load": 3.77,
+         "extra": {
+          "parts": {
+           "vm": 9.61,
+           "packages": 15.88,
+           "agents": 10.15,
+           "check": 0.06
+          },
+          "answers": [
+           "2.1.358 (Claude Code)",
+           "codex-cli 0.180.0",
+           "git version 2.47.3",
+           "v24.24.0",
+           "ripgrep 14.1.1"
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "vm_start": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:18:58Z",
+     "variants": {
+      "limactl": {
+       "command": "limactl start",
+       "samples": [
+        {
+         "s": 5.813,
+         "at": "2027-01-01T22:18:58Z",
+         "load": 2.02
+        },
+        {
+         "s": 5.893,
+         "at": "2027-01-01T22:19:09Z",
+         "load": 2.02
+        },
+        {
+         "s": 6.892,
+         "at": "2027-01-01T22:19:18Z",
+         "load": 3.89
+        },
+        {
+         "s": 6.923,
+         "at": "2027-01-01T22:19:29Z",
+         "load": 3.44
+        },
+        {
+         "s": 5.908,
+         "at": "2027-01-01T22:19:40Z",
+         "load": 3.32
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "worktree_npm": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:20:22Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add && npm ci",
+       "samples": [
+        {
+         "s": 2.6886,
+         "at": "2027-01-01T22:20:26Z",
+         "load": 0.91,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.68622,
+         "at": "2027-01-01T22:20:29Z",
+         "load": 1.07,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.79783,
+         "at": "2027-01-01T22:20:33Z",
+         "load": 1.23,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.6952,
+         "at": "2027-01-01T22:20:36Z",
+         "load": 1.23,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.68699,
+         "at": "2027-01-01T22:20:39Z",
+         "load": 1.29,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.67696,
+         "at": "2027-01-01T22:20:43Z",
+         "load": 1.43,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.71385,
+         "at": "2027-01-01T22:20:46Z",
+         "load": 1.43,
+         "extra": {
+          "files": 15199
+         }
+        }
+       ]
+      },
+      "copy": {
+       "command": "git worktree add, cp -a from the main checkout, by hand",
+       "samples": [
+        {
+         "s": 0.25753,
+         "at": "2027-01-01T22:20:29Z",
+         "load": 0.91,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.25917,
+         "at": "2027-01-01T22:20:32Z",
+         "load": 1.07,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.25926,
+         "at": "2027-01-01T22:20:36Z",
+         "load": 1.23,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.25984,
+         "at": "2027-01-01T22:20:39Z",
+         "load": 1.23,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.2555,
+         "at": "2027-01-01T22:20:42Z",
+         "load": 1.29,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.25478,
+         "at": "2027-01-01T22:20:46Z",
+         "load": 1.43,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.25793,
+         "at": "2027-01-01T22:20:49Z",
+         "load": 1.43,
+         "extra": {
+          "files": 15199
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_five": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:20:52Z",
+     "variants": {
+      "install": {
+       "command": "5 × git worktree add && npm ci",
+       "samples": [
+        {
+         "s": 5.55875,
+         "at": "2027-01-01T22:21:02Z",
+         "load": 4.21,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 5.0963,
+         "at": "2027-01-01T22:21:11Z",
+         "load": 5.99,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 5.26948,
+         "at": "2027-01-01T22:21:20Z",
+         "load": 6.02,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 5.39533,
+         "at": "2027-01-01T22:21:30Z",
+         "load": 5.88,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 5.40386,
+         "at": "2027-01-01T22:21:39Z",
+         "load": 6.26,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        }
+       ]
+      },
+      "copy": {
+       "command": "5 × git worktree add, cp -a from the main checkout, by hand",
+       "samples": [
+        {
+         "s": 0.6803,
+         "at": "2027-01-01T22:21:09Z",
+         "load": 4.51,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 0.64337,
+         "at": "2027-01-01T22:21:18Z",
+         "load": 5.67,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 0.66313,
+         "at": "2027-01-01T22:21:27Z",
+         "load": 5.7,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 0.69406,
+         "at": "2027-01-01T22:21:37Z",
+         "load": 5.88,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        },
+        {
+         "s": 0.62106,
+         "at": "2027-01-01T22:21:46Z",
+         "load": 6.26,
+         "extra": {
+          "disk_mb": 1133,
+          "apparent_mb": 1133
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "worktree_pnpm": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:21:51Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add && pnpm install --offline --frozen-lockfile",
+       "samples": [
+        {
+         "s": 1.94144,
+         "at": "2027-01-01T22:21:53Z",
+         "load": 5.61,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 1.85148,
+         "at": "2027-01-01T22:21:56Z",
+         "load": 5.61,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 1.84779,
+         "at": "2027-01-01T22:21:59Z",
+         "load": 5.24,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 1.8405,
+         "at": "2027-01-01T22:22:02Z",
+         "load": 5.24,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 1.82399,
+         "at": "2027-01-01T22:22:04Z",
+         "load": 4.9,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 1.8429,
+         "at": "2027-01-01T22:22:07Z",
+         "load": 4.91,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 1.84459,
+         "at": "2027-01-01T22:22:10Z",
+         "load": 4.91,
+         "extra": {
+          "files": 77875
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_python": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:22:16Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add && uv sync --offline --frozen",
+       "samples": [
+        {
+         "s": 0.14438,
+         "at": "2027-01-01T22:22:16Z",
+         "load": 4.51,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.14134,
+         "at": "2027-01-01T22:22:17Z",
+         "load": 4.51,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.14225,
+         "at": "2027-01-01T22:22:17Z",
+         "load": 4.51,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.14521,
+         "at": "2027-01-01T22:22:17Z",
+         "load": 4.51,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.1531,
+         "at": "2027-01-01T22:22:17Z",
+         "load": 4.51,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.14254,
+         "at": "2027-01-01T22:22:18Z",
+         "load": 4.51,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.16502,
+         "at": "2027-01-01T22:22:18Z",
+         "load": 4.51,
+         "extra": {
+          "files": 8277
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "copy": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:22:21Z",
+     "variants": {
+      "cp": {
+       "command": "cp -R",
+       "samples": [
+        {
+         "s": 0.2097,
+         "at": "2027-01-01T22:22:21Z",
+         "load": 4.15,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.20605,
+         "at": "2027-01-01T22:22:21Z",
+         "load": 4.15,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.20546,
+         "at": "2027-01-01T22:22:22Z",
+         "load": 4.15,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.21004,
+         "at": "2027-01-01T22:22:22Z",
+         "load": 4.15,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.2062,
+         "at": "2027-01-01T22:22:22Z",
+         "load": 4.15,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.20597,
+         "at": "2027-01-01T22:22:23Z",
+         "load": 4.15,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.21621,
+         "at": "2027-01-01T22:22:23Z",
+         "load": 4.15,
+         "extra": {
+          "files": 15199
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "delete": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:22:26Z",
+     "variants": {
+      "rm": {
+       "command": "rm -rf",
+       "samples": [
+        {
+         "s": 0.08009,
+         "at": "2027-01-01T22:22:26Z",
+         "load": 3.82
+        },
+        {
+         "s": 0.08603,
+         "at": "2027-01-01T22:22:26Z",
+         "load": 3.82
+        },
+        {
+         "s": 0.08058,
+         "at": "2027-01-01T22:22:26Z",
+         "load": 3.82
+        },
+        {
+         "s": 0.08124,
+         "at": "2027-01-01T22:22:27Z",
+         "load": 3.82
+        },
+        {
+         "s": 0.08036,
+         "at": "2027-01-01T22:22:27Z",
+         "load": 3.82
+        },
+        {
+         "s": 0.08056,
+         "at": "2027-01-01T22:22:27Z",
+         "load": 3.82
+        },
+        {
+         "s": 0.08078,
+         "at": "2027-01-01T22:22:28Z",
+         "load": 3.82
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:22:30Z",
+     "variants": {
+      "grep": {
+       "command": "grep -rnI createRequire node_modules",
+       "samples": [
+        {
+         "s": 0.13577,
+         "at": "2027-01-01T22:22:30Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.13221,
+         "at": "2027-01-01T22:22:30Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.13427,
+         "at": "2027-01-01T22:22:31Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.13311,
+         "at": "2027-01-01T22:22:31Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.13145,
+         "at": "2027-01-01T22:22:31Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.13211,
+         "at": "2027-01-01T22:22:31Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.13131,
+         "at": "2027-01-01T22:22:31Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search_rg": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:22:33Z",
+     "variants": {
+      "rg": {
+       "command": "rg -uu -n createRequire node_modules",
+       "samples": [
+        {
+         "s": 0.02641,
+         "at": "2027-01-01T22:22:33Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02621,
+         "at": "2027-01-01T22:22:34Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02765,
+         "at": "2027-01-01T22:22:34Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02525,
+         "at": "2027-01-01T22:22:34Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02653,
+         "at": "2027-01-01T22:22:34Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02533,
+         "at": "2027-01-01T22:22:34Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02431,
+         "at": "2027-01-01T22:22:34Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02459,
+         "at": "2027-01-01T22:22:34Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02485,
+         "at": "2027-01-01T22:22:34Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02629,
+         "at": "2027-01-01T22:22:34Z",
+         "load": 3.51,
+         "extra": {
+          "lines": 122
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "find": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:22:36Z",
+     "variants": {
+      "find": {
+       "command": "find . -name package.json",
+       "samples": [
+        {
+         "s": 0.01775,
+         "at": "2027-01-01T22:22:36Z",
+         "load": 3.23,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01761,
+         "at": "2027-01-01T22:22:36Z",
+         "load": 3.23,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01777,
+         "at": "2027-01-01T22:22:36Z",
+         "load": 3.23,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01768,
+         "at": "2027-01-01T22:22:36Z",
+         "load": 3.23,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01797,
+         "at": "2027-01-01T22:22:36Z",
+         "load": 3.23,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01771,
+         "at": "2027-01-01T22:22:36Z",
+         "load": 3.23,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01771,
+         "at": "2027-01-01T22:22:36Z",
+         "load": 3.23,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01793,
+         "at": "2027-01-01T22:22:36Z",
+         "load": 3.23,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01888,
+         "at": "2027-01-01T22:22:36Z",
+         "load": 3.23,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.01762,
+         "at": "2027-01-01T22:22:36Z",
+         "load": 3.23,
+         "extra": {
+          "lines": 684
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "check": {
+     "idle_before": 91.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:22:38Z",
+     "variants": {
+      "all": {
+       "command": "pnpm test",
+       "samples": [
+        {
+         "s": 13.27182,
+         "at": "2027-01-01T22:23:00Z",
+         "load": 4.77,
+         "extra": {
+          "output_chars": 9778,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 13.35808,
+         "at": "2027-01-01T22:23:22Z",
+         "load": 5.79,
+         "extra": {
+          "output_chars": 9777,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 13.26026,
+         "at": "2027-01-01T22:23:44Z",
+         "load": 6.16,
+         "extra": {
+          "output_chars": 9778,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 13.33191,
+         "at": "2027-01-01T22:24:06Z",
+         "load": 6.55,
+         "extra": {
+          "output_chars": 9778,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 13.68675,
+         "at": "2027-01-01T22:24:28Z",
+         "load": 6.36,
+         "extra": {
+          "output_chars": 9779,
+          "tests_passed": 451
+         }
+        }
+       ]
+      },
+      "scoped": {
+       "command": "prettier, eslint, tsc and the related tests, by hand",
+       "samples": [
+        {
+         "s": 8.49329,
+         "at": "2027-01-01T22:23:14Z",
+         "load": 4.67,
+         "extra": {
+          "output_chars": 4727,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 8.42452,
+         "at": "2027-01-01T22:23:36Z",
+         "load": 5.4,
+         "extra": {
+          "output_chars": 4726,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 8.53484,
+         "at": "2027-01-01T22:23:57Z",
+         "load": 5.76,
+         "extra": {
+          "output_chars": 4725,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 8.518,
+         "at": "2027-01-01T22:24:19Z",
+         "load": 5.93,
+         "extra": {
+          "output_chars": 4725,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 8.64207,
+         "at": "2027-01-01T22:24:41Z",
+         "load": 5.69,
+         "extra": {
+          "output_chars": 4725,
+          "tests_passed": 127
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "types": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:24:52Z",
+     "variants": {
+      "tsc": {
+       "command": "tsc --noEmit",
+       "samples": [
+        {
+         "s": 2.62992,
+         "at": "2027-01-01T22:24:55Z",
+         "load": 5.32
+        },
+        {
+         "s": 2.69479,
+         "at": "2027-01-01T22:24:58Z",
+         "load": 4.97
+        },
+        {
+         "s": 2.70473,
+         "at": "2027-01-01T22:25:00Z",
+         "load": 4.97
+        },
+        {
+         "s": 2.63191,
+         "at": "2027-01-01T22:25:03Z",
+         "load": 4.81
+        },
+        {
+         "s": 2.64652,
+         "at": "2027-01-01T22:25:06Z",
+         "load": 4.81
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "unit": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:25:10Z",
+     "variants": {
+      "vitest": {
+       "command": "vitest run",
+       "samples": [
+        {
+         "s": 9.60773,
+         "at": "2027-01-01T22:25:20Z",
+         "load": 4.36
+        },
+        {
+         "s": 9.56849,
+         "at": "2027-01-01T22:25:30Z",
+         "load": 4.41
+        },
+        {
+         "s": 9.62885,
+         "at": "2027-01-01T22:25:39Z",
+         "load": 4.19
+        },
+        {
+         "s": 9.64916,
+         "at": "2027-01-01T22:25:49Z",
+         "load": 4.38
+        },
+        {
+         "s": 9.48515,
+         "at": "2027-01-01T22:25:59Z",
+         "load": 5.09
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "git_status": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:26:10Z",
+     "variants": {
+      "git": {
+       "command": "git status --short",
+       "samples": [
+        {
+         "s": 0.0022,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00205,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00201,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00199,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00198,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00192,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00185,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00188,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00188,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00194,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00189,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00188,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00187,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00186,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.00188,
+         "at": "2027-01-01T22:26:10Z",
+         "load": 4.68
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "node_start": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:26:13Z",
+     "variants": {
+      "node": {
+       "command": "node -e 0",
+       "samples": [
+        {
+         "s": 0.01513,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01325,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01302,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01567,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01282,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01339,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01332,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01519,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01408,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01355,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01345,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01266,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01325,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01292,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        },
+        {
+         "s": 0.01476,
+         "at": "2027-01-01T22:26:13Z",
+         "load": 4.68
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "shell_start": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:26:15Z",
+     "variants": {
+      "shell": {
+       "command": "bash -c true",
+       "samples": [
+        {
+         "s": 0.0007,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.00066,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.00059,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.00096,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.00073,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.00067,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.00062,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.00059,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.00057,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.00057,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.00056,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.00059,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.00063,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.00063,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        },
+        {
+         "s": 0.0006,
+         "at": "2027-01-01T22:26:15Z",
+         "load": 4.31
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "first_sqlite3": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:26:17Z",
+     "variants": {
+      "call": {
+       "command": "sqlite3 --version (not found), sudo apt-get install -y sqlite3, sqlite3 --version",
+       "samples": [
+        {
+         "s": 1.2025,
+         "at": "2027-01-01T22:26:17Z",
+         "load": 4.31,
+         "extra": {
+          "answer": "3.46.1 2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16",
+          "packages": 1
+         }
+        },
+        {
+         "s": 1.22836,
+         "at": "2027-01-01T22:26:19Z",
+         "load": 4.12,
+         "extra": {
+          "answer": "3.46.1 2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16",
+          "packages": 1
+         }
+        },
+        {
+         "s": 1.40412,
+         "at": "2027-01-01T22:26:21Z",
+         "load": 4.12,
+         "extra": {
+          "answer": "3.46.1 2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16",
+          "packages": 1
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "first_gcc": {
+     "idle_before": 91.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:26:26Z",
+     "variants": {
+      "call": {
+       "command": "gcc --version (not found), sudo apt-get install -y gcc, gcc --version",
+       "samples": [
+        {
+         "s": 8.09752,
+         "at": "2027-01-01T22:26:26Z",
+         "load": 3.75,
+         "extra": {
+          "answer": "gcc (Debian 14.2.0-19) 14.2.0",
+          "packages": 35
+         }
+        },
+        {
+         "s": 6.59039,
+         "at": "2027-01-01T22:26:35Z",
+         "load": 3.53,
+         "extra": {
+          "answer": "gcc (Debian 14.2.0-19) 14.2.0",
+          "packages": 35
+         }
+        },
+        {
+         "s": 6.1871,
+         "at": "2027-01-01T22:26:43Z",
+         "load": 3.14,
+         "extra": {
+          "answer": "gcc (Debian 14.2.0-19) 14.2.0",
+          "packages": 35
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "first_go": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:26:52Z",
+     "variants": {
+      "call": {
+       "command": "go version (not found), sudo apt-get install -y golang-go, go version",
+       "samples": [
+        {
+         "s": 15.95998,
+         "at": "2027-01-01T22:26:52Z",
+         "load": 2.6,
+         "extra": {
+          "answer": "go version go1.24.4 linux/arm64",
+          "packages": 49
+         }
+        },
+        {
+         "s": 11.32218,
+         "at": "2027-01-01T22:27:10Z",
+         "load": 2.62,
+         "extra": {
+          "answer": "go version go1.24.4 linux/arm64",
+          "packages": 49
+         }
+        },
+        {
+         "s": 17.45559,
+         "at": "2027-01-01T22:27:23Z",
+         "load": 2.17,
+         "extra": {
+          "answer": "go version go1.24.4 linux/arm64",
+          "packages": 49
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    }
+   },
+   "where": "VM",
+   "vm": {
+    "program": "Lima 2.3.1, Apple's Virtualization framework",
+    "cpus": 4,
+    "memory_gb": 8
+   },
+   "footprint": {
+    "disk_mb": 2308,
+    "disk_home_mb": 865,
+    "packages": 363,
+    "memory_used_mb": 317,
+    "processes": 106
+   },
+   "facts": {
+    "arch": "aarch64",
+    "cpus": 4,
+    "tools": {
+     "git": {
+      "version": "git version 2.47.3",
+      "runs": "native"
+     },
+     "node": {
+      "version": "v24.24.0",
+      "runs": "native"
+     },
+     "npm": {
+      "version": "11.21.3",
+      "runs": "native"
+     },
+     "pnpm": {
+      "version": "11.3.0",
+      "runs": "native"
+     },
+     "uv": {
+      "version": "uv 0.14.0 (aarch64-unknown-linux-gnu)",
+      "runs": "native"
+     },
+     "rg": {
+      "version": "ripgrep 14.1.1",
+      "runs": "native"
+     },
+     "shell": {
+      "version": "GNU bash, version 5.2.37(1)-release (aarch64-unknown-linux-gnu)",
+      "runs": "native"
+     },
+     "tsc (jotai's)": {
+      "version": "Version 6.0.3",
+      "runs": "native"
+     },
+     "grep": {
+      "version": "grep (GNU grep) 3.11",
+      "runs": "native"
+     },
+     "cp": {
+      "version": "cp (GNU coreutils) 9.7",
+      "runs": "native"
+     }
+    },
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "kernel": "Linux 6.12.115+deb13.1-cloud-arm64",
+    "filesystem": "ext4",
+    "page_size": 4096,
+    "memory_gb": 8
+   },
+   "after": {
+    "at": "2027-01-01T22:27:43Z",
+    "load": 2.4,
+    "idle_percent": 97.0,
+    "untouched_for_s": 35,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms_after": 0,
+   "round": 2
+  }
+ ]
+}

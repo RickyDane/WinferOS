@@ -200,7 +200,24 @@ Everyday commands run as fast as on 1.0. Against macOS on the same Mac, in the H
 and `git grep` 5 to 6 times as fast, installing cached dependencies 3.4 times, build, tests and lint the
 same, a type check from scratch with the project's own TypeScript 0.8 times.
 
-Twelve tasks for Claude Code (Sonnet): bugs to fix, options to add, a function to rename, a red CI. Each was
+**Against macOS, with an agent at work:** Claude Code (Sonnet 5.6, high effort) did 71 tasks three times on each system, 426 runs in
+all, on a MacBook Pro and on a server with WinferOS 2.2. Per task, WinferOS needed:
+
+| | macOS | WinferOS | |
+| --- | --- | --- | --- |
+| Time | 27.6 s | 19.0 s | −31% |
+| Tool calls | 4.3 | 2.0 | −52% |
+| Tokens | 106.7k | 73.9k | −31% |
+| Cost at list prices | $0.105 | $0.090 | −15% |
+| Runs that passed | 213 of 213 | 212 of 213 | |
+
+68 of the 71 tasks took less time, although the server's processor is the slower one. [BENCHMARKS.md](BENCHMARKS.md) has every task,
+how it was done, what it doesn't show, and how to run it yourself.
+
+**Against macOS, Debian 13 and Windows 11, without an agent:** [20 everyday things](bench/wow/README.md) that agents wait for, such as worktrees, searches and checks,
+measured on one MacBook Pro. [ADVERTISING.md](ADVERTISING.md) has the numbers and charts, also where WinferOS loses.
+
+An earlier, smaller comparison on one Mac, WinferOS in a VM: twelve tasks for Claude Code (Sonnet): bugs to fix, options to add, a function to rename, a red CI. Each was
 done three times on each system, taking turns, and all 108 runs were right. Seconds for one round:
 
 | | macOS | 2.0 | 2.1 |
@@ -245,6 +262,7 @@ There's no Docker in it.
 | `tools/` | The text tools. `tools/build.sh` builds them into `os/tools/`, which the image and a server's installation need |
 | `os/rootfs/` | The files it puts there. `usr/local/lib/winfer-os/on-demand.list` says which command comes from which package; `setup` in the same folder makes a machine somebody's |
 | `image/` | Builds the VM's disk image: `image/build.sh <output folder>` as root on Debian 13, on WinferOS too. It needs the packages that `.github/workflows/check.yml` installs. With `WINFER_OS_RAW=1 WINFER_OS_DISK=1900M` it makes a raw one that Vultr takes as a snapshot (with UEFI, from a URL that has the file itself: Vultr doesn't follow GitHub's redirect). Each release since 2.1 has it as `winfer-os-amd64.raw`, and winfer makes its servers at Vultr and instabox from it. One at Vultr gets root's SSH keys, name and host key from Vultr. `install.sh --host` then sets it up |
+| `bench/` | The benchmarks: that of [BENCHMARKS.md](BENCHMARKS.md), and in `bench/wow/` the free one without an agent, with their scripts, charts and measurements |
 | `image/release.sh` | Puts together what a release has besides the images. For the workflows |
 | `test/scripts.sh` | shellcheck, and what the installer refuses. Linux |
 | `test/winfer-check.sh` | Whether `winfer-check` finds what a project's own commands find |

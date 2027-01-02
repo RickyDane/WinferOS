@@ -1,0 +1,2721 @@
+{
+ "schema": 1,
+ "system": "macos",
+ "trial": false,
+ "rounds": [
+  {
+   "started": "2027-01-01T18:26:30Z",
+   "trial": false,
+   "computer": {
+    "cpu": "Apple M1 Pro",
+    "cores": 10,
+    "memory_gb": 32,
+    "os": "macOS 27.2.1"
+   },
+   "before": {
+    "at": "2027-01-01T18:26:30Z",
+    "load": 1.65,
+    "idle_percent": 90.0,
+    "untouched_for_s": 398,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms": 0,
+   "tests": {
+    "worktree_npm": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 7,
+     "at": "2027-01-01T18:27:15Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add && npm ci",
+       "samples": [
+        {
+         "s": 2.11465,
+         "at": "2027-01-01T18:27:21Z",
+         "load": 7.02,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.06001,
+         "at": "2027-01-01T18:27:28Z",
+         "load": 6.78,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.04861,
+         "at": "2027-01-01T18:27:35Z",
+         "load": 6.27,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 1.97763,
+         "at": "2027-01-01T18:27:42Z",
+         "load": 6.33,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.01377,
+         "at": "2027-01-01T18:27:49Z",
+         "load": 5.9,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 1.99184,
+         "at": "2027-01-01T18:27:55Z",
+         "load": 5.37,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.04829,
+         "at": "2027-01-01T18:28:02Z",
+         "load": 5.18,
+         "extra": {
+          "files": 15204
+         }
+        }
+       ]
+      },
+      "copy": {
+       "command": "git worktree add, cp -cR (APFS clones, by hand)",
+       "samples": [
+        {
+         "s": 2.36121,
+         "at": "2027-01-01T18:27:24Z",
+         "load": 6.78,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.54459,
+         "at": "2027-01-01T18:27:31Z",
+         "load": 6.56,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.33059,
+         "at": "2027-01-01T18:27:38Z",
+         "load": 6.27,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.3756,
+         "at": "2027-01-01T18:27:45Z",
+         "load": 5.9,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.39952,
+         "at": "2027-01-01T18:27:52Z",
+         "load": 5.75,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.36012,
+         "at": "2027-01-01T18:27:59Z",
+         "load": 5.18,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.35412,
+         "at": "2027-01-01T18:28:05Z",
+         "load": 5.01,
+         "extra": {
+          "files": 15204
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": false
+    },
+    "worktree_five": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:28:13Z",
+     "variants": {
+      "install": {
+       "command": "5 × git worktree add && npm ci",
+       "samples": [
+        {
+         "s": 7.63959,
+         "at": "2027-01-01T18:28:38Z",
+         "load": 7.11,
+         "extra": {
+          "disk_mb": 1147,
+          "apparent_mb": 1107
+         }
+        },
+        {
+         "s": 7.78329,
+         "at": "2027-01-01T18:29:04Z",
+         "load": 8.54,
+         "extra": {
+          "disk_mb": 1149,
+          "apparent_mb": 1107
+         }
+        },
+        {
+         "s": 7.76328,
+         "at": "2027-01-01T18:29:29Z",
+         "load": 8.44,
+         "extra": {
+          "disk_mb": 1147,
+          "apparent_mb": 1108
+         }
+        },
+        {
+         "s": 7.76495,
+         "at": "2027-01-01T18:29:55Z",
+         "load": 10.71,
+         "extra": {
+          "disk_mb": 1148,
+          "apparent_mb": 1108
+         }
+        },
+        {
+         "s": 7.71774,
+         "at": "2027-01-01T18:30:20Z",
+         "load": 11.0,
+         "extra": {
+          "disk_mb": 1147,
+          "apparent_mb": 1107
+         }
+        }
+       ]
+      },
+      "copy": {
+       "command": "5 × git worktree add, cp -cR (APFS clones, by hand)",
+       "samples": [
+        {
+         "s": 5.11098,
+         "at": "2027-01-01T18:28:53Z",
+         "load": 7.76,
+         "extra": {
+          "disk_mb": 62,
+          "apparent_mb": 1093
+         }
+        },
+        {
+         "s": 5.09648,
+         "at": "2027-01-01T18:29:18Z",
+         "load": 9.74,
+         "extra": {
+          "disk_mb": 61,
+          "apparent_mb": 1093
+         }
+        },
+        {
+         "s": 5.03705,
+         "at": "2027-01-01T18:29:44Z",
+         "load": 8.7,
+         "extra": {
+          "disk_mb": 61,
+          "apparent_mb": 1093
+         }
+        },
+        {
+         "s": 5.07,
+         "at": "2027-01-01T18:30:09Z",
+         "load": 10.1,
+         "extra": {
+          "disk_mb": 61,
+          "apparent_mb": 1093
+         }
+        },
+        {
+         "s": 5.0854,
+         "at": "2027-01-01T18:30:35Z",
+         "load": 11.03,
+         "extra": {
+          "disk_mb": 62,
+          "apparent_mb": 1093
+         }
+        }
+       ]
+      }
+     },
+     "in_use": false
+    },
+    "worktree_pnpm": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:30:48Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add && pnpm install --offline --frozen-lockfile",
+       "samples": [
+        {
+         "s": 5.91677,
+         "at": "2027-01-01T18:30:56Z",
+         "load": 9.84,
+         "extra": {
+          "files": 77873
+         }
+        },
+        {
+         "s": 5.72403,
+         "at": "2027-01-01T18:31:10Z",
+         "load": 10.01,
+         "extra": {
+          "files": 77873
+         }
+        },
+        {
+         "s": 5.65556,
+         "at": "2027-01-01T18:31:23Z",
+         "load": 10.5,
+         "extra": {
+          "files": 77873
+         }
+        },
+        {
+         "s": 5.63991,
+         "at": "2027-01-01T18:31:36Z",
+         "load": 9.49,
+         "extra": {
+          "files": 77873
+         }
+        },
+        {
+         "s": 5.8354,
+         "at": "2027-01-01T18:31:49Z",
+         "load": 8.26,
+         "extra": {
+          "files": 77873
+         }
+        },
+        {
+         "s": 5.8284,
+         "at": "2027-01-01T18:32:02Z",
+         "load": 8.08,
+         "extra": {
+          "files": 77873
+         }
+        },
+        {
+         "s": 5.88761,
+         "at": "2027-01-01T18:32:16Z",
+         "load": 8.83,
+         "extra": {
+          "files": 77873
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": false
+    },
+    "worktree_python": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:32:39Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add && uv sync --offline --frozen",
+       "samples": [
+        {
+         "s": 0.30859,
+         "at": "2027-01-01T18:32:39Z",
+         "load": 7.84,
+         "extra": {
+          "files": 8276
+         }
+        },
+        {
+         "s": 0.32501,
+         "at": "2027-01-01T18:32:41Z",
+         "load": 7.84,
+         "extra": {
+          "files": 8276
+         }
+        },
+        {
+         "s": 0.32008,
+         "at": "2027-01-01T18:32:42Z",
+         "load": 7.45,
+         "extra": {
+          "files": 8276
+         }
+        },
+        {
+         "s": 0.32673,
+         "at": "2027-01-01T18:32:43Z",
+         "load": 7.45,
+         "extra": {
+          "files": 8276
+         }
+        },
+        {
+         "s": 0.3238,
+         "at": "2027-01-01T18:32:44Z",
+         "load": 7.45,
+         "extra": {
+          "files": 8276
+         }
+        },
+        {
+         "s": 0.32633,
+         "at": "2027-01-01T18:32:45Z",
+         "load": 7.45,
+         "extra": {
+          "files": 8276
+         }
+        },
+        {
+         "s": 0.32398,
+         "at": "2027-01-01T18:32:46Z",
+         "load": 7.45,
+         "extra": {
+          "files": 8276
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": false
+    },
+    "copy": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:32:51Z",
+     "variants": {
+      "cp": {
+       "command": "cp -R",
+       "samples": [
+        {
+         "s": 5.40364,
+         "at": "2027-01-01T18:33:00Z",
+         "load": 6.76,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 5.3932,
+         "at": "2027-01-01T18:33:10Z",
+         "load": 6.47,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 5.46746,
+         "at": "2027-01-01T18:33:20Z",
+         "load": 6.09,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 5.54151,
+         "at": "2027-01-01T18:33:30Z",
+         "load": 6.13,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 5.35753,
+         "at": "2027-01-01T18:33:39Z",
+         "load": 6.45,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 5.43688,
+         "at": "2027-01-01T18:33:49Z",
+         "load": 5.93,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 5.35828,
+         "at": "2027-01-01T18:33:59Z",
+         "load": 5.94,
+         "extra": {
+          "files": 15204
+         }
+        }
+       ]
+      },
+      "clone": {
+       "command": "cp -cR (APFS clones)",
+       "samples": [
+        {
+         "s": 2.29601,
+         "at": "2027-01-01T18:33:07Z",
+         "load": 6.86,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.31992,
+         "at": "2027-01-01T18:33:16Z",
+         "load": 6.19,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.30625,
+         "at": "2027-01-01T18:33:26Z",
+         "load": 6.49,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.33154,
+         "at": "2027-01-01T18:33:36Z",
+         "load": 6.84,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.31,
+         "at": "2027-01-01T18:33:46Z",
+         "load": 6.09,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.27396,
+         "at": "2027-01-01T18:33:56Z",
+         "load": 5.85,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.28689,
+         "at": "2027-01-01T18:34:05Z",
+         "load": 5.95,
+         "extra": {
+          "files": 15204
+         }
+        }
+       ]
+      }
+     },
+     "in_use": false
+    },
+    "delete": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:34:11Z",
+     "variants": {
+      "rm": {
+       "command": "rm -rf",
+       "samples": [
+        {
+         "s": 0.94326,
+         "at": "2027-01-01T18:34:12Z",
+         "load": 5.89
+        },
+        {
+         "s": 0.93877,
+         "at": "2027-01-01T18:34:18Z",
+         "load": 5.82
+        },
+        {
+         "s": 0.95908,
+         "at": "2027-01-01T18:34:24Z",
+         "load": 5.67
+        },
+        {
+         "s": 0.96258,
+         "at": "2027-01-01T18:34:31Z",
+         "load": 5.38
+        },
+        {
+         "s": 0.95881,
+         "at": "2027-01-01T18:34:37Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.93351,
+         "at": "2027-01-01T18:34:43Z",
+         "load": 5.03
+        },
+        {
+         "s": 0.95058,
+         "at": "2027-01-01T18:34:50Z",
+         "load": 5.19
+        }
+       ]
+      }
+     },
+     "in_use": false
+    },
+    "search": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:34:58Z",
+     "variants": {
+      "grep": {
+       "command": "grep -rnI createRequire node_modules",
+       "samples": [
+        {
+         "s": 1.20264,
+         "at": "2027-01-01T18:35:02Z",
+         "load": 4.63,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 1.21356,
+         "at": "2027-01-01T18:35:03Z",
+         "load": 4.63,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 1.21098,
+         "at": "2027-01-01T18:35:04Z",
+         "load": 4.63,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 1.19851,
+         "at": "2027-01-01T18:35:05Z",
+         "load": 4.63,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 1.17527,
+         "at": "2027-01-01T18:35:07Z",
+         "load": 4.74,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 1.17528,
+         "at": "2027-01-01T18:35:08Z",
+         "load": 4.74,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 1.17419,
+         "at": "2027-01-01T18:35:09Z",
+         "load": 4.74,
+         "extra": {
+          "lines": 122
+         }
+        }
+       ]
+      }
+     },
+     "in_use": false
+    },
+    "search_rg": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:35:12Z",
+     "variants": {
+      "rg": {
+       "command": "rg -uu -n createRequire node_modules",
+       "samples": [
+        {
+         "s": 0.21481,
+         "at": "2027-01-01T18:35:13Z",
+         "load": 5.16,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.2064,
+         "at": "2027-01-01T18:35:13Z",
+         "load": 5.16,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.20256,
+         "at": "2027-01-01T18:35:13Z",
+         "load": 5.16,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.20816,
+         "at": "2027-01-01T18:35:13Z",
+         "load": 5.16,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.21194,
+         "at": "2027-01-01T18:35:13Z",
+         "load": 5.16,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.21495,
+         "at": "2027-01-01T18:35:14Z",
+         "load": 5.16,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.21063,
+         "at": "2027-01-01T18:35:14Z",
+         "load": 5.16,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.20925,
+         "at": "2027-01-01T18:35:14Z",
+         "load": 5.16,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.214,
+         "at": "2027-01-01T18:35:14Z",
+         "load": 5.16,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.21373,
+         "at": "2027-01-01T18:35:15Z",
+         "load": 5.16,
+         "extra": {
+          "lines": 122
+         }
+        }
+       ]
+      }
+     },
+     "in_use": false
+    },
+    "find": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:35:17Z",
+     "variants": {
+      "find": {
+       "command": "find . -name package.json",
+       "samples": [
+        {
+         "s": 0.10884,
+         "at": "2027-01-01T18:35:17Z",
+         "load": 5.16,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.11393,
+         "at": "2027-01-01T18:35:17Z",
+         "load": 4.83,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.10588,
+         "at": "2027-01-01T18:35:17Z",
+         "load": 4.83,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.1019,
+         "at": "2027-01-01T18:35:17Z",
+         "load": 4.83,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.10219,
+         "at": "2027-01-01T18:35:18Z",
+         "load": 4.83,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.10287,
+         "at": "2027-01-01T18:35:18Z",
+         "load": 4.83,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.10201,
+         "at": "2027-01-01T18:35:18Z",
+         "load": 4.83,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.10235,
+         "at": "2027-01-01T18:35:18Z",
+         "load": 4.83,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.10146,
+         "at": "2027-01-01T18:35:18Z",
+         "load": 4.83,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.10257,
+         "at": "2027-01-01T18:35:18Z",
+         "load": 4.83,
+         "extra": {
+          "lines": 685
+         }
+        }
+       ]
+      }
+     },
+     "in_use": false
+    },
+    "check": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:35:20Z",
+     "variants": {
+      "all": {
+       "command": "pnpm test",
+       "samples": [
+        {
+         "s": 6.8177,
+         "at": "2027-01-01T18:35:34Z",
+         "load": 8.41,
+         "extra": {
+          "output_chars": 10416,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 6.81029,
+         "at": "2027-01-01T18:35:46Z",
+         "load": 11.18,
+         "extra": {
+          "output_chars": 10416,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 6.83189,
+         "at": "2027-01-01T18:35:59Z",
+         "load": 12.56,
+         "extra": {
+          "output_chars": 10578,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 6.82856,
+         "at": "2027-01-01T18:36:12Z",
+         "load": 12.04,
+         "extra": {
+          "output_chars": 10581,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 7.37095,
+         "at": "2027-01-01T18:36:24Z",
+         "load": 12.43,
+         "extra": {
+          "output_chars": 10578,
+          "tests_passed": 451
+         }
+        }
+       ]
+      },
+      "scoped": {
+       "command": "prettier, eslint, tsc and the related tests, by hand",
+       "samples": [
+        {
+         "s": 5.76276,
+         "at": "2027-01-01T18:35:41Z",
+         "load": 7.89,
+         "extra": {
+          "output_chars": 5144,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 5.77465,
+         "at": "2027-01-01T18:35:53Z",
+         "load": 11.65,
+         "extra": {
+          "output_chars": 5144,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 5.7093,
+         "at": "2027-01-01T18:36:06Z",
+         "load": 11.71,
+         "extra": {
+          "output_chars": 5144,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 5.74104,
+         "at": "2027-01-01T18:36:19Z",
+         "load": 12.03,
+         "extra": {
+          "output_chars": 5130,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 6.02999,
+         "at": "2027-01-01T18:36:32Z",
+         "load": 11.07,
+         "extra": {
+          "output_chars": 5131,
+          "tests_passed": 127
+         }
+        }
+       ]
+      }
+     },
+     "in_use": false
+    },
+    "types": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:36:40Z",
+     "variants": {
+      "tsc": {
+       "command": "tsc --noEmit",
+       "samples": [
+        {
+         "s": 1.99722,
+         "at": "2027-01-01T18:36:42Z",
+         "load": 10.58
+        },
+        {
+         "s": 1.94384,
+         "at": "2027-01-01T18:36:44Z",
+         "load": 10.58
+        },
+        {
+         "s": 1.97207,
+         "at": "2027-01-01T18:36:46Z",
+         "load": 10.53
+        },
+        {
+         "s": 2.00053,
+         "at": "2027-01-01T18:36:48Z",
+         "load": 10.53
+        },
+        {
+         "s": 1.96682,
+         "at": "2027-01-01T18:36:50Z",
+         "load": 10.53
+        }
+       ]
+      }
+     },
+     "in_use": false
+    },
+    "unit": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:36:54Z",
+     "variants": {
+      "vitest": {
+       "command": "vitest run",
+       "samples": [
+        {
+         "s": 5.22223,
+         "at": "2027-01-01T18:36:59Z",
+         "load": 10.33
+        },
+        {
+         "s": 5.18166,
+         "at": "2027-01-01T18:37:05Z",
+         "load": 10.46
+        },
+        {
+         "s": 5.29521,
+         "at": "2027-01-01T18:37:10Z",
+         "load": 10.5
+        },
+        {
+         "s": 5.21506,
+         "at": "2027-01-01T18:37:15Z",
+         "load": 10.54
+        },
+        {
+         "s": 5.20048,
+         "at": "2027-01-01T18:37:20Z",
+         "load": 10.66
+        }
+       ]
+      }
+     },
+     "in_use": false
+    },
+    "git_status": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:37:28Z",
+     "variants": {
+      "git": {
+       "command": "git status --short",
+       "samples": [
+        {
+         "s": 0.02159,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.02184,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.02193,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.02215,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.0218,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.02224,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.02143,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.02163,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.02142,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.02184,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.02201,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.02421,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.02214,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.02322,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.0222,
+         "at": "2027-01-01T18:37:28Z",
+         "load": 9.89
+        }
+       ]
+      }
+     },
+     "in_use": false
+    },
+    "node_start": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:37:30Z",
+     "variants": {
+      "node": {
+       "command": "node -e 0",
+       "samples": [
+        {
+         "s": 0.03764,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.03851,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.03572,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.03901,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.03546,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.03725,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.03674,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.03788,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.03951,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.03963,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.0367,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.03584,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.03633,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.03732,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        },
+        {
+         "s": 0.03676,
+         "at": "2027-01-01T18:37:31Z",
+         "load": 9.89
+        }
+       ]
+      }
+     },
+     "in_use": false
+    },
+    "shell_start": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T18:37:33Z",
+     "variants": {
+      "shell": {
+       "command": "zsh -f -c true",
+       "samples": [
+        {
+         "s": 0.00534,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.0048,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.00457,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.00485,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.00529,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.00555,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.00476,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.00472,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.00466,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.0064,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.00514,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.00469,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.00484,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.00482,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        },
+        {
+         "s": 0.00575,
+         "at": "2027-01-01T18:37:33Z",
+         "load": 9.09
+        }
+       ]
+      }
+     },
+     "in_use": false
+    }
+   },
+   "where": "native",
+   "facts": {
+    "arch": "arm64",
+    "cpus": 10,
+    "tools": {
+     "git": {
+      "version": "git version 2.54.0 (Apple Git-156)",
+      "runs": "native"
+     },
+     "node": {
+      "version": "v24.24.0",
+      "runs": "native"
+     },
+     "npm": {
+      "version": "11.21.3",
+      "runs": "native"
+     },
+     "pnpm": {
+      "version": "11.3.0",
+      "runs": "native"
+     },
+     "uv": {
+      "version": "uv 0.14.0 (5fa93ac02 2026-12-17 aarch64-apple-darwin)",
+      "runs": "native"
+     },
+     "rg": {
+      "version": "ripgrep 16.0.0 (rev 669cb4c755)",
+      "runs": "native"
+     },
+     "shell": {
+      "version": "zsh 5.9 (arm64-apple-darwin26.0)",
+      "runs": "native"
+     },
+     "tsc (jotai's)": {
+      "version": "Version 6.0.3",
+      "runs": "native"
+     },
+     "grep": {
+      "version": "grep (BSD grep, GNU compatible) 2.6.0-FreeBSD",
+      "runs": "native"
+     }
+    },
+    "os": "macOS 27.2.1",
+    "kernel": "Darwin 27.2.0",
+    "memory_gb": 32,
+    "filesystem": "APFS",
+    "cpu": "Apple M1 Pro"
+   },
+   "after": {
+    "at": "2027-01-01T18:37:35Z",
+    "load": 9.09,
+    "idle_percent": 93.0,
+    "untouched_for_s": 1063,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms_after": 0,
+   "round": 1
+  },
+  {
+   "started": "2027-01-01T22:40:05Z",
+   "trial": false,
+   "hands_not_checked": "the app Caffeine, which was to stay open, fakes input every 120 s",
+   "computer": {
+    "cpu": "Apple M1 Pro",
+    "cores": 10,
+    "memory_gb": 32,
+    "os": "macOS 27.2.1"
+   },
+   "before": {
+    "at": "2027-01-01T22:40:05Z",
+    "load": 1.86,
+    "idle_percent": 90.0,
+    "untouched_for_s": 87,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms": 0,
+   "parallels_service": false,
+   "tests": {
+    "worktree_npm": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:40:31Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add && npm ci",
+       "samples": [
+        {
+         "s": 1.98784,
+         "at": "2027-01-01T22:40:37Z",
+         "load": 4.11,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.01309,
+         "at": "2027-01-01T22:40:44Z",
+         "load": 4.42,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.00547,
+         "at": "2027-01-01T22:40:50Z",
+         "load": 4.38,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 1.99647,
+         "at": "2027-01-01T22:40:57Z",
+         "load": 4.16,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.34442,
+         "at": "2027-01-01T22:41:04Z",
+         "load": 4.15,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.01436,
+         "at": "2027-01-01T22:41:11Z",
+         "load": 3.82,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 1.97677,
+         "at": "2027-01-01T22:41:17Z",
+         "load": 3.67,
+         "extra": {
+          "files": 15204
+         }
+        }
+       ]
+      },
+      "copy": {
+       "command": "git worktree add, cp -cR (APFS clones, by hand)",
+       "samples": [
+        {
+         "s": 2.33688,
+         "at": "2027-01-01T22:40:40Z",
+         "load": 4.11,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.31934,
+         "at": "2027-01-01T22:40:47Z",
+         "load": 4.38,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.3413,
+         "at": "2027-01-01T22:40:53Z",
+         "load": 4.43,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.3007,
+         "at": "2027-01-01T22:41:00Z",
+         "load": 4.16,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.34941,
+         "at": "2027-01-01T22:41:07Z",
+         "load": 3.97,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.32231,
+         "at": "2027-01-01T22:41:14Z",
+         "load": 3.82,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.34186,
+         "at": "2027-01-01T22:41:21Z",
+         "load": 3.78,
+         "extra": {
+          "files": 15204
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_five": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:41:28Z",
+     "variants": {
+      "install": {
+       "command": "5 × git worktree add && npm ci",
+       "samples": [
+        {
+         "s": 8.28942,
+         "at": "2027-01-01T22:41:53Z",
+         "load": 6.64,
+         "extra": {
+          "disk_mb": 1148,
+          "apparent_mb": 1109
+         }
+        },
+        {
+         "s": 8.29391,
+         "at": "2027-01-01T22:42:19Z",
+         "load": 6.52,
+         "extra": {
+          "disk_mb": 1149,
+          "apparent_mb": 1109
+         }
+        },
+        {
+         "s": 8.32931,
+         "at": "2027-01-01T22:42:44Z",
+         "load": 7.55,
+         "extra": {
+          "disk_mb": 1148,
+          "apparent_mb": 1108
+         }
+        },
+        {
+         "s": 8.22882,
+         "at": "2027-01-01T22:43:09Z",
+         "load": 9.93,
+         "extra": {
+          "disk_mb": 1148,
+          "apparent_mb": 1108
+         }
+        },
+        {
+         "s": 8.04883,
+         "at": "2027-01-01T22:43:35Z",
+         "load": 10.47,
+         "extra": {
+          "disk_mb": 1149,
+          "apparent_mb": 1108
+         }
+        }
+       ]
+      },
+      "copy": {
+       "command": "5 × git worktree add, cp -cR (APFS clones, by hand)",
+       "samples": [
+        {
+         "s": 4.90144,
+         "at": "2027-01-01T22:42:08Z",
+         "load": 6.36,
+         "extra": {
+          "disk_mb": 62,
+          "apparent_mb": 1093
+         }
+        },
+        {
+         "s": 4.85465,
+         "at": "2027-01-01T22:42:34Z",
+         "load": 5.7,
+         "extra": {
+          "disk_mb": 62,
+          "apparent_mb": 1093
+         }
+        },
+        {
+         "s": 4.84602,
+         "at": "2027-01-01T22:42:59Z",
+         "load": 8.51,
+         "extra": {
+          "disk_mb": 61,
+          "apparent_mb": 1093
+         }
+        },
+        {
+         "s": 4.89518,
+         "at": "2027-01-01T22:43:24Z",
+         "load": 10.74,
+         "extra": {
+          "disk_mb": 62,
+          "apparent_mb": 1093
+         }
+        },
+        {
+         "s": 4.91216,
+         "at": "2027-01-01T22:43:50Z",
+         "load": 10.66,
+         "extra": {
+          "disk_mb": 61,
+          "apparent_mb": 1093
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "worktree_pnpm": {
+     "idle_before": 99.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:44:02Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add && pnpm install --offline --frozen-lockfile",
+       "samples": [
+        {
+         "s": 6.02917,
+         "at": "2027-01-01T22:44:10Z",
+         "load": 9.34,
+         "extra": {
+          "files": 77873
+         }
+        },
+        {
+         "s": 5.40044,
+         "at": "2027-01-01T22:44:23Z",
+         "load": 8.59,
+         "extra": {
+          "files": 77873
+         }
+        },
+        {
+         "s": 5.76341,
+         "at": "2027-01-01T22:44:36Z",
+         "load": 8.11,
+         "extra": {
+          "files": 77873
+         }
+        },
+        {
+         "s": 5.62016,
+         "at": "2027-01-01T22:44:49Z",
+         "load": 7.95,
+         "extra": {
+          "files": 77873
+         }
+        },
+        {
+         "s": 5.75122,
+         "at": "2027-01-01T22:45:02Z",
+         "load": 7.06,
+         "extra": {
+          "files": 77873
+         }
+        },
+        {
+         "s": 5.8328,
+         "at": "2027-01-01T22:45:15Z",
+         "load": 7.4,
+         "extra": {
+          "files": 77873
+         }
+        },
+        {
+         "s": 5.75748,
+         "at": "2027-01-01T22:45:28Z",
+         "load": 7.35,
+         "extra": {
+          "files": 77873
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_python": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:45:50Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add && uv sync --offline --frozen",
+       "samples": [
+        {
+         "s": 0.29858,
+         "at": "2027-01-01T22:45:51Z",
+         "load": 6.91,
+         "extra": {
+          "files": 8276
+         }
+        },
+        {
+         "s": 0.29358,
+         "at": "2027-01-01T22:45:52Z",
+         "load": 6.91,
+         "extra": {
+          "files": 8276
+         }
+        },
+        {
+         "s": 0.29593,
+         "at": "2027-01-01T22:45:53Z",
+         "load": 6.91,
+         "extra": {
+          "files": 8276
+         }
+        },
+        {
+         "s": 0.30067,
+         "at": "2027-01-01T22:45:54Z",
+         "load": 6.52,
+         "extra": {
+          "files": 8276
+         }
+        },
+        {
+         "s": 0.30456,
+         "at": "2027-01-01T22:45:55Z",
+         "load": 6.52,
+         "extra": {
+          "files": 8276
+         }
+        },
+        {
+         "s": 0.30148,
+         "at": "2027-01-01T22:45:56Z",
+         "load": 6.52,
+         "extra": {
+          "files": 8276
+         }
+        },
+        {
+         "s": 0.30125,
+         "at": "2027-01-01T22:45:57Z",
+         "load": 6.52,
+         "extra": {
+          "files": 8276
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "copy": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:46:02Z",
+     "variants": {
+      "cp": {
+       "command": "cp -R",
+       "samples": [
+        {
+         "s": 5.44863,
+         "at": "2027-01-01T22:46:11Z",
+         "load": 5.45,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 5.35429,
+         "at": "2027-01-01T22:46:21Z",
+         "load": 5.07,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 5.32325,
+         "at": "2027-01-01T22:46:30Z",
+         "load": 4.83,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 5.41461,
+         "at": "2027-01-01T22:46:40Z",
+         "load": 4.86,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 5.34411,
+         "at": "2027-01-01T22:46:49Z",
+         "load": 4.86,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 5.40422,
+         "at": "2027-01-01T22:46:59Z",
+         "load": 4.8,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 5.34223,
+         "at": "2027-01-01T22:47:08Z",
+         "load": 4.67,
+         "extra": {
+          "files": 15204
+         }
+        }
+       ]
+      },
+      "clone": {
+       "command": "cp -cR (APFS clones)",
+       "samples": [
+        {
+         "s": 2.22194,
+         "at": "2027-01-01T22:46:17Z",
+         "load": 5.33,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.20367,
+         "at": "2027-01-01T22:46:27Z",
+         "load": 4.9,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.23319,
+         "at": "2027-01-01T22:46:36Z",
+         "load": 4.76,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.23323,
+         "at": "2027-01-01T22:46:46Z",
+         "load": 4.86,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.20923,
+         "at": "2027-01-01T22:46:55Z",
+         "load": 4.86,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.21307,
+         "at": "2027-01-01T22:47:05Z",
+         "load": 4.8,
+         "extra": {
+          "files": 15204
+         }
+        },
+        {
+         "s": 2.21336,
+         "at": "2027-01-01T22:47:14Z",
+         "load": 4.67,
+         "extra": {
+          "files": 15204
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "delete": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:47:20Z",
+     "variants": {
+      "rm": {
+       "command": "rm -rf",
+       "samples": [
+        {
+         "s": 0.91333,
+         "at": "2027-01-01T22:47:21Z",
+         "load": 4.18
+        },
+        {
+         "s": 0.92789,
+         "at": "2027-01-01T22:47:27Z",
+         "load": 4.16
+        },
+        {
+         "s": 0.9116,
+         "at": "2027-01-01T22:47:33Z",
+         "load": 4.22
+        },
+        {
+         "s": 0.92825,
+         "at": "2027-01-01T22:47:39Z",
+         "load": 4.52
+        },
+        {
+         "s": 0.96598,
+         "at": "2027-01-01T22:47:46Z",
+         "load": 4.32
+        },
+        {
+         "s": 0.90365,
+         "at": "2027-01-01T22:47:52Z",
+         "load": 4.13
+        },
+        {
+         "s": 0.90768,
+         "at": "2027-01-01T22:47:58Z",
+         "load": 4.12
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:48:07Z",
+     "variants": {
+      "grep": {
+       "command": "grep -rnI createRequire node_modules",
+       "samples": [
+        {
+         "s": 1.17225,
+         "at": "2027-01-01T22:48:10Z",
+         "load": 3.95,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 1.17969,
+         "at": "2027-01-01T22:48:12Z",
+         "load": 3.95,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 1.17715,
+         "at": "2027-01-01T22:48:13Z",
+         "load": 3.95,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 1.17193,
+         "at": "2027-01-01T22:48:14Z",
+         "load": 3.72,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 1.18288,
+         "at": "2027-01-01T22:48:15Z",
+         "load": 3.72,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 1.17662,
+         "at": "2027-01-01T22:48:16Z",
+         "load": 3.72,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 1.17539,
+         "at": "2027-01-01T22:48:18Z",
+         "load": 3.72,
+         "extra": {
+          "lines": 122
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search_rg": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:48:21Z",
+     "variants": {
+      "rg": {
+       "command": "rg -uu -n createRequire node_modules",
+       "samples": [
+        {
+         "s": 0.21079,
+         "at": "2027-01-01T22:48:21Z",
+         "load": 3.42,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.21279,
+         "at": "2027-01-01T22:48:21Z",
+         "load": 3.42,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.22082,
+         "at": "2027-01-01T22:48:22Z",
+         "load": 3.42,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.22592,
+         "at": "2027-01-01T22:48:22Z",
+         "load": 3.42,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.21592,
+         "at": "2027-01-01T22:48:22Z",
+         "load": 3.42,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.21337,
+         "at": "2027-01-01T22:48:22Z",
+         "load": 3.42,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.21476,
+         "at": "2027-01-01T22:48:23Z",
+         "load": 3.42,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.2125,
+         "at": "2027-01-01T22:48:23Z",
+         "load": 3.42,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.21032,
+         "at": "2027-01-01T22:48:23Z",
+         "load": 3.42,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.21014,
+         "at": "2027-01-01T22:48:23Z",
+         "load": 3.42,
+         "extra": {
+          "lines": 122
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "find": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:48:26Z",
+     "variants": {
+      "find": {
+       "command": "find . -name package.json",
+       "samples": [
+        {
+         "s": 0.10241,
+         "at": "2027-01-01T22:48:26Z",
+         "load": 3.38,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.1047,
+         "at": "2027-01-01T22:48:26Z",
+         "load": 3.38,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.11655,
+         "at": "2027-01-01T22:48:26Z",
+         "load": 3.38,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.10795,
+         "at": "2027-01-01T22:48:26Z",
+         "load": 3.38,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.10271,
+         "at": "2027-01-01T22:48:26Z",
+         "load": 3.38,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.10325,
+         "at": "2027-01-01T22:48:26Z",
+         "load": 3.38,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.10656,
+         "at": "2027-01-01T22:48:26Z",
+         "load": 3.38,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.1025,
+         "at": "2027-01-01T22:48:26Z",
+         "load": 3.38,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.10241,
+         "at": "2027-01-01T22:48:27Z",
+         "load": 3.38,
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.10202,
+         "at": "2027-01-01T22:48:27Z",
+         "load": 3.38,
+         "extra": {
+          "lines": 685
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "check": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:48:29Z",
+     "variants": {
+      "all": {
+       "command": "pnpm test",
+       "samples": [
+        {
+         "s": 6.84328,
+         "at": "2027-01-01T22:48:42Z",
+         "load": 6.67,
+         "extra": {
+          "output_chars": 10581,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 6.78995,
+         "at": "2027-01-01T22:48:55Z",
+         "load": 7.53,
+         "extra": {
+          "output_chars": 10418,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 6.89724,
+         "at": "2027-01-01T22:49:08Z",
+         "load": 8.61,
+         "extra": {
+          "output_chars": 10580,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 7.01049,
+         "at": "2027-01-01T22:49:21Z",
+         "load": 11.3,
+         "extra": {
+          "output_chars": 10581,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 6.80372,
+         "at": "2027-01-01T22:49:33Z",
+         "load": 11.05,
+         "extra": {
+          "output_chars": 10579,
+          "tests_passed": 451
+         }
+        }
+       ]
+      },
+      "scoped": {
+       "command": "prettier, eslint, tsc and the related tests, by hand",
+       "samples": [
+        {
+         "s": 5.82027,
+         "at": "2027-01-01T22:48:49Z",
+         "load": 6.44,
+         "extra": {
+          "output_chars": 5145,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 5.8146,
+         "at": "2027-01-01T22:49:02Z",
+         "load": 7.4,
+         "extra": {
+          "output_chars": 5144,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 5.7221,
+         "at": "2027-01-01T22:49:15Z",
+         "load": 8.8,
+         "extra": {
+          "output_chars": 5131,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 5.72467,
+         "at": "2027-01-01T22:49:28Z",
+         "load": 10.63,
+         "extra": {
+          "output_chars": 5144,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 5.76201,
+         "at": "2027-01-01T22:49:40Z",
+         "load": 11.13,
+         "extra": {
+          "output_chars": 5130,
+          "tests_passed": 127
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "types": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:49:48Z",
+     "variants": {
+      "tsc": {
+       "command": "tsc --noEmit",
+       "samples": [
+        {
+         "s": 1.84848,
+         "at": "2027-01-01T22:49:50Z",
+         "load": 10.72
+        },
+        {
+         "s": 1.85582,
+         "at": "2027-01-01T22:49:52Z",
+         "load": 10.72
+        },
+        {
+         "s": 1.85133,
+         "at": "2027-01-01T22:49:54Z",
+         "load": 10.1
+        },
+        {
+         "s": 1.85135,
+         "at": "2027-01-01T22:49:56Z",
+         "load": 10.1
+        },
+        {
+         "s": 1.85384,
+         "at": "2027-01-01T22:49:58Z",
+         "load": 10.1
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "unit": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:50:02Z",
+     "variants": {
+      "vitest": {
+       "command": "vitest run",
+       "samples": [
+        {
+         "s": 4.96343,
+         "at": "2027-01-01T22:50:07Z",
+         "load": 10.14
+        },
+        {
+         "s": 5.0206,
+         "at": "2027-01-01T22:50:12Z",
+         "load": 10.84
+        },
+        {
+         "s": 4.95459,
+         "at": "2027-01-01T22:50:17Z",
+         "load": 11.42
+        },
+        {
+         "s": 5.11412,
+         "at": "2027-01-01T22:50:22Z",
+         "load": 11.3
+        },
+        {
+         "s": 4.97729,
+         "at": "2027-01-01T22:50:27Z",
+         "load": 11.52
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "git_status": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:50:34Z",
+     "variants": {
+      "git": {
+       "command": "git status --short",
+       "samples": [
+        {
+         "s": 0.02062,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.02029,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.0202,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.01983,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.01985,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.02001,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.01974,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.01999,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.02298,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.02077,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.02051,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.02024,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.02112,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.02639,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        },
+        {
+         "s": 0.02137,
+         "at": "2027-01-01T22:50:34Z",
+         "load": 11.52
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "node_start": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:50:37Z",
+     "variants": {
+      "node": {
+       "command": "node -e 0",
+       "samples": [
+        {
+         "s": 0.0337,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.03429,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.03504,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.03692,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.03475,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.03573,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.0342,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.0348,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.03521,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.0365,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.03433,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.03643,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.03387,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.03437,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.03455,
+         "at": "2027-01-01T22:50:37Z",
+         "load": 10.76
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "shell_start": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:50:40Z",
+     "variants": {
+      "shell": {
+       "command": "zsh -f -c true",
+       "samples": [
+        {
+         "s": 0.00546,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.00533,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.00497,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.0047,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.00459,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.00459,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.00443,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.00451,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.00457,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.00454,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.0045,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.00452,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.00447,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.00447,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        },
+        {
+         "s": 0.00454,
+         "at": "2027-01-01T22:50:40Z",
+         "load": 10.76
+        }
+       ]
+      }
+     },
+     "in_use": null
+    }
+   },
+   "where": "native",
+   "facts": {
+    "arch": "arm64",
+    "cpus": 10,
+    "tools": {
+     "git": {
+      "version": "git version 2.54.0 (Apple Git-156)",
+      "runs": "native"
+     },
+     "node": {
+      "version": "v24.24.0",
+      "runs": "native"
+     },
+     "npm": {
+      "version": "11.21.3",
+      "runs": "native"
+     },
+     "pnpm": {
+      "version": "11.3.0",
+      "runs": "native"
+     },
+     "uv": {
+      "version": "uv 0.14.0 (5fa93ac02 2026-12-17 aarch64-apple-darwin)",
+      "runs": "native"
+     },
+     "rg": {
+      "version": "ripgrep 16.0.0 (rev 669cb4c755)",
+      "runs": "native"
+     },
+     "shell": {
+      "version": "zsh 5.9 (arm64-apple-darwin26.0)",
+      "runs": "native"
+     },
+     "tsc (jotai's)": {
+      "version": "Version 6.0.3",
+      "runs": "native"
+     },
+     "grep": {
+      "version": "grep (BSD grep, GNU compatible) 2.6.0-FreeBSD",
+      "runs": "native"
+     }
+    },
+    "os": "macOS 27.2.1",
+    "kernel": "Darwin 27.2.0",
+    "memory_gb": 32,
+    "filesystem": "APFS",
+    "cpu": "Apple M1 Pro"
+   },
+   "after": {
+    "at": "2027-01-01T22:50:41Z",
+    "load": 10.06,
+    "idle_percent": 97.0,
+    "untouched_for_s": 3,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms_after": 0,
+   "round": 2
+  }
+ ]
+}
