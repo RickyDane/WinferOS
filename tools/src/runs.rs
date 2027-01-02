@@ -4,6 +4,8 @@ use crate::util::*;
 use memchr::memchr;
 use std::cmp::Ordering::{self, *};
 use std::rc::Rc;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 /// A line with what is compared of it.
 pub type Entry<K> = (K, &'static [u8]);
@@ -41,10 +43,27 @@ pub fn free_memory() -> usize {
     free / 4 * 3
 }
 
-/// Asked while a buffer grows for a line that is longer than it: an error is better than being killed.
-pub fn room_for_line(buf: &[u8]) {
-    const STEP: usize = 1 << 26;
-    if buf.len() >= STEP && buf.len() % STEP < BLOCK && free_memory() < STEP { exhausted() }
+/// What a buffer holds when a long line makes it grow. All together may be as much as was free before they were large (later it
+/// doesn't show, as compressed swap takes memory, too): an error is better than being killed.
+#[derive(Default)]
+pub struct Held(usize);
+
+static HELD: AtomicUsize = AtomicUsize::new(0);
+
+impl Held {
+    pub fn grow(&mut self, size: usize) {
+        static LIMIT: OnceLock<usize> = OnceLock::new();
+        if size < 1 << 24 || size <= self.0 { return }
+        let all = HELD.fetch_add(size - self.0, Relaxed) + size - self.0;
+        self.0 = size;
+        if all > *LIMIT.get_or_init(|| all + free_memory()) { exhausted() }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        HELD.fetch_sub(self.0, Relaxed);
+    }
 }
 
 pub fn exhausted() -> ! {
@@ -82,11 +101,11 @@ struct Run { file: Rc<In>, from: u64, to: u64, longest: usize }
 enum From { Run(Run), File(Option<In>, &'static [u8]) }
 
 /// `before` is the buffer before this one: the line that was given last may be in there.
-pub struct Source { from: From, buf: Vec<u8>, at: usize, before: Vec<u8> }
+pub struct Source { from: From, buf: Vec<u8>, at: usize, before: Vec<u8>, held: Held }
 
 impl Source {
     pub fn file(name: &'static [u8]) -> Source {
-        Source { from: From::File(None, name), buf: Vec::new(), at: 0, before: Vec::new() }
+        Source { from: From::File(None, name), buf: Vec::new(), at: 0, before: Vec::new(), held: Held::default() }
     }
     pub fn open(&mut self) {
         if let From::File(f @ None, name) = &mut self.from {
@@ -99,7 +118,7 @@ impl Source {
     /// Reads on; 0 at the end.
     fn more(&mut self, block: usize) -> usize {
         self.open();
-        room_for_line(&self.buf);
+        self.held.grow(self.buf.capacity() + self.before.capacity());
         match &mut self.from {
             From::File(f, name) => f.as_ref().unwrap().read(&mut self.buf, block).unwrap_or_else(|e| die(2, [b"read failed: ", &quoted_if(name)[..], b": ", error_text(e).as_bytes()].concat())),
             From::Run(r) => {
@@ -166,7 +185,7 @@ impl Disk {
             if buf.len() >= BLOCK { flush(&mut buf, b"") }
         });
         flush(&mut buf, b"");
-        Source { from: From::Run(Run { file: file.clone(), from, to, longest }), buf: Vec::new(), at: 0, before: Vec::new() }
+        Source { from: From::Run(Run { file: file.clone(), from, to, longest }), buf: Vec::new(), at: 0, before: Vec::new(), held: Held::default() }
     }
     pub fn file(&self) -> Rc<In> {
         Rc::new(unnamed(folder(self.folder)))

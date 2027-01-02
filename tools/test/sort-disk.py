@@ -77,8 +77,12 @@ for what, make in [('empty lines', lambda f: f.write(b'\n' * (60 << 20))), ('sho
 import resource
 with open('wide', 'wb') as f: [f.write(c * (100 << 20) + b'\n') for c in (b'b', b'a')]
 put('out', b'as it was\n')
-p = subprocess.run(['sort', '-T', tmp, '-o', 'out', 'wide'], executable=OURS, capture_output=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (150 << 20, 150 << 20)))
-ok('two lines too long for the memory', p.returncode == 2 and p.stderr == b'sort: memory exhausted\n' and open('out', 'rb').read() == b'as it was\n', (p.returncode, p.stderr))
+for a, limit in [(['wide'], 150), (['-S1M', 'wide'], 450), (['-m', 'wide', 'wide'], 450), (['-u', '-S1M', 'wide'], 700)]:
+    p = subprocess.run(['sort', '-T', tmp, '-o', 'out'] + a, executable=OURS, capture_output=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (limit << 20, limit << 20)))
+    ok('lines too long for the memory: ' + ' '.join(a), p.returncode == 2 and p.stderr == b'sort: memory exhausted\n' and ('-m' in a or open('out', 'rb').read() == b'as it was\n'), (p.returncode, p.stderr))
+
+p = subprocess.run(['sort', '-S1M', '-T', tmp, 'wide', 'wide'], executable=OURS, capture_output=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (1400 << 20, 1400 << 20)))
+ok('and with room for them they are sorted', p.returncode == 0 and p.stdout == (b'a' * (100 << 20) + b'\n') * 2 + (b'b' * (100 << 20) + b'\n') * 2, (p.returncode, p.stderr))
 
 # Ended at any moment: nothing is left. The runs are in a file without a name.
 left = 0

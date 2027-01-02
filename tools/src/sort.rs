@@ -1,5 +1,5 @@
 use crate::opts::{self, L, bad};
-use crate::runs::{BLOCK, Disk, Entry, Source, forever, free_memory, room_for_line};
+use crate::runs::{BLOCK, Disk, Entry, Held, Source, forever, free_memory};
 use crate::small::Lines;
 use crate::util::*;
 use memchr::{memchr, memchr_iter};
@@ -557,7 +557,7 @@ impl Job {
             let entry = std::mem::size_of::<Entry<K>>() * if cores() > 1 { 4 } else { 3 } / 2;
             let (mut text, mut file, mut asked) = (Vec::new(), None, false);
             // Up to where the lines are counted, and how many there are.
-            let (mut seen, mut lines) = (0, 0);
+            let (mut seen, mut lines, mut held) = (0, 0, Held::default());
             for name in &self.names {
                 let f = input(name).unwrap_or_else(|e| die(2, [b"open failed: ", &quoted_if(name)[..], b": ", error_text(e).as_bytes()].concat()));
                 let mut step = if f.regular { f.size as usize + 1 } else { 1 << 16 }.clamp(4096, 1 << 26);
@@ -586,7 +586,7 @@ impl Job {
                         text.drain(..cut);
                         (seen, lines) = (text.len(), lines - n);
                     }
-                    if lines == 0 { room_for_line(&text) }
+                    if lines == 0 { held.grow(text.len()) }
                 }
                 if text.last().is_some_and(|b| *b != end) { text.push(end) }
             }
