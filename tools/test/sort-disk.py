@@ -3,7 +3,7 @@
 
 GNU's sort is the measure for what comes out. Besides that: memory stays within -S however the lines are, nothing is left in the
 temporary folder whatever ends a sort, and a full disk never makes a shorter result. SMALL=<folder of a few MB> is the full disk."""
-import os, random, resource, shutil, signal, subprocess, sys, tempfile, time
+import os, random, shutil, signal, subprocess, sys, tempfile, time
 OURS, GNU = sys.argv[1] + '/sort', os.environ.get('GNU', '/usr/bin/') + 'sort'
 r = random.Random(int(sys.argv[2]) if len(sys.argv) > 2 else 1)
 d = tempfile.mkdtemp(dir='/var/tmp'); tmp = d + '/tmp'; os.mkdir(tmp); os.chdir(d)
@@ -58,17 +58,18 @@ ok('input that fits needs no folder', run(OURS, ['-T', d + '/none', 'mid']) == r
 
 # Peak memory, with -S 20M, for 60 MB each; a line of its own is as long as it is.
 def peak(args):
-    pid = os.fork()
-    if pid == 0:
-        os.dup2(os.open('/dev/null', os.O_WRONLY), 1); os.environ['TMPDIR'] = tmp; os.execv(OURS, ['sort'] + args)
-    _, st, use = os.wait4(pid, 0)
-    return st, use.ru_maxrss >> 10
+    p = subprocess.Popen(['sort'] + args, executable=OURS, stdout=subprocess.DEVNULL, env={'TMPDIR': tmp}); kb = 0
+    while p.poll() is None:
+        try: kb = max([kb] + [int(l.split()[1]) for l in open('/proc/%d/status' % p.pid) if l.startswith('VmHWM')])
+        except (FileNotFoundError, ProcessLookupError): pass
+        time.sleep(.002)
+    return p.returncode, kb >> 10
 for what, make in [('empty lines', lambda f: f.write(b'\n' * (60 << 20))), ('short lines', lambda f: [f.write(bytes(r.choice(b'0123456789\n') for _ in range(1 << 16)) * 16) for _ in range(60)]),
                    ('long lines', lambda f: [f.write(b'%d' % r.randrange(10) * (1 << 20) + b'\n') for _ in range(60)]), ('log lines', lambda f: [f.write(b'%08d 2027-01-01 some text of a log line\n' % r.randrange(10 ** 8)) for _ in range(1300000)])]:
     with open('big', 'wb') as f: make(f)
     for a in [[], ['-n'], ['-u', '-k1,1']]:
         st, mb = peak(['-S20M'] + a + ['big'])
-        ok('memory for %s %s: %d MB' % (what, ' '.join(a), mb), st == 0 and mb < 60)
+        ok('memory for %s %s: %d MB' % (what, ' '.join(a), mb), st == 0 and 5 < mb < 32, (st, mb))
     if what == 'log lines':
         want = run(GNU, ['-S20M', 'big']); ok('and the right result', run(OURS, ['-S20M', 'big']) == want)
 
