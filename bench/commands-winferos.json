@@ -1,0 +1,162 @@
+[
+ {
+  "name": "start a shell",
+  "median_ms": 3.46,
+  "min_ms": 2.48,
+  "max_ms": 3.91,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "git status",
+  "median_ms": 16.18,
+  "min_ms": 14.92,
+  "max_ms": 17.88,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "git grep",
+  "median_ms": 19.11,
+  "min_ms": 14.27,
+  "max_ms": 21.55,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "git log -20",
+  "median_ms": 69.13,
+  "min_ms": 58.56,
+  "max_ms": 75.75,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "rg in the sources",
+  "median_ms": 17.8,
+  "min_ms": 16.53,
+  "max_ms": 21.42,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "grep -rn in node_modules",
+  "median_ms": 56.45,
+  "min_ms": 53.26,
+  "max_ms": 62.84,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "find by name",
+  "median_ms": 23.07,
+  "min_ms": 20.57,
+  "max_ms": 26.08,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "sed -n of a file",
+  "median_ms": 3.69,
+  "min_ms": 2.97,
+  "max_ms": 4.81,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "read five files with cat",
+  "median_ms": 5.76,
+  "min_ms": 5.35,
+  "max_ms": 6.9,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "start python3",
+  "median_ms": 28.17,
+  "min_ms": 20.04,
+  "max_ms": 33.79,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "start node",
+  "median_ms": 51.31,
+  "min_ms": 46.22,
+  "max_ms": 67.89,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "Zustand: type check (tsc)",
+  "median_ms": 5770.23,
+  "min_ms": 5664.31,
+  "max_ms": 5888.8,
+  "n": 5,
+  "exit": 0
+ },
+ {
+  "name": "Zustand: unit tests (vitest)",
+  "median_ms": 4910.45,
+  "min_ms": 4863.55,
+  "max_ms": 4995.27,
+  "n": 5,
+  "exit": 0
+ },
+ {
+  "name": "Zustand: lint (eslint)",
+  "median_ms": 8061.57,
+  "min_ms": 7841.34,
+  "max_ms": 8244.93,
+  "n": 5,
+  "exit": 0
+ },
+ {
+  "name": "Hono: one test file (vitest)",
+  "median_ms": 1685.02,
+  "min_ms": 1633.1,
+  "max_ms": 1763.08,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "Cobra: go vet, tests from scratch",
+  "median_ms": 1840.86,
+  "min_ms": 1747.42,
+  "max_ms": 1931.14,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "Cobra: go build from scratch",
+  "median_ms": 7658.0,
+  "min_ms": 7574.19,
+  "max_ms": 7806.7,
+  "n": 5,
+  "exit": 0
+ },
+ {
+  "name": "Hexyl: cargo build after an edit",
+  "median_ms": 575.44,
+  "min_ms": 546.78,
+  "max_ms": 617.14,
+  "n": 15,
+  "exit": 0
+ },
+ {
+  "name": "Hexyl: cargo build from scratch",
+  "median_ms": 6397.51,
+  "min_ms": 6312.31,
+  "max_ms": 6466.6,
+  "n": 5,
+  "exit": 0
+ },
+ {
+  "name": "copy 2,000 small files",
+  "median_ms": 57.51,
+  "min_ms": 48.55,
+  "max_ms": 63.18,
+  "n": 15,
+  "exit": 0
+ }
+]

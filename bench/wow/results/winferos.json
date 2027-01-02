@@ -1,0 +1,3439 @@
+{
+ "schema": 1,
+ "system": "winferos",
+ "trial": false,
+ "rounds": [
+  {
+   "started": "2027-01-01T19:27:42Z",
+   "trial": false,
+   "hands_not_checked": "the app Caffeine, which was to stay open, fakes input every 120 s",
+   "computer": {
+    "cpu": "Apple M1 Pro",
+    "cores": 10,
+    "memory_gb": 32,
+    "os": "macOS 27.2.1"
+   },
+   "before": {
+    "at": "2027-01-01T19:27:42Z",
+    "load": 1.42,
+    "idle_percent": 92.0,
+    "untouched_for_s": 4,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms": 0,
+   "parallels_service": false,
+   "tests": {
+    "vm_ready": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:27:44Z",
+     "variants": {
+      "limactl": {
+       "command": "install.sh",
+       "samples": [
+        {
+         "s": 21.906,
+         "at": "2027-01-01T19:27:44Z",
+         "load": 2.33,
+         "extra": {
+          "parts": {
+           "installer": 21.83,
+           "steps": [
+            [
+             0.06,
+             "Making the VM (downloads its disk the first time)"
+            ],
+            [
+             5.25,
+             "User agent"
+            ],
+            [
+             5.26,
+             "agent can become root without a password (--no-passwordless-sudo turns that off)"
+            ],
+            [
+             5.39,
+             "winferd and the agents: claude codex"
+            ]
+           ],
+           "check": 0.08
+          },
+          "answers": [
+           "2.1.358 (Claude Code)",
+           "codex-cli 0.180.0",
+           "git version 2.47.3",
+           "v24.24.0",
+           "ripgrep 14.1.1"
+          ]
+         }
+        },
+        {
+         "s": 22.218,
+         "at": "2027-01-01T19:28:07Z",
+         "load": 6.12,
+         "extra": {
+          "parts": {
+           "installer": 22.14,
+           "steps": [
+            [
+             0.07,
+             "Making the VM (downloads its disk the first time)"
+            ],
+            [
+             5.25,
+             "User agent"
+            ],
+            [
+             5.27,
+             "agent can become root without a password (--no-passwordless-sudo turns that off)"
+            ],
+            [
+             5.45,
+             "winferd and the agents: claude codex"
+            ]
+           ],
+           "check": 0.08
+          },
+          "answers": [
+           "2.1.358 (Claude Code)",
+           "codex-cli 0.180.0",
+           "git version 2.47.3",
+           "v24.24.0",
+           "ripgrep 14.1.1"
+          ]
+         }
+        },
+        {
+         "s": 20.697,
+         "at": "2027-01-01T19:28:29Z",
+         "load": 5.5,
+         "extra": {
+          "parts": {
+           "installer": 20.62,
+           "steps": [
+            [
+             0.07,
+             "Making the VM (downloads its disk the first time)"
+            ],
+            [
+             5.29,
+             "User agent"
+            ],
+            [
+             5.3,
+             "agent can become root without a password (--no-passwordless-sudo turns that off)"
+            ],
+            [
+             5.42,
+             "winferd and the agents: claude codex"
+            ]
+           ],
+           "check": 0.08
+          },
+          "answers": [
+           "2.1.358 (Claude Code)",
+           "codex-cli 0.180.0",
+           "git version 2.47.3",
+           "v24.24.0",
+           "ripgrep 14.1.1"
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "vm_start": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:29:52Z",
+     "variants": {
+      "limactl": {
+       "command": "limactl start",
+       "samples": [
+        {
+         "s": 2.919,
+         "at": "2027-01-01T19:29:52Z",
+         "load": 3.05
+        },
+        {
+         "s": 2.906,
+         "at": "2027-01-01T19:29:57Z",
+         "load": 3.37
+        },
+        {
+         "s": 2.927,
+         "at": "2027-01-01T19:30:01Z",
+         "load": 3.34
+        },
+        {
+         "s": 2.91,
+         "at": "2027-01-01T19:30:05Z",
+         "load": 3.34
+        },
+        {
+         "s": 2.975,
+         "at": "2027-01-01T19:30:10Z",
+         "load": 7.39
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "worktree_npm": {
+     "idle_before": 91.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:30:57Z",
+     "variants": {
+      "warm": {
+       "command": "git worktree add, which WinferOS fills by itself",
+       "samples": [
+        {
+         "s": 0.24112,
+         "at": "2027-01-01T19:31:00Z",
+         "load": 1.0,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.28152,
+         "at": "2027-01-01T19:31:03Z",
+         "load": 1.16,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.24518,
+         "at": "2027-01-01T19:31:07Z",
+         "load": 1.15,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.24373,
+         "at": "2027-01-01T19:31:10Z",
+         "load": 1.15,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.24266,
+         "at": "2027-01-01T19:31:13Z",
+         "load": 1.38,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.27258,
+         "at": "2027-01-01T19:31:16Z",
+         "load": 1.38,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.36179,
+         "at": "2027-01-01T19:31:20Z",
+         "load": 1.43,
+         "extra": {
+          "files": 15199
+         }
+        }
+       ]
+      },
+      "install": {
+       "command": "git worktree add && npm ci",
+       "samples": [
+        {
+         "s": 2.7407,
+         "at": "2027-01-01T19:31:00Z",
+         "load": 1.16,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.61936,
+         "at": "2027-01-01T19:31:04Z",
+         "load": 1.16,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.54062,
+         "at": "2027-01-01T19:31:07Z",
+         "load": 1.15,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.56123,
+         "at": "2027-01-01T19:31:10Z",
+         "load": 1.38,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.73347,
+         "at": "2027-01-01T19:31:13Z",
+         "load": 1.38,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.76903,
+         "at": "2027-01-01T19:31:17Z",
+         "load": 1.43,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.75345,
+         "at": "2027-01-01T19:31:20Z",
+         "load": 1.63,
+         "extra": {
+          "files": 15199
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_five": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:31:26Z",
+     "variants": {
+      "warm": {
+       "command": "5 × git worktree add, which WinferOS fills by itself",
+       "samples": [
+        {
+         "s": 1.28086,
+         "at": "2027-01-01T19:31:29Z",
+         "load": 4.71,
+         "extra": {
+          "disk_mb": 85,
+          "apparent_mb": 1101
+         }
+        },
+        {
+         "s": 1.26036,
+         "at": "2027-01-01T19:31:31Z",
+         "load": 7.61,
+         "extra": {
+          "disk_mb": 85,
+          "apparent_mb": 1101
+         }
+        },
+        {
+         "s": 1.26905,
+         "at": "2027-01-01T19:31:34Z",
+         "load": 7.61,
+         "extra": {
+          "disk_mb": 85,
+          "apparent_mb": 1101
+         }
+        },
+        {
+         "s": 1.32339,
+         "at": "2027-01-01T19:31:36Z",
+         "load": 10.21,
+         "extra": {
+          "disk_mb": 85,
+          "apparent_mb": 1101
+         }
+        },
+        {
+         "s": 1.28703,
+         "at": "2027-01-01T19:31:39Z",
+         "load": 10.21,
+         "extra": {
+          "disk_mb": 85,
+          "apparent_mb": 1101
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "worktree_pnpm": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:31:44Z",
+     "variants": {
+      "warm": {
+       "command": "git worktree add, which WinferOS fills by itself",
+       "samples": [
+        {
+         "s": 1.43491,
+         "at": "2027-01-01T19:31:49Z",
+         "load": 8.96,
+         "extra": {
+          "files": 77880
+         }
+        },
+        {
+         "s": 1.42972,
+         "at": "2027-01-01T19:31:55Z",
+         "load": 7.81,
+         "extra": {
+          "files": 77880
+         }
+        },
+        {
+         "s": 1.45997,
+         "at": "2027-01-01T19:32:01Z",
+         "load": 7.34,
+         "extra": {
+          "files": 77880
+         }
+        },
+        {
+         "s": 1.36976,
+         "at": "2027-01-01T19:32:08Z",
+         "load": 6.91,
+         "extra": {
+          "files": 77880
+         }
+        },
+        {
+         "s": 1.45286,
+         "at": "2027-01-01T19:32:14Z",
+         "load": 6.68,
+         "extra": {
+          "files": 77880
+         }
+        },
+        {
+         "s": 1.42317,
+         "at": "2027-01-01T19:32:20Z",
+         "load": 5.95,
+         "extra": {
+          "files": 77880
+         }
+        },
+        {
+         "s": 1.3404,
+         "at": "2027-01-01T19:32:26Z",
+         "load": 5.64,
+         "extra": {
+          "files": 77880
+         }
+        }
+       ]
+      },
+      "install": {
+       "command": "git worktree add && pnpm install --offline --frozen-lockfile",
+       "samples": [
+        {
+         "s": 2.13184,
+         "at": "2027-01-01T19:31:52Z",
+         "load": 8.4,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 2.15997,
+         "at": "2027-01-01T19:31:58Z",
+         "load": 7.81,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 2.19115,
+         "at": "2027-01-01T19:32:04Z",
+         "load": 6.91,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 2.21385,
+         "at": "2027-01-01T19:32:10Z",
+         "load": 6.68,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 2.22248,
+         "at": "2027-01-01T19:32:16Z",
+         "load": 6.39,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 2.1676,
+         "at": "2027-01-01T19:32:23Z",
+         "load": 5.95,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 2.18797,
+         "at": "2027-01-01T19:32:29Z",
+         "load": 5.27,
+         "extra": {
+          "files": 77875
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_python": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:32:36Z",
+     "variants": {
+      "warm": {
+       "command": "git worktree add, which WinferOS fills by itself",
+       "samples": [
+        {
+         "s": 0.25405,
+         "at": "2027-01-01T19:32:37Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.26618,
+         "at": "2027-01-01T19:32:38Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.25058,
+         "at": "2027-01-01T19:32:38Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.27646,
+         "at": "2027-01-01T19:32:39Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.25326,
+         "at": "2027-01-01T19:32:40Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.2556,
+         "at": "2027-01-01T19:32:40Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.258,
+         "at": "2027-01-01T19:32:41Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        }
+       ]
+      },
+      "install": {
+       "command": "git worktree add && uv sync --offline --frozen",
+       "samples": [
+        {
+         "s": 0.19659,
+         "at": "2027-01-01T19:32:37Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.19552,
+         "at": "2027-01-01T19:32:38Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.19349,
+         "at": "2027-01-01T19:32:39Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.19926,
+         "at": "2027-01-01T19:32:39Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.21372,
+         "at": "2027-01-01T19:32:40Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.19492,
+         "at": "2027-01-01T19:32:41Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.1936,
+         "at": "2027-01-01T19:32:42Z",
+         "load": 5.0,
+         "extra": {
+          "files": 8277
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "copy": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:32:45Z",
+     "variants": {
+      "cp": {
+       "command": "cp -R",
+       "samples": [
+        {
+         "s": 0.22651,
+         "at": "2027-01-01T19:32:45Z",
+         "load": 4.68,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.23135,
+         "at": "2027-01-01T19:32:45Z",
+         "load": 4.68,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.22618,
+         "at": "2027-01-01T19:32:46Z",
+         "load": 4.68,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.25244,
+         "at": "2027-01-01T19:32:46Z",
+         "load": 4.68,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.22806,
+         "at": "2027-01-01T19:32:47Z",
+         "load": 4.68,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.23698,
+         "at": "2027-01-01T19:32:47Z",
+         "load": 4.39,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.2306,
+         "at": "2027-01-01T19:32:47Z",
+         "load": 4.39,
+         "extra": {
+          "files": 15199
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "delete": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:32:50Z",
+     "variants": {
+      "rm": {
+       "command": "rm -rf",
+       "samples": [
+        {
+         "s": 0.14633,
+         "at": "2027-01-01T19:32:50Z",
+         "load": 4.39
+        },
+        {
+         "s": 0.13953,
+         "at": "2027-01-01T19:32:51Z",
+         "load": 4.39
+        },
+        {
+         "s": 0.14441,
+         "at": "2027-01-01T19:32:51Z",
+         "load": 4.39
+        },
+        {
+         "s": 0.14463,
+         "at": "2027-01-01T19:32:51Z",
+         "load": 4.39
+        },
+        {
+         "s": 0.13912,
+         "at": "2027-01-01T19:32:52Z",
+         "load": 4.12
+        },
+        {
+         "s": 0.14392,
+         "at": "2027-01-01T19:32:52Z",
+         "load": 4.12
+        },
+        {
+         "s": 0.14659,
+         "at": "2027-01-01T19:32:53Z",
+         "load": 4.12
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search": {
+     "idle_before": 91.0,
+     "quiet": true,
+     "waited_s": 68,
+     "at": "2027-01-01T19:34:02Z",
+     "variants": {
+      "grep": {
+       "command": "grep -rnI createRequire node_modules",
+       "samples": [
+        {
+         "s": 0.02548,
+         "at": "2027-01-01T19:34:02Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02199,
+         "at": "2027-01-01T19:34:02Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02178,
+         "at": "2027-01-01T19:34:02Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02386,
+         "at": "2027-01-01T19:34:02Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02175,
+         "at": "2027-01-01T19:34:02Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02347,
+         "at": "2027-01-01T19:34:02Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02191,
+         "at": "2027-01-01T19:34:03Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search_rg": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:34:05Z",
+     "variants": {
+      "rg": {
+       "command": "rg -uu -n createRequire node_modules",
+       "samples": [
+        {
+         "s": 0.0225,
+         "at": "2027-01-01T19:34:05Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02088,
+         "at": "2027-01-01T19:34:05Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.01983,
+         "at": "2027-01-01T19:34:05Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.01991,
+         "at": "2027-01-01T19:34:05Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02155,
+         "at": "2027-01-01T19:34:05Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02026,
+         "at": "2027-01-01T19:34:05Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02002,
+         "at": "2027-01-01T19:34:05Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02073,
+         "at": "2027-01-01T19:34:05Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02068,
+         "at": "2027-01-01T19:34:05Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02207,
+         "at": "2027-01-01T19:34:05Z",
+         "load": 1.33,
+         "extra": {
+          "lines": 122
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "find": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:34:07Z",
+     "variants": {
+      "find": {
+       "command": "find . -name package.json",
+       "samples": [
+        {
+         "s": 0.00383,
+         "at": "2027-01-01T19:34:07Z",
+         "load": 1.22,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00349,
+         "at": "2027-01-01T19:34:07Z",
+         "load": 1.22,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00355,
+         "at": "2027-01-01T19:34:07Z",
+         "load": 1.22,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00356,
+         "at": "2027-01-01T19:34:07Z",
+         "load": 1.22,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00335,
+         "at": "2027-01-01T19:34:07Z",
+         "load": 1.22,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00349,
+         "at": "2027-01-01T19:34:07Z",
+         "load": 1.22,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00358,
+         "at": "2027-01-01T19:34:07Z",
+         "load": 1.22,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00355,
+         "at": "2027-01-01T19:34:07Z",
+         "load": 1.22,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00304,
+         "at": "2027-01-01T19:34:07Z",
+         "load": 1.22,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00278,
+         "at": "2027-01-01T19:34:07Z",
+         "load": 1.22,
+         "extra": {
+          "lines": 684
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "check": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:34:10Z",
+     "variants": {
+      "winfer-check": {
+       "command": "winfer-check",
+       "samples": [
+        {
+         "s": 3.79615,
+         "at": "2027-01-01T19:34:34Z",
+         "load": 3.26,
+         "extra": {
+          "output_chars": 527
+         }
+        },
+        {
+         "s": 3.76502,
+         "at": "2027-01-01T19:34:58Z",
+         "load": 3.74,
+         "extra": {
+          "output_chars": 525
+         }
+        },
+        {
+         "s": 3.92037,
+         "at": "2027-01-01T19:35:21Z",
+         "load": 4.41,
+         "extra": {
+          "output_chars": 527
+         }
+        },
+        {
+         "s": 3.7242,
+         "at": "2027-01-01T19:35:45Z",
+         "load": 4.95,
+         "extra": {
+          "output_chars": 527
+         }
+        },
+        {
+         "s": 3.79273,
+         "at": "2027-01-01T19:36:09Z",
+         "load": 5.52,
+         "extra": {
+          "output_chars": 525
+         }
+        }
+       ]
+      },
+      "all": {
+       "command": "pnpm test",
+       "samples": [
+        {
+         "s": 12.12771,
+         "at": "2027-01-01T19:34:38Z",
+         "load": 4.05,
+         "extra": {
+          "output_chars": 9777,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 12.17551,
+         "at": "2027-01-01T19:35:01Z",
+         "load": 4.37,
+         "extra": {
+          "output_chars": 9778,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 12.16189,
+         "at": "2027-01-01T19:35:25Z",
+         "load": 4.66,
+         "extra": {
+          "output_chars": 9777,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 12.22458,
+         "at": "2027-01-01T19:35:49Z",
+         "load": 5.55,
+         "extra": {
+          "output_chars": 9778,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 12.18476,
+         "at": "2027-01-01T19:36:13Z",
+         "load": 5.8,
+         "extra": {
+          "output_chars": 9779,
+          "tests_passed": 451
+         }
+        }
+       ]
+      },
+      "scoped": {
+       "command": "prettier, eslint, tsc and the related tests, by hand",
+       "samples": [
+        {
+         "s": 7.68197,
+         "at": "2027-01-01T19:34:50Z",
+         "load": 3.74,
+         "extra": {
+          "output_chars": 4725,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 7.80013,
+         "at": "2027-01-01T19:35:14Z",
+         "load": 4.1,
+         "extra": {
+          "output_chars": 4725,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 7.69807,
+         "at": "2027-01-01T19:35:38Z",
+         "load": 4.69,
+         "extra": {
+          "output_chars": 4725,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 7.74081,
+         "at": "2027-01-01T19:36:01Z",
+         "load": 5.48,
+         "extra": {
+          "output_chars": 4724,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 7.71716,
+         "at": "2027-01-01T19:36:25Z",
+         "load": 5.45,
+         "extra": {
+          "output_chars": 4726,
+          "tests_passed": 127
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "types": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:36:35Z",
+     "variants": {
+      "tsc": {
+       "command": "tsc --noEmit",
+       "samples": [
+        {
+         "s": 2.45018,
+         "at": "2027-01-01T19:36:37Z",
+         "load": 5.42
+        },
+        {
+         "s": 2.44919,
+         "at": "2027-01-01T19:36:40Z",
+         "load": 5.22
+        },
+        {
+         "s": 2.45056,
+         "at": "2027-01-01T19:36:42Z",
+         "load": 5.22
+        },
+        {
+         "s": 2.43535,
+         "at": "2027-01-01T19:36:45Z",
+         "load": 5.22
+        },
+        {
+         "s": 2.41202,
+         "at": "2027-01-01T19:36:47Z",
+         "load": 5.13
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "unit": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:36:52Z",
+     "variants": {
+      "vitest": {
+       "command": "vitest run",
+       "samples": [
+        {
+         "s": 8.37145,
+         "at": "2027-01-01T19:37:00Z",
+         "load": 5.19
+        },
+        {
+         "s": 8.35251,
+         "at": "2027-01-01T19:37:09Z",
+         "load": 5.49
+        },
+        {
+         "s": 8.3354,
+         "at": "2027-01-01T19:37:17Z",
+         "load": 5.34
+        },
+        {
+         "s": 8.35592,
+         "at": "2027-01-01T19:37:25Z",
+         "load": 5.05
+        },
+        {
+         "s": 8.33264,
+         "at": "2027-01-01T19:37:34Z",
+         "load": 5.29
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "git_status": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:37:44Z",
+     "variants": {
+      "git": {
+       "command": "git status --short",
+       "samples": [
+        {
+         "s": 0.00221,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.00169,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.00158,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.00157,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.00152,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.00152,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.00151,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.00187,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.0017,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.00183,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.00169,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.00157,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.00155,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.00149,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.00178,
+         "at": "2027-01-01T19:37:44Z",
+         "load": 4.86
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "node_start": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:37:47Z",
+     "variants": {
+      "node": {
+       "command": "node -e 0",
+       "samples": [
+        {
+         "s": 0.01713,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.01795,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.01672,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.01728,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.01655,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.01641,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.01647,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.0165,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.01707,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.01821,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.01601,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.01682,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.01814,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.01698,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        },
+        {
+         "s": 0.01837,
+         "at": "2027-01-01T19:37:47Z",
+         "load": 4.86
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "shell_start": {
+     "idle_before": 91.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:37:49Z",
+     "variants": {
+      "shell": {
+       "command": "bash -c true",
+       "samples": [
+        {
+         "s": 0.00055,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00049,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00049,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00045,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00045,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00044,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00044,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00046,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00053,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00052,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00049,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00048,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00046,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00046,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        },
+        {
+         "s": 0.00046,
+         "at": "2027-01-01T19:37:49Z",
+         "load": 4.47
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "first_sqlite3": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:37:51Z",
+     "variants": {
+      "call": {
+       "command": "sqlite3 --version",
+       "samples": [
+        {
+         "s": 1.05347,
+         "at": "2027-01-01T19:37:51Z",
+         "load": 4.2,
+         "extra": {
+          "answer": "3.46.1 2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16",
+          "packages": 1
+         }
+        },
+        {
+         "s": 1.09482,
+         "at": "2027-01-01T19:37:53Z",
+         "load": 4.2,
+         "extra": {
+          "answer": "3.46.1 2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16",
+          "packages": 1
+         }
+        },
+        {
+         "s": 1.27377,
+         "at": "2027-01-01T19:37:55Z",
+         "load": 4.2,
+         "extra": {
+          "answer": "3.46.1 2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16",
+          "packages": 1
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "first_gcc": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T19:37:59Z",
+     "variants": {
+      "call": {
+       "command": "gcc --version",
+       "samples": [
+        {
+         "s": 7.75578,
+         "at": "2027-01-01T19:37:59Z",
+         "load": 3.42,
+         "extra": {
+          "answer": "gcc (Debian 14.2.0-19) 14.2.0",
+          "packages": 40
+         }
+        },
+        {
+         "s": 7.70206,
+         "at": "2027-01-01T19:38:08Z",
+         "load": 3.23,
+         "extra": {
+          "answer": "gcc (Debian 14.2.0-19) 14.2.0",
+          "packages": 40
+         }
+        },
+        {
+         "s": 7.65218,
+         "at": "2027-01-01T19:38:16Z",
+         "load": 2.97,
+         "extra": {
+          "answer": "gcc (Debian 14.2.0-19) 14.2.0",
+          "packages": 40
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "first_go": {
+     "idle_before": 88.0,
+     "quiet": true,
+     "waited_s": 3,
+     "at": "2027-01-01T19:38:31Z",
+     "variants": {
+      "call": {
+       "command": "go version",
+       "samples": [
+        {
+         "s": 6.94365,
+         "at": "2027-01-01T19:38:31Z",
+         "load": 2.47,
+         "extra": {
+          "answer": "go version go1.24.4 linux/arm64",
+          "packages": 6
+         }
+        },
+        {
+         "s": 6.94289,
+         "at": "2027-01-01T19:38:38Z",
+         "load": 2.35,
+         "extra": {
+          "answer": "go version go1.24.4 linux/arm64",
+          "packages": 6
+         }
+        },
+        {
+         "s": 6.95151,
+         "at": "2027-01-01T19:38:46Z",
+         "load": 2.07,
+         "extra": {
+          "answer": "go version go1.24.4 linux/arm64",
+          "packages": 6
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    }
+   },
+   "where": "VM",
+   "vm": {
+    "program": "Lima 2.3.1, Apple's Virtualization framework",
+    "cpus": 4,
+    "memory_gb": 8
+   },
+   "release": "own build, sha256 65d35499db78",
+   "footprint": {
+    "disk_mb": 2251,
+    "disk_home_mb": 887,
+    "packages": 205,
+    "memory_used_mb": 463,
+    "processes": 115
+   },
+   "facts": {
+    "arch": "aarch64",
+    "cpus": 4,
+    "tools": {
+     "git": {
+      "version": "git version 2.47.3",
+      "runs": "native"
+     },
+     "node": {
+      "version": "v24.24.0",
+      "runs": "native"
+     },
+     "npm": {
+      "version": "11.21.3",
+      "runs": "native"
+     },
+     "pnpm": {
+      "version": "11.3.0",
+      "runs": "native"
+     },
+     "uv": {
+      "version": "uv 0.14.0 (aarch64-unknown-linux-gnu)",
+      "runs": "native"
+     },
+     "rg": {
+      "version": "ripgrep 14.1.1",
+      "runs": "native"
+     },
+     "shell": {
+      "version": "GNU bash, version 5.2.37(1)-release (aarch64-unknown-linux-gnu)",
+      "runs": "native"
+     },
+     "tsc (jotai's)": {
+      "version": "Version 6.0.3",
+      "runs": "native"
+     },
+     "grep": {
+      "version": "grep (does what GNU grep) 3.11",
+      "runs": "native"
+     },
+     "cp": {
+      "version": "cp (GNU coreutils) 9.7",
+      "runs": "native"
+     }
+    },
+    "os": "WinferOS 2.3-60a114b (Debian 13)",
+    "kernel": "Linux 6.12.124+deb13-arm64-16k",
+    "filesystem": "xfs",
+    "page_size": 16384,
+    "memory_gb": 8,
+    "winferos": "2.3-60a114b"
+   },
+   "after": {
+    "at": "2027-01-01T19:38:55Z",
+    "load": 3.51,
+    "idle_percent": 94.0,
+    "untouched_for_s": 107,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms_after": 0,
+   "round": 1
+  },
+  {
+   "started": "2027-01-01T22:28:50Z",
+   "trial": false,
+   "hands_not_checked": "the app Caffeine, which was to stay open, fakes input every 120 s",
+   "computer": {
+    "cpu": "Apple M1 Pro",
+    "cores": 10,
+    "memory_gb": 32,
+    "os": "macOS 27.2.1"
+   },
+   "before": {
+    "at": "2027-01-01T22:28:50Z",
+    "load": 1.98,
+    "idle_percent": 96.0,
+    "untouched_for_s": 102,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms": 0,
+   "parallels_service": false,
+   "tests": {
+    "vm_ready": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:28:53Z",
+     "variants": {
+      "limactl": {
+       "command": "install.sh",
+       "samples": [
+        {
+         "s": 22.866,
+         "at": "2027-01-01T22:28:53Z",
+         "load": 2.32,
+         "extra": {
+          "parts": {
+           "installer": 22.79,
+           "steps": [
+            [
+             0.06,
+             "Making the VM (downloads its disk the first time)"
+            ],
+            [
+             5.2,
+             "User agent"
+            ],
+            [
+             5.21,
+             "agent can become root without a password (--no-passwordless-sudo turns that off)"
+            ],
+            [
+             5.33,
+             "winferd and the agents: claude codex"
+            ]
+           ],
+           "check": 0.07
+          },
+          "answers": [
+           "2.1.358 (Claude Code)",
+           "codex-cli 0.180.0",
+           "git version 2.47.3",
+           "v24.24.0",
+           "ripgrep 14.1.1"
+          ]
+         }
+        },
+        {
+         "s": 21.439,
+         "at": "2027-01-01T22:29:16Z",
+         "load": 6.46,
+         "extra": {
+          "parts": {
+           "installer": 21.36,
+           "steps": [
+            [
+             0.06,
+             "Making the VM (downloads its disk the first time)"
+            ],
+            [
+             5.24,
+             "User agent"
+            ],
+            [
+             5.26,
+             "agent can become root without a password (--no-passwordless-sudo turns that off)"
+            ],
+            [
+             5.41,
+             "winferd and the agents: claude codex"
+            ]
+           ],
+           "check": 0.08
+          },
+          "answers": [
+           "2.1.358 (Claude Code)",
+           "codex-cli 0.180.0",
+           "git version 2.47.3",
+           "v24.24.0",
+           "ripgrep 14.1.1"
+          ]
+         }
+        },
+        {
+         "s": 22.249,
+         "at": "2027-01-01T22:29:38Z",
+         "load": 5.8,
+         "extra": {
+          "parts": {
+           "installer": 22.18,
+           "steps": [
+            [
+             0.06,
+             "Making the VM (downloads its disk the first time)"
+            ],
+            [
+             5.28,
+             "User agent"
+            ],
+            [
+             5.29,
+             "agent can become root without a password (--no-passwordless-sudo turns that off)"
+            ],
+            [
+             5.46,
+             "winferd and the agents: claude codex"
+            ]
+           ],
+           "check": 0.07
+          },
+          "answers": [
+           "2.1.358 (Claude Code)",
+           "codex-cli 0.180.0",
+           "git version 2.47.3",
+           "v24.24.0",
+           "ripgrep 14.1.1"
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "vm_start": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:31:04Z",
+     "variants": {
+      "limactl": {
+       "command": "limactl start",
+       "samples": [
+        {
+         "s": 2.969,
+         "at": "2027-01-01T22:31:04Z",
+         "load": 2.89
+        },
+        {
+         "s": 2.931,
+         "at": "2027-01-01T22:31:09Z",
+         "load": 2.82
+        },
+        {
+         "s": 2.933,
+         "at": "2027-01-01T22:31:14Z",
+         "load": 2.68
+        },
+        {
+         "s": 2.954,
+         "at": "2027-01-01T22:31:20Z",
+         "load": 2.54
+        },
+        {
+         "s": 2.964,
+         "at": "2027-01-01T22:31:25Z",
+         "load": 2.5
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "worktree_npm": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:32:10Z",
+     "variants": {
+      "warm": {
+       "command": "git worktree add, which WinferOS fills by itself",
+       "samples": [
+        {
+         "s": 0.25568,
+         "at": "2027-01-01T22:32:14Z",
+         "load": 1.32,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.24222,
+         "at": "2027-01-01T22:32:17Z",
+         "load": 1.29,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.24651,
+         "at": "2027-01-01T22:32:20Z",
+         "load": 1.29,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.21364,
+         "at": "2027-01-01T22:32:24Z",
+         "load": 1.27,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.22561,
+         "at": "2027-01-01T22:32:27Z",
+         "load": 1.41,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.21893,
+         "at": "2027-01-01T22:32:30Z",
+         "load": 1.41,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.2126,
+         "at": "2027-01-01T22:32:34Z",
+         "load": 1.78,
+         "extra": {
+          "files": 15199
+         }
+        }
+       ]
+      },
+      "install": {
+       "command": "git worktree add && npm ci",
+       "samples": [
+        {
+         "s": 2.63158,
+         "at": "2027-01-01T22:32:14Z",
+         "load": 1.29,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.72967,
+         "at": "2027-01-01T22:32:17Z",
+         "load": 1.29,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.72507,
+         "at": "2027-01-01T22:32:21Z",
+         "load": 1.27,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.7296,
+         "at": "2027-01-01T22:32:24Z",
+         "load": 1.41,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.61344,
+         "at": "2027-01-01T22:32:27Z",
+         "load": 1.41,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.59308,
+         "at": "2027-01-01T22:32:31Z",
+         "load": 1.78,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 2.6385,
+         "at": "2027-01-01T22:32:34Z",
+         "load": 1.78,
+         "extra": {
+          "files": 15199
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_five": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:32:40Z",
+     "variants": {
+      "warm": {
+       "command": "5 × git worktree add, which WinferOS fills by itself",
+       "samples": [
+        {
+         "s": 1.19925,
+         "at": "2027-01-01T22:32:42Z",
+         "load": 1.96,
+         "extra": {
+          "disk_mb": 85,
+          "apparent_mb": 1101
+         }
+        },
+        {
+         "s": 1.15819,
+         "at": "2027-01-01T22:32:45Z",
+         "load": 1.96,
+         "extra": {
+          "disk_mb": 85,
+          "apparent_mb": 1101
+         }
+        },
+        {
+         "s": 1.17532,
+         "at": "2027-01-01T22:32:47Z",
+         "load": 1.96,
+         "extra": {
+          "disk_mb": 85,
+          "apparent_mb": 1101
+         }
+        },
+        {
+         "s": 1.1793,
+         "at": "2027-01-01T22:32:50Z",
+         "load": 1.96,
+         "extra": {
+          "disk_mb": 85,
+          "apparent_mb": 1101
+         }
+        },
+        {
+         "s": 1.18235,
+         "at": "2027-01-01T22:32:52Z",
+         "load": 1.96,
+         "extra": {
+          "disk_mb": 85,
+          "apparent_mb": 1101
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "worktree_pnpm": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:32:57Z",
+     "variants": {
+      "warm": {
+       "command": "git worktree add, which WinferOS fills by itself",
+       "samples": [
+        {
+         "s": 1.41351,
+         "at": "2027-01-01T22:33:02Z",
+         "load": 1.82,
+         "extra": {
+          "files": 77880
+         }
+        },
+        {
+         "s": 1.34956,
+         "at": "2027-01-01T22:33:08Z",
+         "load": 1.91,
+         "extra": {
+          "files": 77880
+         }
+        },
+        {
+         "s": 1.42904,
+         "at": "2027-01-01T22:33:14Z",
+         "load": 1.84,
+         "extra": {
+          "files": 77880
+         }
+        },
+        {
+         "s": 1.41224,
+         "at": "2027-01-01T22:33:21Z",
+         "load": 1.78,
+         "extra": {
+          "files": 77880
+         }
+        },
+        {
+         "s": 1.42874,
+         "at": "2027-01-01T22:33:27Z",
+         "load": 1.79,
+         "extra": {
+          "files": 77880
+         }
+        },
+        {
+         "s": 1.38193,
+         "at": "2027-01-01T22:33:33Z",
+         "load": 1.89,
+         "extra": {
+          "files": 77880
+         }
+        },
+        {
+         "s": 1.45699,
+         "at": "2027-01-01T22:33:39Z",
+         "load": 1.98,
+         "extra": {
+          "files": 77880
+         }
+        }
+       ]
+      },
+      "install": {
+       "command": "git worktree add && pnpm install --offline --frozen-lockfile",
+       "samples": [
+        {
+         "s": 2.17322,
+         "at": "2027-01-01T22:33:05Z",
+         "load": 1.91,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 2.18982,
+         "at": "2027-01-01T22:33:11Z",
+         "load": 1.92,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 2.20123,
+         "at": "2027-01-01T22:33:17Z",
+         "load": 1.84,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 2.19869,
+         "at": "2027-01-01T22:33:23Z",
+         "load": 1.78,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 2.15515,
+         "at": "2027-01-01T22:33:30Z",
+         "load": 1.89,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 2.20666,
+         "at": "2027-01-01T22:33:36Z",
+         "load": 2.06,
+         "extra": {
+          "files": 77875
+         }
+        },
+        {
+         "s": 2.26808,
+         "at": "2027-01-01T22:33:42Z",
+         "load": 1.98,
+         "extra": {
+          "files": 77875
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_python": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:33:50Z",
+     "variants": {
+      "warm": {
+       "command": "git worktree add, which WinferOS fills by itself",
+       "samples": [
+        {
+         "s": 0.2651,
+         "at": "2027-01-01T22:33:50Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.29415,
+         "at": "2027-01-01T22:33:51Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.27111,
+         "at": "2027-01-01T22:33:52Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.2874,
+         "at": "2027-01-01T22:33:53Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.26927,
+         "at": "2027-01-01T22:33:53Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.27497,
+         "at": "2027-01-01T22:33:54Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.27629,
+         "at": "2027-01-01T22:33:55Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        }
+       ]
+      },
+      "install": {
+       "command": "git worktree add && uv sync --offline --frozen",
+       "samples": [
+        {
+         "s": 0.20881,
+         "at": "2027-01-01T22:33:51Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.20854,
+         "at": "2027-01-01T22:33:52Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.20853,
+         "at": "2027-01-01T22:33:52Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.20805,
+         "at": "2027-01-01T22:33:53Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.20896,
+         "at": "2027-01-01T22:33:54Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.20979,
+         "at": "2027-01-01T22:33:55Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        },
+        {
+         "s": 0.20767,
+         "at": "2027-01-01T22:33:55Z",
+         "load": 1.98,
+         "extra": {
+          "files": 8277
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "copy": {
+     "idle_before": 91.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:33:58Z",
+     "variants": {
+      "cp": {
+       "command": "cp -R",
+       "samples": [
+        {
+         "s": 0.24555,
+         "at": "2027-01-01T22:33:59Z",
+         "load": 1.82,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.24624,
+         "at": "2027-01-01T22:33:59Z",
+         "load": 1.82,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.25364,
+         "at": "2027-01-01T22:34:00Z",
+         "load": 1.82,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.24467,
+         "at": "2027-01-01T22:34:00Z",
+         "load": 1.82,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.2395,
+         "at": "2027-01-01T22:34:00Z",
+         "load": 1.82,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.25209,
+         "at": "2027-01-01T22:34:01Z",
+         "load": 1.82,
+         "extra": {
+          "files": 15199
+         }
+        },
+        {
+         "s": 0.22932,
+         "at": "2027-01-01T22:34:01Z",
+         "load": 1.82,
+         "extra": {
+          "files": 15199
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "delete": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:34:04Z",
+     "variants": {
+      "rm": {
+       "command": "rm -rf",
+       "samples": [
+        {
+         "s": 0.15565,
+         "at": "2027-01-01T22:34:04Z",
+         "load": 1.76
+        },
+        {
+         "s": 0.14831,
+         "at": "2027-01-01T22:34:05Z",
+         "load": 1.76
+        },
+        {
+         "s": 0.14829,
+         "at": "2027-01-01T22:34:05Z",
+         "load": 1.76
+        },
+        {
+         "s": 0.1525,
+         "at": "2027-01-01T22:34:05Z",
+         "load": 1.76
+        },
+        {
+         "s": 0.14711,
+         "at": "2027-01-01T22:34:06Z",
+         "load": 1.76
+        },
+        {
+         "s": 0.15208,
+         "at": "2027-01-01T22:34:06Z",
+         "load": 1.76
+        },
+        {
+         "s": 0.15592,
+         "at": "2027-01-01T22:34:06Z",
+         "load": 1.76
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:34:09Z",
+     "variants": {
+      "grep": {
+       "command": "grep -rnI createRequire node_modules",
+       "samples": [
+        {
+         "s": 0.02363,
+         "at": "2027-01-01T22:34:09Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02118,
+         "at": "2027-01-01T22:34:09Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02116,
+         "at": "2027-01-01T22:34:09Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02128,
+         "at": "2027-01-01T22:34:09Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02137,
+         "at": "2027-01-01T22:34:09Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02247,
+         "at": "2027-01-01T22:34:09Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02163,
+         "at": "2027-01-01T22:34:09Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search_rg": {
+     "idle_before": 92.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:34:12Z",
+     "variants": {
+      "rg": {
+       "command": "rg -uu -n createRequire node_modules",
+       "samples": [
+        {
+         "s": 0.02199,
+         "at": "2027-01-01T22:34:12Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02138,
+         "at": "2027-01-01T22:34:12Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02175,
+         "at": "2027-01-01T22:34:12Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02018,
+         "at": "2027-01-01T22:34:12Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02289,
+         "at": "2027-01-01T22:34:12Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02056,
+         "at": "2027-01-01T22:34:12Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02009,
+         "at": "2027-01-01T22:34:12Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02238,
+         "at": "2027-01-01T22:34:12Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.02186,
+         "at": "2027-01-01T22:34:12Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        },
+        {
+         "s": 0.0206,
+         "at": "2027-01-01T22:34:12Z",
+         "load": 1.69,
+         "extra": {
+          "lines": 122
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "find": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:34:14Z",
+     "variants": {
+      "find": {
+       "command": "find . -name package.json",
+       "samples": [
+        {
+         "s": 0.00278,
+         "at": "2027-01-01T22:34:14Z",
+         "load": 1.56,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00286,
+         "at": "2027-01-01T22:34:14Z",
+         "load": 1.56,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00279,
+         "at": "2027-01-01T22:34:14Z",
+         "load": 1.56,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00277,
+         "at": "2027-01-01T22:34:14Z",
+         "load": 1.56,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00268,
+         "at": "2027-01-01T22:34:14Z",
+         "load": 1.56,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00283,
+         "at": "2027-01-01T22:34:14Z",
+         "load": 1.56,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00346,
+         "at": "2027-01-01T22:34:14Z",
+         "load": 1.56,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00301,
+         "at": "2027-01-01T22:34:14Z",
+         "load": 1.56,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00271,
+         "at": "2027-01-01T22:34:14Z",
+         "load": 1.56,
+         "extra": {
+          "lines": 684
+         }
+        },
+        {
+         "s": 0.00281,
+         "at": "2027-01-01T22:34:14Z",
+         "load": 1.56,
+         "extra": {
+          "lines": 684
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "check": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:34:16Z",
+     "variants": {
+      "winfer-check": {
+       "command": "winfer-check",
+       "samples": [
+        {
+         "s": 3.76354,
+         "at": "2027-01-01T22:34:41Z",
+         "load": 3.56,
+         "extra": {
+          "output_chars": 525
+         }
+        },
+        {
+         "s": 3.81875,
+         "at": "2027-01-01T22:35:05Z",
+         "load": 4.76,
+         "extra": {
+          "output_chars": 527
+         }
+        },
+        {
+         "s": 3.8084,
+         "at": "2027-01-01T22:35:28Z",
+         "load": 5.29,
+         "extra": {
+          "output_chars": 527
+         }
+        },
+        {
+         "s": 3.75443,
+         "at": "2027-01-01T22:35:52Z",
+         "load": 5.62,
+         "extra": {
+          "output_chars": 525
+         }
+        },
+        {
+         "s": 3.81608,
+         "at": "2027-01-01T22:36:16Z",
+         "load": 6.07,
+         "extra": {
+          "output_chars": 527
+         }
+        }
+       ]
+      },
+      "all": {
+       "command": "pnpm test",
+       "samples": [
+        {
+         "s": 12.12093,
+         "at": "2027-01-01T22:34:45Z",
+         "load": 4.54,
+         "extra": {
+          "output_chars": 9778,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 12.25871,
+         "at": "2027-01-01T22:35:08Z",
+         "load": 5.57,
+         "extra": {
+          "output_chars": 9776,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 12.15387,
+         "at": "2027-01-01T22:35:32Z",
+         "load": 6.27,
+         "extra": {
+          "output_chars": 9779,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 12.06964,
+         "at": "2027-01-01T22:35:56Z",
+         "load": 6.05,
+         "extra": {
+          "output_chars": 9777,
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 12.17188,
+         "at": "2027-01-01T22:36:20Z",
+         "load": 6.12,
+         "extra": {
+          "output_chars": 9779,
+          "tests_passed": 451
+         }
+        }
+       ]
+      },
+      "scoped": {
+       "command": "prettier, eslint, tsc and the related tests, by hand",
+       "samples": [
+        {
+         "s": 7.74941,
+         "at": "2027-01-01T22:34:57Z",
+         "load": 4.48,
+         "extra": {
+          "output_chars": 4726,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 7.7267,
+         "at": "2027-01-01T22:35:21Z",
+         "load": 5.57,
+         "extra": {
+          "output_chars": 4724,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 7.72145,
+         "at": "2027-01-01T22:35:44Z",
+         "load": 5.62,
+         "extra": {
+          "output_chars": 4724,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 7.72605,
+         "at": "2027-01-01T22:36:08Z",
+         "load": 5.73,
+         "extra": {
+          "output_chars": 4725,
+          "tests_passed": 127
+         }
+        },
+        {
+         "s": 7.75224,
+         "at": "2027-01-01T22:36:32Z",
+         "load": 5.72,
+         "extra": {
+          "output_chars": 4726,
+          "tests_passed": 127
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "types": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:36:42Z",
+     "variants": {
+      "tsc": {
+       "command": "tsc --noEmit",
+       "samples": [
+        {
+         "s": 2.44646,
+         "at": "2027-01-01T22:36:44Z",
+         "load": 5.5
+        },
+        {
+         "s": 2.47053,
+         "at": "2027-01-01T22:36:47Z",
+         "load": 5.38
+        },
+        {
+         "s": 2.44678,
+         "at": "2027-01-01T22:36:49Z",
+         "load": 5.38
+        },
+        {
+         "s": 2.44895,
+         "at": "2027-01-01T22:36:51Z",
+         "load": 5.27
+        },
+        {
+         "s": 2.45654,
+         "at": "2027-01-01T22:36:54Z",
+         "load": 5.27
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "unit": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:36:59Z",
+     "variants": {
+      "vitest": {
+       "command": "vitest run",
+       "samples": [
+        {
+         "s": 8.37914,
+         "at": "2027-01-01T22:37:07Z",
+         "load": 4.43
+        },
+        {
+         "s": 8.39227,
+         "at": "2027-01-01T22:37:15Z",
+         "load": 4.28
+        },
+        {
+         "s": 8.32453,
+         "at": "2027-01-01T22:37:24Z",
+         "load": 4.46
+        },
+        {
+         "s": 8.33344,
+         "at": "2027-01-01T22:37:32Z",
+         "load": 4.67
+        },
+        {
+         "s": 8.3812,
+         "at": "2027-01-01T22:37:41Z",
+         "load": 5.34
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "git_status": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:37:51Z",
+     "variants": {
+      "git": {
+       "command": "git status --short",
+       "samples": [
+        {
+         "s": 0.00208,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.00163,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.00157,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.00158,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.00153,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.00181,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.0016,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.00176,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.0016,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.00167,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.00154,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.00179,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.00159,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.00148,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        },
+        {
+         "s": 0.00158,
+         "at": "2027-01-01T22:37:51Z",
+         "load": 5.34
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "node_start": {
+     "idle_before": 97.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:37:54Z",
+     "variants": {
+      "node": {
+       "command": "node -e 0",
+       "samples": [
+        {
+         "s": 0.01371,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01646,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01803,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01711,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01682,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01762,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01676,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01758,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01703,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01911,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01774,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01773,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01675,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01612,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.01659,
+         "at": "2027-01-01T22:37:54Z",
+         "load": 5.15
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "shell_start": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:37:56Z",
+     "variants": {
+      "shell": {
+       "command": "bash -c true",
+       "samples": [
+        {
+         "s": 0.00055,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.00065,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.0005,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.00045,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.00064,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.00054,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.00045,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.00047,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.00046,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.00046,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.00046,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.00046,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.00048,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.00048,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        },
+        {
+         "s": 0.00045,
+         "at": "2027-01-01T22:37:56Z",
+         "load": 5.15
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "first_sqlite3": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:37:58Z",
+     "variants": {
+      "call": {
+       "command": "sqlite3 --version",
+       "samples": [
+        {
+         "s": 0.91988,
+         "at": "2027-01-01T22:37:58Z",
+         "load": 4.74,
+         "extra": {
+          "answer": "3.46.1 2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16",
+          "packages": 1
+         }
+        },
+        {
+         "s": 1.07917,
+         "at": "2027-01-01T22:38:00Z",
+         "load": 4.74,
+         "extra": {
+          "answer": "3.46.1 2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16",
+          "packages": 1
+         }
+        },
+        {
+         "s": 1.19583,
+         "at": "2027-01-01T22:38:02Z",
+         "load": 4.44,
+         "extra": {
+          "answer": "3.46.1 2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16",
+          "packages": 1
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "first_gcc": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:38:06Z",
+     "variants": {
+      "call": {
+       "command": "gcc --version",
+       "samples": [
+        {
+         "s": 7.55758,
+         "at": "2027-01-01T22:38:06Z",
+         "load": 4.0,
+         "extra": {
+          "answer": "gcc (Debian 14.2.0-19) 14.2.0",
+          "packages": 40
+         }
+        },
+        {
+         "s": 7.66353,
+         "at": "2027-01-01T22:38:14Z",
+         "load": 3.54,
+         "extra": {
+          "answer": "gcc (Debian 14.2.0-19) 14.2.0",
+          "packages": 40
+         }
+        },
+        {
+         "s": 7.46768,
+         "at": "2027-01-01T22:38:23Z",
+         "load": 3.33,
+         "extra": {
+          "answer": "gcc (Debian 14.2.0-19) 14.2.0",
+          "packages": 40
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "first_go": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:38:33Z",
+     "variants": {
+      "call": {
+       "command": "go version",
+       "samples": [
+        {
+         "s": 6.6525,
+         "at": "2027-01-01T22:38:33Z",
+         "load": 3.06,
+         "extra": {
+          "answer": "go version go1.24.4 linux/arm64",
+          "packages": 6
+         }
+        },
+        {
+         "s": 6.90456,
+         "at": "2027-01-01T22:38:41Z",
+         "load": 2.98,
+         "extra": {
+          "answer": "go version go1.24.4 linux/arm64",
+          "packages": 6
+         }
+        },
+        {
+         "s": 6.96028,
+         "at": "2027-01-01T22:38:49Z",
+         "load": 2.74,
+         "extra": {
+          "answer": "go version go1.24.4 linux/arm64",
+          "packages": 6
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    }
+   },
+   "where": "VM",
+   "vm": {
+    "program": "Lima 2.3.1, Apple's Virtualization framework",
+    "cpus": 4,
+    "memory_gb": 8
+   },
+   "release": "own build, sha256 65d35499db78",
+   "footprint": {
+    "disk_mb": 2251,
+    "disk_home_mb": 887,
+    "packages": 205,
+    "memory_used_mb": 464,
+    "processes": 116
+   },
+   "facts": {
+    "arch": "aarch64",
+    "cpus": 4,
+    "tools": {
+     "git": {
+      "version": "git version 2.47.3",
+      "runs": "native"
+     },
+     "node": {
+      "version": "v24.24.0",
+      "runs": "native"
+     },
+     "npm": {
+      "version": "11.21.3",
+      "runs": "native"
+     },
+     "pnpm": {
+      "version": "11.3.0",
+      "runs": "native"
+     },
+     "uv": {
+      "version": "uv 0.14.0 (aarch64-unknown-linux-gnu)",
+      "runs": "native"
+     },
+     "rg": {
+      "version": "ripgrep 14.1.1",
+      "runs": "native"
+     },
+     "shell": {
+      "version": "GNU bash, version 5.2.37(1)-release (aarch64-unknown-linux-gnu)",
+      "runs": "native"
+     },
+     "tsc (jotai's)": {
+      "version": "Version 6.0.3",
+      "runs": "native"
+     },
+     "grep": {
+      "version": "grep (does what GNU grep) 3.11",
+      "runs": "native"
+     },
+     "cp": {
+      "version": "cp (GNU coreutils) 9.7",
+      "runs": "native"
+     }
+    },
+    "os": "WinferOS 2.3-60a114b (Debian 13)",
+    "kernel": "Linux 6.12.124+deb13-arm64-16k",
+    "filesystem": "xfs",
+    "page_size": 16384,
+    "memory_gb": 8,
+    "winferos": "2.3-60a114b"
+   },
+   "after": {
+    "at": "2027-01-01T22:38:58Z",
+    "load": 3.06,
+    "idle_percent": 88.0,
+    "untouched_for_s": 20,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms_after": 0,
+   "round": 2
+  }
+ ]
+}

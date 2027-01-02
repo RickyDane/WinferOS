@@ -1,0 +1,4 @@
+results/trial/
+results/rehearsal/
+results/*/raw/
+results/*.log

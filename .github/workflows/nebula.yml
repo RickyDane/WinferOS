@@ -5,7 +5,7 @@ name: nebula
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md"]
+    paths-ignore: ["**.md", "bench/**"]
   workflow_dispatch:
 concurrency:
   group: nebula

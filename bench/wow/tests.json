@@ -1,0 +1,39 @@
+{
+ "pins": {
+  "node": "24.24.0", "ripgrep": "16.0.0", "uv": "0.14.0", "pnpm": "11.3.0", "powershell": "7.7.1", "mingit": "2.56.1.2", "mingit_tag": "v2.56.1.windows.2", "python": "3.13",
+  "sha256": {
+   "node-macos": "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14", "node-windows": "e182bd1026a6811c5ef22d8380dcc0bbb78006f752ee911f830f9b418e0da22f",
+   "ripgrep-macos": "5a145656d5067144001bfce6648767fd3254599aa736f1ffdb7fb907760b8ca1", "ripgrep-windows": "3302ede09745d33ca2b287bf3c6434c54cb35c3b408a7d3a265939961add5a1a",
+   "uv-macos": "9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1", "uv-debian": "8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef", "uv-windows": "8499027486706f43a068b484e8ff22cc2eafe84d9207da46de848832544ff404",
+   "powershell-windows": "b0717912547d5ec7c1cf02ab61543fe1034ac6d1e91a4bba96d317cab5b9fe42", "mingit-windows": "84ae1d8b39131a6ad363004a3681cc9fa7490ce8eb82bc4f956fa047a2701caf"
+  },
+  "repos": {
+   "axios": {"url": "https://github.com/axios/axios", "tag": "v1.23.0"},
+   "jotai": {"url": "https://github.com/pmndrs/jotai", "tag": "v3.1.2"},
+   "flask": {"url": "https://github.com/pallets/flask", "tag": "3.1.3"}
+  },
+  "search_for": "createRequire", "find_name": "package.json", "edit": "src/vanilla/utils/atomWithStorage.ts"
+ },
+ "tests": [
+  {"id": "worktree_npm", "n": 7, "title": "New npm worktree, ready to test", "de": "Neuer npm-Worktree, bereit zum Testen", "what": "git worktree add in axios, plus its 631 packages"},
+  {"id": "worktree_five", "n": 5, "title": "Five npm worktrees at once", "de": "Fünf npm-Worktrees gleichzeitig", "what": "the same for five agents, filled side by side"},
+  {"id": "worktree_pnpm", "n": 7, "title": "New pnpm worktree", "de": "Neuer pnpm-Worktree", "what": "git worktree add in jotai, plus its packages from pnpm's store"},
+  {"id": "worktree_python", "n": 7, "title": "New Python worktree (uv)", "de": "Neuer Python-Worktree (uv)", "what": "git worktree add in flask, plus its .venv"},
+  {"id": "copy", "n": 7, "title": "Copy a node_modules", "de": "node_modules kopieren", "what": "axios's node_modules, about 15,000 files"},
+  {"id": "delete", "n": 7, "title": "Delete a node_modules", "de": "node_modules löschen", "what": "the same 15,000 files"},
+  {"id": "search", "n": 7, "title": "Search a node_modules", "de": "node_modules durchsuchen", "what": "the system's own search for one word in axios's node_modules"},
+  {"id": "search_rg", "n": 10, "title": "The same search with ripgrep", "de": "Dieselbe Suche mit ripgrep", "what": "rg -uu, in the version each system had"},
+  {"id": "find", "n": 10, "title": "Find files by name", "de": "Dateien nach Namen finden", "what": "all package.json files in axios, with its node_modules"},
+  {"id": "check", "n": 5, "title": "Check a one-file change", "de": "Eine Änderung prüfen", "what": "format, lint, types and tests of jotai after an edit to one file"},
+  {"id": "types", "n": 5, "title": "Type check (tsc)", "de": "Typprüfung (tsc)", "what": "jotai's own tsc --noEmit, the same program everywhere"},
+  {"id": "unit", "n": 5, "title": "All unit tests (vitest)", "de": "Alle Unit-Tests (vitest)", "what": "jotai's own vitest run, the same program everywhere"},
+  {"id": "git_status", "n": 15, "title": "git status", "de": "git status", "what": "in axios"},
+  {"id": "node_start", "n": 15, "title": "Start node", "de": "node starten", "what": "node -e 0"},
+  {"id": "shell_start", "n": 15, "title": "Start a shell", "de": "Eine Shell starten", "what": "what an agent pays once per command; bash, zsh and PowerShell are different programs"},
+  {"id": "first_sqlite3", "n": 3, "title": "First use of sqlite3", "de": "Erster Aufruf von sqlite3", "what": "from not installed to its answer", "only": ["winferos", "debian"]},
+  {"id": "first_gcc", "n": 3, "title": "First use of gcc", "de": "Erster Aufruf von gcc", "what": "from not installed to its answer", "only": ["winferos", "debian"]},
+  {"id": "first_go", "n": 3, "title": "First use of go", "de": "Erster Aufruf von go", "what": "from not installed to its answer", "only": ["winferos", "debian"]},
+  {"id": "vm_ready", "n": 3, "title": "A new machine, ready for agents", "de": "Eine neue Maschine, bereit für Agenten", "what": "from a downloaded disk image to a VM with git, Node, Python, search tools, Claude Code and Codex", "only": ["winferos", "debian"], "host": true},
+  {"id": "vm_start", "n": 5, "title": "Start the VM", "de": "VM starten", "what": "limactl start to the first command's answer", "only": ["winferos", "debian"], "host": true}
+ ]
+}
