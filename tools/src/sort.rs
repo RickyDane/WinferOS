@@ -1,5 +1,5 @@
 use crate::opts::{self, L, bad};
-use crate::runs::{BLOCK, Disk, Entry, Source, forever, free_memory};
+use crate::runs::{BLOCK, Disk, Entry, Source, forever, free_memory, room_for_line};
 use crate::small::Lines;
 use crate::util::*;
 use memchr::{memchr, memchr_iter};
@@ -514,7 +514,7 @@ impl Job {
         let end = self.disk.end;
         if let Some(quiet) = self.check {
             let (mut lines, mut before, mut n) = (Source::file(self.names[0]), None, 0u64);
-            while let Some(l) = lines.next(end, BLOCK) {
+            while let Some(l) = lines.next(end, BLOCK, true) {
                 n += 1;
                 let this = (key(l, 0), l);
                 if before.is_some_and(|b| { let o = order(&b, &this); o == Greater || (self.disk.unique && o == Equal) }) {
@@ -540,14 +540,15 @@ impl Job {
                 let mut s = Source::file(name);
                 let of = if *name == b"-" { stat_of(0).ok() } else { let mut s = unsafe { std::mem::zeroed() }; (unsafe { libc::stat(cstr(name).as_ptr(), &mut s) } == 0).then_some(s) };
                 if out.is_some() && of.map(|s| (s.st_dev, s.st_ino)) == out {
-                    s = self.disk.write(&self.disk.file(), |put| while let Some(l) = s.next(end, BLOCK) { put(l) });
+                    s = self.disk.write(&self.disk.file(), |put| while let Some(l) = s.next(end, BLOCK, false) { put(l) });
                 }
                 self.disk.sources.push(s);
             }
         } else {
-            let sorted = |text: &[u8], common: &mut Option<Vec<u8>>| {
+            let sorted = |text: &[u8], lines: usize, common: &mut Option<Vec<u8>>| {
                 let skip = if self.plain { let c = start_of_all(text, end); *common = Some(both(common.as_deref().unwrap_or(c), c).to_vec()); c.len() } else { 0 };
-                let mut v: Vec<Entry<K>> = Lines(forever(text), end).map(|l| (key(l, skip), l)).collect();
+                let mut v: Vec<Entry<K>> = Vec::with_capacity(lines);
+                v.extend(Lines(forever(text), end).map(|l| (key(l, skip), l)));
                 if self.plain && v.len() < 20000 { v.sort_unstable_by(&order) } else { sort_all(&mut v, &order) }
                 if self.disk.unique { v.dedup_by(|b, a| order(a, b) == Equal) }
                 v
@@ -579,17 +580,18 @@ impl Job {
                             if n > 0 && p + 1 + (n + 1) * entry > memory { break }
                             (cut, n) = (p + 1, n + 1);
                         }
-                        let v = sorted(&text[..cut], &mut common);
+                        let v = sorted(&text[..cut], n, &mut common);
                         let run = self.disk.write(file.get_or_insert_with(|| self.disk.file()), |put| for (_, l) in &v { put(l) });
                         self.disk.sources.push(run);
                         text.drain(..cut);
                         (seen, lines) = (text.len(), lines - n);
                     }
+                    if lines == 0 { room_for_line(&text) }
                 }
                 if text.last().is_some_and(|b| *b != end) { text.push(end) }
             }
             if file.is_none() || !text.is_empty() {
-                let v = sorted(&text, &mut common);
+                let v = sorted(&text, lines, &mut common);
                 let Some(file) = file else {
                     let mut out = result();
                     for (_, l) in &v { show(&mut out, l) }

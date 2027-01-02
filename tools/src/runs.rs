@@ -41,6 +41,16 @@ pub fn free_memory() -> usize {
     free / 4 * 3
 }
 
+/// Asked while a buffer grows for a line that is longer than it: an error is better than being killed.
+pub fn room_for_line(buf: &[u8]) {
+    const STEP: usize = 1 << 26;
+    if buf.len() >= STEP && buf.len() % STEP < BLOCK && free_memory() < STEP { exhausted() }
+}
+
+pub fn exhausted() -> ! {
+    die(2, "memory exhausted")
+}
+
 /// The folder for temporary files: the first -T, else $TMPDIR, else /tmp; but the last two not if what is in there takes memory.
 fn folder(given: Option<&'static [u8]>) -> &'static [u8] {
     const TMPFS: i64 = 0x0102_1994;
@@ -89,6 +99,7 @@ impl Source {
     /// Reads on; 0 at the end.
     fn more(&mut self, block: usize) -> usize {
         self.open();
+        room_for_line(&self.buf);
         match &mut self.from {
             From::File(f, name) => f.as_ref().unwrap().read(&mut self.buf, block).unwrap_or_else(|e| die(2, [b"read failed: ", &quoted_if(name)[..], b": ", error_text(e).as_bytes()].concat())),
             From::Run(r) => {
@@ -105,8 +116,8 @@ impl Source {
             }
         }
     }
-    /// The next line. It and the one before it stay until the next call.
-    pub fn next(&mut self, end: u8, block: usize) -> Option<&'static [u8]> {
+    /// The next line, which stays until the next call; with `keep`, so does the one before it.
+    pub fn next(&mut self, end: u8, block: usize, keep: bool) -> Option<&'static [u8]> {
         let mut looked = self.at;
         let mut turned = false;
         loop {
@@ -116,9 +127,13 @@ impl Source {
                 return Some(l);
             }
             if !turned {
-                std::mem::swap(&mut self.buf, &mut self.before);
-                self.buf.clear();
-                self.buf.extend_from_slice(&self.before[self.at..]);
+                if keep {
+                    std::mem::swap(&mut self.buf, &mut self.before);
+                    self.buf.clear();
+                    self.buf.extend_from_slice(&self.before[self.at..]);
+                } else {
+                    self.buf.drain(..self.at);
+                }
                 (self.at, turned) = (0, true);
             }
             looked = self.buf.len();
@@ -138,32 +153,34 @@ impl Disk {
     pub fn write(&self, file: &Rc<In>, lines: impl FnOnce(&mut dyn FnMut(&[u8]))) -> Source {
         let from = file.seek(0, libc::SEEK_END) as u64;
         let (mut buf, mut to, mut longest) = (Vec::new(), from, 0);
-        let mut flush = |buf: &mut Vec<u8>| {
-            if let Err(e) = write_all(file.fd, buf) { die(2, [b"write failed: temporary file in ", &quoted(folder(self.folder))[..], b": ", error_text(e).as_bytes()].concat()) }
-            to += buf.len() as u64;
+        let mut flush = |buf: &mut Vec<u8>, line: &[u8]| {
+            if let Err(e) = write_all(file.fd, buf).and_then(|()| write_all(file.fd, line)) { die(2, [b"write failed: temporary file in ", &quoted(folder(self.folder))[..], b": ", error_text(e).as_bytes()].concat()) }
+            to += (buf.len() + line.len()) as u64;
             buf.clear();
         };
         lines(&mut |l| {
             longest = longest.max(l.len());
-            buf.extend_from_slice(l);
+            // Without a second copy of a long one.
+            if l.len() >= BLOCK { flush(&mut buf, l) } else { buf.extend_from_slice(l) }
             buf.push(self.end);
-            if buf.len() >= BLOCK { flush(&mut buf) }
+            if buf.len() >= BLOCK { flush(&mut buf, b"") }
         });
-        flush(&mut buf);
+        flush(&mut buf, b"");
         Source { from: From::Run(Run { file: file.clone(), from, to, longest }), buf: Vec::new(), at: 0, before: Vec::new() }
     }
     pub fn file(&self) -> Rc<In> {
         Rc::new(unnamed(folder(self.folder)))
     }
-    /// How many of these one merge takes: each has two buffers, which hold at least its longest line.
+    /// How many of these one merge takes: each has a buffer, with -u two, which hold at least its longest line.
     fn together(&self, sources: &[Source]) -> usize {
         let mut limit = unsafe { std::mem::zeroed::<libc::rlimit>() };
         unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) };
         let most = self.batch.unwrap_or((self.memory / 4 / BLOCK).clamp(16, 512)).min((limit.rlim_cur as usize).saturating_sub(8)).max(2);
         let mut room = self.memory;
         sources.iter().take(most).enumerate().take_while(|(i, s)| {
-            let fits = 2 * s.longest() <= room;
-            room = room.saturating_sub(2 * s.longest());
+            let line = s.longest() * (1 + self.unique as usize);
+            let fits = line <= room;
+            room = room.saturating_sub(line);
             fits || *i < 2
         }).count()
     }
@@ -172,7 +189,12 @@ impl Disk {
         loop {
             let n = self.sources.len();
             let most = self.together(&self.sources);
-            if most >= n { return self.sources.iter_mut().for_each(Source::open) }
+            if most >= n {
+                // Two lines that don't fit side by side can't be compared: said before the result's file is touched.
+                let need: usize = self.sources.iter().map(|s| s.longest() * (1 + self.unique as usize)).sum();
+                if need > self.memory && need > free_memory() { exhausted() }
+                return self.sources.iter_mut().for_each(Source::open);
+            }
             let (mut left, mut next, file, mut over) = (std::mem::take(&mut self.sources), Vec::new(), self.file(), n - most);
             while !left.is_empty() {
                 let rest = left.split_off(self.together(&left).min(over + 1));
@@ -187,7 +209,7 @@ impl Disk {
     pub fn merge<K: Copy>(&self, mut sources: Vec<Source>, key: &impl Fn(&'static [u8]) -> K, order: &impl Fn(&Entry<K>, &Entry<K>) -> Ordering, put: &mut dyn FnMut(&[u8])) {
         let block = (self.memory / 4 / sources.len().max(1)).clamp(1 << 12, BLOCK);
         let mut heads: Vec<Entry<K>> = Vec::new();
-        sources.retain_mut(|s| s.next(self.end, block).map(|l| heads.push((key(l), l))).is_some());
+        sources.retain_mut(|s| s.next(self.end, block, self.unique).map(|l| heads.push((key(l), l))).is_some());
         let before = |heads: &[Entry<K>], a: usize, b: usize| order(&heads[a], &heads[b]).then(a.cmp(&b)) == Less;
         // The sources in the order of their first lines.
         let mut line: Vec<usize> = (0..sources.len()).collect();
@@ -197,7 +219,7 @@ impl Disk {
             let head = heads[first];
             if !self.unique || last.is_none_or(|l| order(&l, &head) != Equal) { put(head.1) }
             last = Some(head);
-            let Some(l) = sources[first].next(self.end, block) else { line.remove(0); continue };
+            let Some(l) = sources[first].next(self.end, block, self.unique) else { line.remove(0); continue };
             heads[first] = (key(l), l);
             if line.len() > 1 && before(&heads, line[1], first) {
                 let n = line[2..].partition_point(|s| before(&heads, *s, first)) + 2;

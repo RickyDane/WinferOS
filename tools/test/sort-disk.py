@@ -73,6 +73,13 @@ for what, make in [('empty lines', lambda f: f.write(b'\n' * (60 << 20))), ('sho
     if what == 'log lines':
         want = run(GNU, ['-S20M', 'big']); ok('and the right result', run(OURS, ['-S20M', 'big']) == want)
 
+# Lines that don't fit, where there is 150 MB (a limit, as a machine of that size would take long): an error, and the result's file stays.
+import resource
+with open('wide', 'wb') as f: [f.write(c * (100 << 20) + b'\n') for c in (b'b', b'a')]
+put('out', b'as it was\n')
+p = subprocess.run(['sort', '-T', tmp, '-o', 'out', 'wide'], executable=OURS, capture_output=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (150 << 20, 150 << 20)))
+ok('two lines too long for the memory', p.returncode == 2 and p.stderr == b'sort: memory exhausted\n' and open('out', 'rb').read() == b'as it was\n', (p.returncode, p.stderr))
+
 # Ended at any moment: nothing is left. The runs are in a file without a name.
 left = 0
 for i in range(60):

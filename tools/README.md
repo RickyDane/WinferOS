@@ -32,7 +32,7 @@ Claude Code brings its own `grep` and `find` as shell functions, so its calls of
 - A repeated anchor (`^*`, `\b{2}`) with `grep -E`: GNU's reads it in two ways, depending on the locale; here it's always the way of the C locale.
 - Word boundaries right next to bytes that aren't UTF-8.
 - `find` when an action deletes a file and a later test asks for it.
-- `sort` keeps everything in memory and never writes temporary files, so `--compress-program` has nothing to do.
+- `sort` ignores `--compress-program`, also one that doesn't exist: its temporary files aren't compressed. They are in `/var/tmp` when `$TMPDIR` or `/tmp` is in memory. Without `-S`, it uses up to three quarters of the memory that is free.
 - `tail -f` looks for new text at intervals instead of waiting for messages of the kernel (inotify).
 - Patterns that GNU's `grep` gives up on ("stack overflow", "exceeded PCRE's backtracking limit") get an answer.
 - Messages of `grep -P` about wrong patterns, and the text of `--help`.

@@ -331,7 +331,8 @@ pub fn output_file() -> Option<(u64, u64)> {
 impl In {
     /// Reads once into the free end of `buf`, at most `max` bytes. 0 is the end.
     pub fn read(&self, buf: &mut Vec<u8>, max: usize) -> Result<usize, i32> {
-        buf.reserve(max);
+        // Twice as much each time could be more than there is, and the system has no work with moving large ones.
+        if buf.len() < 1 << 26 { buf.reserve(max) } else if buf.capacity() - buf.len() < max { buf.reserve_exact(max.max(buf.len() / 8)) }
         loop {
             let n = unsafe { libc::read(self.fd, buf.as_mut_ptr().add(buf.len()).cast(), max) };
             if n >= 0 {
