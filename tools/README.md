@@ -1,6 +1,6 @@
 # Text tools for agents
 
-`cat`, `head`, `tail`, `wc`, `cut`, `nl`, `uniq`, `sort`, `grep` (also `egrep`, `fgrep`), `sed`, `ls` (also `dir`, `vdir`) and `find` as one static Rust program of 2.6 MB. The name it is called by decides which tool it is.
+`cat`, `head`, `tail`, `wc`, `cut`, `nl`, `uniq`, `sort`, `grep` (also `egrep`, `fgrep`), `sed`, `ls` (also `dir`, `vdir`) and `find` as one static Rust program of 2.8 MB. The name it is called by decides which tool it is.
 
 They take the place of GNU's in WinferOS: Debian's packages that bring those stay, without these files. So every option of GNU's is there, and output, messages and exit codes are the same, down to the odd ones, because Debian's own scripts run on them, too. `grep -r` and `find` read folders on all cores and still print in GNU's order.
 
@@ -22,6 +22,22 @@ arm64 VM with 10 cores, median in ms. An empty program takes 0.07 ms.
 | `sed s/worker/w/` of the same | 312 | 95 |
 | `cut -f2,4` of the same | 144 | 74 |
 | `sort` of the same | 283 | 149 |
+
+`sort` alone, in a VM with 1 CPU and 1 GB of memory (arm64), in ms. "Tuned" is `LC_ALL=C sort -S 60% --parallel=1`; GNU's needs about half the time with `LC_ALL=C`, here the locale makes no difference. Medians of 30 runs, from 800 MB on of 5:
+
+| `sort` of | GNU | GNU, tuned | here |
+|---|---|---|---|
+| 1,000 lines | 0.24 | 0.15 | 0.08 |
+| 1 MB | 3.9 | 1.9 | 1.1 |
+| 10 MB | 48.7 | 24.5 | 14.3 |
+| 10 MB, `-k2,2` | 59.7 | 33.3 | 15.4 |
+| 10 MB, `-n` | 290 | 291 | 177 |
+| 100 MB | 602 | 313 | 162 |
+| 800 MB, more than the memory | 7,317 | 3,477 | 1,993 |
+| 800 MB, `-k2,2n` | 8,087 | 6,136 | 4,740 |
+| 1.6 GB | 14,381 | 6,944 | 4,173 |
+
+Up to 1,000 lines, that is mostly the time to start. Bigger machines and files weren't measured.
 
 Slower than GNU's: `grep -P` with a back reference (`\b(\w+)\s+\1\b` over all of winfer's source takes 3.7 instead of 0.4 s).
 
