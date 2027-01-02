@@ -9,6 +9,7 @@ mod help;
 mod ls;
 mod opts;
 mod re;
+mod runs;
 mod sed;
 mod small;
 mod sort;

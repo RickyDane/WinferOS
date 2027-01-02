@@ -25,9 +25,15 @@ fn class(size: usize) -> usize {
     (size.max(16).next_power_of_two().trailing_zeros() - 4) as usize
 }
 
+/// Without this, Rust ends the program with a signal.
+fn there(p: *mut u8) -> *mut u8 {
+    if p.is_null() { crate::util::die(2, "memory exhausted") }
+    p
+}
+
 unsafe impl GlobalAlloc for Fast {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        if l.size() > LARGEST || l.align() > 16 { return unsafe { System.alloc(l) } }
+        if l.size() > LARGEST || l.align() > 16 { return there(unsafe { System.alloc(l) }) }
         MINE.with(|m| unsafe {
             let m = &mut *m.get();
             let c = class(l.size());
@@ -58,7 +64,7 @@ unsafe impl GlobalAlloc for Fast {
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, size: usize) -> *mut u8 {
         unsafe {
-            if l.size() > LARGEST && size > LARGEST && l.align() <= 16 { return System.realloc(p, l, size) }
+            if l.size() > LARGEST && size > LARGEST && l.align() <= 16 { return there(System.realloc(p, l, size)) }
             if size <= LARGEST && l.size() <= LARGEST && l.align() <= 16 && class(size) == class(l.size()) { return p }
             let new = self.alloc(Layout::from_size_align_unchecked(size, l.align()));
             if !new.is_null() {

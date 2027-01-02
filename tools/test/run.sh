@@ -4,6 +4,7 @@
 #
 #   CASES=5000   calls per tool
 #   GNU=/usr/bin/   where GNU's are
+#   SMALL=<folder>  a few MB large, for sort with a full disk
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 seed="${2:-1}"
@@ -15,6 +16,8 @@ for t in cat head tail wc cut nl uniq sort grep egrep fgrep sed ls dir vdir find
 failed=0
 TOOLS="$work/" python3 "$here/compare.py" all "$seed" "${CASES:-5000}" || failed=1
 TOOLS="$work/" python3 "$here/looks.py" "$seed" || failed=1
+for more in 1000 2000 3000; do SPILL=1 TOOLS="$work/" python3 "$here/compare.py" sort "$((seed + more))" "${CASES:-5000}" || failed=1; done
+python3 "$here/sort-disk.py" "$work" "$seed" || failed=1
 "$here/perl.sh" "$work" || failed=1
 "$here/long.sh" "$work" || failed=1
 [ "$failed" = 0 ] && echo "ok" || { echo "FAILED"; exit 1; }

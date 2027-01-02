@@ -331,7 +331,8 @@ pub fn output_file() -> Option<(u64, u64)> {
 impl In {
     /// Reads once into the free end of `buf`, at most `max` bytes. 0 is the end.
     pub fn read(&self, buf: &mut Vec<u8>, max: usize) -> Result<usize, i32> {
-        buf.reserve(max);
+        // Twice as much each time could be more than there is, and the system has no work with moving large ones.
+        if buf.len() < 1 << 26 { buf.reserve(max) } else if buf.capacity() - buf.len() < max { buf.reserve_exact(max.max(buf.len() / 8)) }
         loop {
             let n = unsafe { libc::read(self.fd, buf.as_mut_ptr().add(buf.len()).cast(), max) };
             if n >= 0 {
@@ -397,30 +398,62 @@ pub fn strftime(format: &CStr, tm: &libc::tm) -> Vec<u8> {
     b
 }
 
+/// Hidden files first, and `.` and `..` in front of them.
+fn class(s: &[u8]) -> u8 {
+    match s { b"" => 0, b"." => 1, b".." => 2, _ if s[0] == b'.' => 3, _ => 4 }
+}
+
+/// Without endings like .tar.gz, which count only if the rest is the same.
+fn stem(s: &[u8]) -> &[u8] {
+    let (mut end, mut i) = (s.len(), s.len());
+    loop {
+        let mut k = i;
+        while k > 0 && (s[k - 1].is_ascii_alphanumeric() || s[k - 1] == b'~') { k -= 1 }
+        if k == i || k < 2 || s[k - 1] != b'.' || !(s[k].is_ascii_alphabetic() || s[k] == b'~') { return &s[..end] }
+        i = k - 1;
+        end = i;
+    }
+}
+
 /// Compares names with numbers in them by their value (gnulib's filevercmp).
 pub fn version_order(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
     use std::cmp::Ordering::*;
-    // Hidden files first, and `.` and `..` in front of them.
-    let class = |s: &[u8]| match s { b"" => 0, b"." => 1, b".." => 2, _ if s[0] == b'.' => 3, _ => 4 };
     let (ca, cb) = (class(a), class(b));
     if ca != cb { return ca.cmp(&cb) }
     if ca < 3 { return Equal }
-    // Endings like .tar.gz count only if the rest is the same.
-    let stem = |s: &[u8]| {
-        let mut end = s.len();
-        let mut i = s.len();
-        loop {
-            let mut k = i;
-            while k > 0 && (s[k - 1].is_ascii_alphanumeric() || s[k - 1] == b'~') { k -= 1 }
-            if k == i || k < 2 || s[k - 1] != b'.' || !(s[k].is_ascii_alphabetic() || s[k] == b'~') { return end }
-            i = k - 1;
-            end = i;
-        }
-    };
     let (sa, sb) = (stem(a), stem(b));
-    let r = verrev(&a[..sa], &b[..sb]);
-    if r != Equal || (sa == a.len() && sb == b.len()) { return r }
+    let r = verrev(sa, sb);
+    if r != Equal || (sa.len() == a.len() && sb.len() == b.len()) { return r }
     verrev(a, b)
+}
+
+/// A number that is smaller if `version_order` finds the name less; equal ones say nothing. Each character that isn't a digit takes 10
+/// bits, a number these, too, then how many digits it has and the digits. The end is like a 0.
+pub fn version_start(s: &[u8]) -> u64 {
+    let c = class(s);
+    let (mut v, mut room) = ((c as u64) << 61, 61);
+    if c < 3 { return v }
+    let mut s = stem(s);
+    loop {
+        let (n, bits, used) = match s.first() {
+            Some(c) if c.is_ascii_alphabetic() => (*c as u64 + 2, 10, 1),
+            Some(b'~') => (0, 10, 1),
+            Some(c) if !c.is_ascii_digit() => (*c as u64 + 258, 10, 1),
+            _ => {
+                let zeros = s.iter().take_while(|c| **c == b'0').count();
+                let digits = s[zeros..].iter().take_while(|c| c.is_ascii_digit()).count();
+                // With more than 10 digits, it ends here.
+                let (size, seen) = (digits.min(11), if digits > 10 { 0 } else { digits });
+                let n = s[zeros..zeros + seen].iter().fold(2 << 4 | size as u64, |n, c| n << 4 | (c - b'0') as u64);
+                (n, 14 + 4 * seen as u32, if digits > 10 { usize::MAX } else { zeros + digits })
+            }
+        };
+        if bits > room { return v | n >> (bits - room) }
+        room -= bits;
+        v |= n << room;
+        if used > s.len() { return v }
+        s = &s[used..];
+    }
 }
 
 fn verrev(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
