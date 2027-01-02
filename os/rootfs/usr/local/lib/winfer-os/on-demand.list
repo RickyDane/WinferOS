@@ -1,7 +1,7 @@
 # Commands that install themselves on first use, as "Debian packages: commands", or "package@npm" and
 # "package@pypi" for what Debian doesn't have. test/on-demand.sh installs each line and looks for its commands.
-# Compilers and build tools
-gcc g++ libc6-dev make: gcc g++ cc c++ make
+# Compilers and build tools. With Python's headers: a package that pip compiles asks for a compiler, and then needs them.
+gcc g++ libc6-dev make python3-dev: gcc g++ cc c++ make
 cmake ninja-build gcc g++ libc6-dev make: cmake ctest ninja
 meson gcc g++ libc6-dev: meson
 clang libc6-dev: clang clang++
@@ -27,7 +27,8 @@ bundler ruby-dev gcc g++ libc6-dev make: bundle
 php-cli php-curl php-mbstring php-xml php-zip php-sqlite3: php
 composer php-curl php-mbstring php-xml php-zip: composer
 python3-pip: pip pip3
-python3-dev gcc g++ libc6-dev make: python3-config
+# Python calls the compiler by the processor's name; base.sh takes this machine's.
+python3-dev gcc g++ libc6-dev make: python3-config aarch64-linux-gnu-gcc aarch64-linux-gnu-g++ x86_64-linux-gnu-gcc x86_64-linux-gnu-g++
 pipx: pipx
 uv@pypi: uv uvx
 bun@npm: bun bunx

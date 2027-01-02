@@ -8,6 +8,14 @@ real="/usr/bin/$name"
 # base.sh) and this always comes first: a download that failed is tried again, a running one waited for.
 rust="$lib/rust"
 case "$name" in cargo | rustc | rustdoc | rustfmt | cargo-clippy | cargo-fmt) [ -x "$real" ] || real="$rust/$name" ;; esac
+# A project's rust-toolchain.toml goes before this one.
+has_toolchain() { grep -qs '^default_toolchain' "${RUSTUP_HOME:-$HOME/.rustup}/settings.toml"; }
+# Each run of pip asks for Rust's version, only to report it, and kills what hasn't answered after half a second. An
+# installation would go on by itself: 150 MB, and a toolchain the next time. So it starts when somebody still waits for
+# the answer. To refuse one is no way out: Meson, CMake and wasm-pack begin a build with the same question.
+if [ "$name $*" = "rustc --version" ] && { [ ! -x "$real" ] || { [ "$real" = "$rust/rustc" ] && ! has_toolchain; }; }; then
+  sleep 2 > /dev/null 2>&1
+fi
 if [ ! -x "$real" ]; then
   packages="$(awk -F': *' -v name="$name" '!/^#/ { n = split($2, c, " "); for (i = 1; i <= n; i++) if (c[i] == name) { print $1; exit } }' "$lib/on-demand.list")"
   [ -n "$packages" ] || { echo "$name: command not found" >&2; exit 127; }
@@ -37,8 +45,6 @@ if [ ! -x "$real" ]; then
   [ -x "$real" ] || { echo "$name: not found after installing $packages" >&2; exit 127; }
 fi
 case "$real" in "$rust"/*)
-  # A project's rust-toolchain.toml goes before this one.
-  has_toolchain() { grep -qs '^default_toolchain' "${RUSTUP_HOME:-$HOME/.rustup}/settings.toml"; }
   if ! has_toolchain; then
     mkdir -p "$HOME/.cache"
     exec 9> "$HOME/.cache/winfer-rust.lock"
