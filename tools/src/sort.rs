@@ -50,9 +50,15 @@ fn start(l: &[u8]) -> u64 {
 struct How { blanks: bool, end_blanks: bool, dictionary: bool, fold: bool, printing: bool, reverse: bool, kind: u8, all: u8 }
 
 impl How {
-    /// Compared as they are.
-    fn bytes(&self) -> bool {
-        self.kind == 0 && !self.dictionary && !self.fold && !self.printing
+    /// Nothing is left out, and upper case stays apart from lower case.
+    fn whole(&self) -> bool {
+        !self.dictionary && !self.fold && !self.printing
+    }
+    fn keeps(&self, c: u8) -> bool {
+        if self.dictionary { c.is_ascii_alphanumeric() || blank(c) } else { !self.printing || (0x20..0x7f).contains(&c) }
+    }
+    fn maps(&self, c: u8) -> u8 {
+        if self.fold { c.to_ascii_uppercase() } else { c }
     }
     fn is_default(&self) -> bool {
         *self == How::default()
@@ -175,9 +181,39 @@ fn scramble(b: &[u8], salt: u64) -> u64 {
     h ^ (h >> 32)
 }
 
+/// A number that is smaller if `compare` finds the key less: it's worked out once for each line, and most comparisons end there. Equal ones
+/// say nothing.
+fn weight(k: &[u8], how: &How, salt: u64) -> u64 {
+    if !how.whole() {
+        let mut b = [0; 8];
+        if how.kind == 0 { for (to, c) in b.iter_mut().zip(k.iter().filter(|c| how.keeps(**c))) { *to = how.maps(*c) } }
+        return u64::from_be_bytes(b);
+    }
+    match how.kind {
+        0 => start(k),
+        b'n' | b'h' => {
+            let ((neg, whole, part), after) = num(k);
+            if whole.is_empty() && part.is_empty() { return 11 << 59 }
+            let unit = if how.kind == b'h' { unit(after) as u64 + 1 } else { 1 };
+            // How many digits are in front of the point, and the first six.
+            let size = if whole.len() < 255 { (whole.len() as u64) << 51 | start(whole) >> 16 << 3 } else { 255 << 51 };
+            if neg { (11 - unit) << 59 | (size ^ ((1 << 59) - 1)) } else { (11 + unit) << 59 | size }
+        }
+        b'g' => match float(k) {
+            None => 0,
+            Some(v) if v.is_nan() => 1,
+            Some(v) => { let b = (v + 0.0).to_bits(); if b >> 63 == 1 { !b } else { b | 1 << 63 } }
+        },
+        b'M' => month(k) as u64,
+        b'R' => scramble(k, salt),
+        b'V' => version_start(k),
+        _ => 0,
+    }
+}
+
 fn compare(a: &[u8], b: &[u8], how: &How, salt: u64) -> Ordering {
-    let keep = |c: &u8| if how.dictionary { c.is_ascii_alphanumeric() || blank(*c) } else { !how.printing || (0x20..0x7f).contains(c) };
-    let map = |c: &u8| if how.fold { c.to_ascii_uppercase() } else { *c };
+    let keep = |c: &u8| how.keeps(*c);
+    let map = |c: &u8| how.maps(*c);
     if how.kind != 0 && (how.dictionary || how.fold || how.printing) {
         let same = |l: &[u8]| l.iter().filter(|c| keep(c)).map(map).collect::<Vec<u8>>();
         return compare(&same(a), &same(b), &How { kind: how.kind, ..How::default() }, salt);
@@ -211,9 +247,9 @@ fn cores() -> usize {
 /// Sorts large amounts on all cores: parts first, then two of them into one at a time. Equal ones keep their order.
 fn sort_all<T: Copy + Send + Sync>(v: &mut Vec<T>, less: &(impl Fn(&T, &T) -> Ordering + Sync)) {
     let cores = if v.len() < 20000 { 1 } else { cores() };
-    if cores < 2 { return v.sort_by(less) }
+    if cores < 2 { return v.sort_by(#[inline(always)] |a, b| less(a, b)) }
     let mut size = v.len().div_ceil(cores.next_power_of_two());
-    std::thread::scope(|s| for part in v.chunks_mut(size) { s.spawn(|| part.sort_by(less)); });
+    std::thread::scope(|s| for part in v.chunks_mut(size) { s.spawn(|| part.sort_by(#[inline(always)] |a, b| less(a, b))); });
     let mut other = v.clone();
     while size < v.len() {
         std::thread::scope(|s| {
@@ -461,8 +497,9 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
         if fd < 0 { die(2, [b"open failed: ", &quoted_if(o)[..], b": ", error_text(errno()).as_bytes()].concat()) }
         fd
     });
+    // After the first one.
     let by_keys = |a: &[u8], b: &[u8]| {
-        for k in &keys {
+        for k in &keys[1..] {
             let o = compare(k.of(a, sep), k.of(b, sep), &k.how, salt);
             if o != Equal { return if k.how.reverse { o.reverse() } else { o } }
         }
@@ -479,13 +516,19 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
     let disk = Disk { end, unique, memory: room.unwrap_or(usize::MAX), batch, folder, sources: Vec::new() };
     let job = Job { names, check, merge, to, plain: keys.is_empty(), disk };
     match &keys[..] {
-        [] => job.run(|l, skip| start(&l[skip..]), |a, b| if reverse { b.cmp(a) } else { a.cmp(b) }, show),
-        [k] if k.how.kind == b'n' => job.run(|l, _| num(k.of(l, sep)).0, |a, b| if k.how.reverse { by_num(&b.0, &a.0) } else { by_num(&a.0, &b.0) }.then_with(|| last(a.1, b.1)), show),
-        [first, ..] => job.run(|l, _| first.of(l, sep), |a, b| {
-            let o = if first.how.bytes() { a.0.cmp(b.0) } else { compare(a.0, b.0, &first.how, salt) };
-            if o != Equal { return if first.how.reverse { o.reverse() } else { o } }
-            if keys.len() > 1 { by_keys(a.1, b.1) } else { Equal }.then_with(|| last(a.1, b.1))
-        }, show),
+        [] => job.run(|l, skip| start(&l[skip..]), #[inline(always)] |a, b| if reverse { b.cmp(a) } else { a.cmp(b) }, show),
+        [k] if k.how.kind == b'n' => job.run(|l, _| num(k.of(l, sep)).0, #[inline(always)] |a, b| if k.how.reverse { by_num(&b.0, &a.0) } else { by_num(&a.0, &b.0) }.then_with(|| last(a.1, b.1)), show),
+        [first, ..] => {
+            let (bytes, months) = (first.how.kind == 0 && first.how.whole(), first.how.kind == b'M' && first.how.whole());
+            job.run(|l, _| { let k = first.of(l, sep); (weight(k, &first.how, salt), k) }, #[inline(always)] |a, b| {
+                let ((x, k), (y, m)) = (a.0, b.0);
+                let o = x.cmp(&y).then_with(|| if months || (bytes && k.len() <= 8 && k.len() == m.len()) { Equal } else if bytes { k.cmp(m) } else { compare(k, m, &first.how, salt) });
+                // Which of two lines comes first can't be foreseen, so there should be no jump for it. That's also why the closures
+                // given to sort are to be inlined: a call for each comparison took up to a quarter of the time.
+                if o != Equal { return std::hint::select_unpredictable(first.how.reverse, o.reverse(), o) }
+                if keys.len() > 1 { by_keys(a.1, b.1) } else { Equal }.then_with(|| last(a.1, b.1))
+            }, show)
+        }
     }
 }
 
@@ -554,7 +597,7 @@ impl Job {
                 let skip = if self.plain { let c = start_of_all(text, end); *common = Some(both(common.as_deref().unwrap_or(c), c).to_vec()); c.len() } else { 0 };
                 let mut v: Vec<Entry<K>> = Vec::with_capacity(lines);
                 v.extend(Lines(forever(text), end).map(|l| (key(l, skip), l)));
-                if self.plain && v.len() < 20000 { v.sort_unstable_by(&order) } else { sort_all(&mut v, &order) }
+                if self.plain && v.len() < 20000 { v.sort_unstable_by(#[inline(always)] |a, b| order(a, b)) } else { sort_all(&mut v, &order) }
                 if self.disk.unique { v.dedup_by(|b, a| order(a, b) == Equal) }
                 v
             };
