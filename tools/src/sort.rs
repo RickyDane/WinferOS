@@ -518,7 +518,7 @@ impl Job {
                 n += 1;
                 let this = (key(l, 0), l);
                 if before.is_some_and(|b| { let o = order(&b, &this); o == Greater || (self.disk.unique && o == Equal) }) {
-                    if !quiet { warn([&quoted_if(self.names[0])[..], format!(":{n}: disorder: ").as_bytes(), l].concat()) }
+                    if !quiet { say(&[prog(), b": ", &quoted_if(self.names[0]), format!(":{n}: disorder: ").as_bytes(), l, &[end]].concat()) }
                     return 1;
                 }
                 before = Some(this);

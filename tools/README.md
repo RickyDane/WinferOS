@@ -32,7 +32,8 @@ Claude Code brings its own `grep` and `find` as shell functions, so its calls of
 - A repeated anchor (`^*`, `\b{2}`) with `grep -E`: GNU's reads it in two ways, depending on the locale; here it's always the way of the C locale.
 - Word boundaries right next to bytes that aren't UTF-8.
 - `find` when an action deletes a file and a later test asks for it.
-- `sort` ignores `--compress-program`, also one that doesn't exist: its temporary files aren't compressed. They are in `/var/tmp` when `$TMPDIR` or `/tmp` is in memory. Without `-S`, it uses up to three quarters of the memory that is free.
+- `sort` ignores `--compress-program`, also one that doesn't exist, where GNU's ends with an error: its temporary files aren't compressed. They are in `/var/tmp` when `$TMPDIR` or `/tmp` is in memory. Without `-S`, it uses up to three quarters of the memory that is free.
+- Lines that `sort` has to hold in memory together, such as the two longest ones, and that don't fit there end it with `memory exhausted` and exit code 2. GNU's tries, and may be killed.
 - `tail -f` looks for new text at intervals instead of waiting for messages of the kernel (inotify).
 - Patterns that GNU's `grep` gives up on ("stack overflow", "exceeded PCRE's backtracking limit") get an answer.
 - Messages of `grep -P` about wrong patterns, and the text of `--help`.
@@ -43,4 +44,4 @@ Claude Code brings its own `grep` and `find` as shell functions, so its calls of
     tools/build.sh              # for this machine, into os/tools/<arm64|amd64>
     tools/test/run.sh os/tools/arm64/agent-tools 1
 
-`test/run.sh` makes random calls with all options (`compare.py`), with colours and `sort --debug` (`looks.py`) and `grep -P` calls (`perl.sh`) and very long lines (`long.sh`), and compares what comes out, and what became of the files, with GNU's. It needs a Debian 13 that still has GNU's, not a WinferOS.
+`test/run.sh` makes random calls with all options (`compare.py`), with colours and `sort --debug` (`looks.py`) and `grep -P` calls (`perl.sh`) and very long lines (`long.sh`), and `sort` with less memory than its input needs (`sort-disk.py`), and compares what comes out, and what became of the files, with GNU's. It needs a Debian 13 that still has GNU's, not a WinferOS.

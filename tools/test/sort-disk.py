@@ -53,6 +53,7 @@ for a in [['-o', 'mid2', 'mid2'], ['-u', '-o', 'mid2', 'bare', 'mid2'], ['-m', '
 
 bad = [s for s in ['1', '0', '+3', ' 7', '1b', '1K', '1k', '2M', '1%', '50%', '16383P', '1B', '1Y', '1kB', '99999999999999999999', 'x', '-1', '', '1.5', '5q'] if run(OURS, ['-S' + s, 'bare'] if s else ['-S', s, 'bare']) != run(GNU, ['-S' + s, 'bare'] if s else ['-S', s, 'bare'])]
 ok('-S as GNU reads it', not bad, [(s, run(OURS, ['-S', s, 'bare']), run(GNU, ['-S', s, 'bare'])) for s in bad])
+ok('-c with -z', run(OURS, ['-cz', 'zero']) == run(GNU, ['-cz', 'zero']))
 ok('a folder that is not there', run(OURS, ['-S1b', '-T', d + '/none', 'mid'])[:2] == (2, b''))
 ok('input that fits needs no folder', run(OURS, ['-T', d + '/none', 'mid']) == run(GNU, ['mid']))
 
@@ -76,8 +77,8 @@ for what, make in [('empty lines', lambda f: f.write(b'\n' * (60 << 20))), ('sho
 # Lines that don't fit, where there is 150 MB (a limit, as a machine of that size would take long): an error, and the result's file stays.
 import resource
 with open('wide', 'wb') as f: [f.write(c * (100 << 20) + b'\n') for c in (b'b', b'a')]
-put('out', b'as it was\n')
 for a, limit in [(['wide'], 150), (['-S1M', 'wide'], 450), (['-m', 'wide', 'wide'], 450), (['-u', '-S1M', 'wide'], 700)]:
+    put('out', b'as it was\n')
     p = subprocess.run(['sort', '-T', tmp, '-o', 'out'] + a, executable=OURS, capture_output=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (limit << 20, limit << 20)))
     ok('lines too long for the memory: ' + ' '.join(a), p.returncode == 2 and p.stderr == b'sort: memory exhausted\n' and ('-m' in a or open('out', 'rb').read() == b'as it was\n'), (p.returncode, p.stderr))
 
