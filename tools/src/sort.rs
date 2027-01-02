@@ -3,6 +3,7 @@ use crate::runs::{BLOCK, Disk, Entry, Held, Source, forever, free_memory};
 use crate::small::Lines;
 use crate::util::*;
 use memchr::{memchr, memchr_iter};
+use std::cell::LazyCell;
 use std::cmp::Ordering::{self, *};
 
 /// A number as `sort -n` reads it: sign, digits in front of the point without zeros at the start, digits behind it
@@ -49,6 +50,10 @@ fn start(l: &[u8]) -> u64 {
 struct How { blanks: bool, end_blanks: bool, dictionary: bool, fold: bool, printing: bool, reverse: bool, kind: u8, all: u8 }
 
 impl How {
+    /// Compared as they are.
+    fn bytes(&self) -> bool {
+        self.kind == 0 && !self.dictionary && !self.fold && !self.printing
+    }
     fn is_default(&self) -> bool {
         *self == How::default()
     }
@@ -205,8 +210,8 @@ fn cores() -> usize {
 
 /// Sorts large amounts on all cores: parts first, then two of them into one at a time. Equal ones keep their order.
 fn sort_all<T: Copy + Send + Sync>(v: &mut Vec<T>, less: &(impl Fn(&T, &T) -> Ordering + Sync)) {
-    let cores = cores();
-    if v.len() < 20000 || cores < 2 { return v.sort_by(less) }
+    let cores = if v.len() < 20000 { 1 } else { cores() };
+    if cores < 2 { return v.sort_by(less) }
     let mut size = v.len().div_ceil(cores.next_power_of_two());
     std::thread::scope(|s| for part in v.chunks_mut(size) { s.spawn(|| part.sort_by(less)); });
     let mut other = v.clone();
@@ -477,7 +482,7 @@ pub fn sort(args: &[&'static [u8]]) -> i32 {
         [] => job.run(|l, skip| start(&l[skip..]), |a, b| if reverse { b.cmp(a) } else { a.cmp(b) }, show),
         [k] if k.how.kind == b'n' => job.run(|l, _| num(k.of(l, sep)).0, |a, b| if k.how.reverse { by_num(&b.0, &a.0) } else { by_num(&a.0, &b.0) }.then_with(|| last(a.1, b.1)), show),
         [first, ..] => job.run(|l, _| first.of(l, sep), |a, b| {
-            let o = compare(a.0, b.0, &first.how, salt);
+            let o = if first.how.bytes() { a.0.cmp(b.0) } else { compare(a.0, b.0, &first.how, salt) };
             if o != Equal { return if first.how.reverse { o.reverse() } else { o } }
             if keys.len() > 1 { by_keys(a.1, b.1) } else { Equal }.then_with(|| last(a.1, b.1))
         }, show),
@@ -553,8 +558,9 @@ impl Job {
                 if self.disk.unique { v.dedup_by(|b, a| order(a, b) == Equal) }
                 v
             };
-            // What sorting takes for a line besides its text: its entry, and room to move entries.
-            let entry = std::mem::size_of::<Entry<K>>() * if cores() > 1 { 4 } else { 3 } / 2;
+            // What sorting takes for a line besides its text: its entry, and room to move entries. Asking for the cores takes longer than sorting little.
+            let most = std::mem::size_of::<Entry<K>>() * 2;
+            let entry = LazyCell::new(|| if cores() > 1 { most } else { most / 4 * 3 });
             let (mut text, mut file, mut asked) = (Vec::new(), None, false);
             // Up to where the lines are counted, and how many there are.
             let (mut seen, mut lines, mut held) = (0, 0, Held::default());
@@ -570,14 +576,14 @@ impl Job {
                         Ok(0) => break,
                         Ok(_) => step = step.clamp(1 << 16, 1 << 20),
                     }
-                    if text.len().saturating_mul(1 + entry) <= memory { continue }
+                    if text.len().saturating_mul(1 + most) <= memory { continue }
                     lines += memchr_iter(end, &text[seen..]).count();
                     seen = text.len();
-                    while lines > 0 && text.len() + lines * entry > memory {
+                    while lines > 0 && text.len() + lines * *entry > memory {
                         // As many lines as fit, and at least one.
                         let (mut cut, mut n) = (0, 0);
                         for p in memchr_iter(end, &text) {
-                            if n > 0 && p + 1 + (n + 1) * entry > memory { break }
+                            if n > 0 && p + 1 + (n + 1) * *entry > memory { break }
                             (cut, n) = (p + 1, n + 1);
                         }
                         let v = sorted(&text[..cut], n, &mut common);
