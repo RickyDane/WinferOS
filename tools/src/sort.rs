@@ -616,9 +616,10 @@ fn both<'a>(a: &'a [u8], b: &[u8]) -> &'a [u8] {
     &a[..a.iter().zip(b).position(|(a, b)| a != b).unwrap_or(a.len().min(b.len()))]
 }
 
-/// What all lines start with: it doesn't decide anything.
+/// What all lines start with: it doesn't decide anything. Not more than some bytes of it, as a single line starts with all of itself.
 fn start_of_all(text: &[u8], end: u8) -> &[u8] {
     let mut same = Lines(text, end).next().unwrap_or(b"");
+    same = &same[..same.len().min(1 << 10)];
     for l in Lines(text, end) {
         if !l.starts_with(same) { same = both(same, l) }
         if same.is_empty() { break }

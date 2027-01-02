@@ -77,6 +77,8 @@ for what, make in [('empty lines', lambda f: f.write(b'\n' * (60 << 20))), ('sho
 # Lines that don't fit, where there is 150 MB (a limit, as a machine of that size would take long): an error, and the result's file stays.
 import resource
 with open('wide', 'wb') as f: [f.write(c * (100 << 20) + b'\n') for c in (b'b', b'a')]
+st, mb = peak(['-S1M', 'wide'])
+ok('two lines of 100 MB take %d MB' % mb, st == 0 and mb < 240, (st, mb))
 for a, limit in [(['wide'], 150), (['-S1M', 'wide'], 450), (['-m', 'wide', 'wide'], 450), (['-u', '-S1M', 'wide'], 700)]:
     put('out', b'as it was\n')
     p = subprocess.run(['sort', '-T', tmp, '-o', 'out'] + a, executable=OURS, capture_output=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (limit << 20, limit << 20)))
