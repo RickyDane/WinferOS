@@ -1,0 +1,7 @@
+{
+ "decided": "2027-01-02, before any run on Debian or Windows",
+ "dropped": {
+  "coding/13-shell-fix": "The project is a POSIX sh script, and the task says to run it with sh. Windows has no sh, and the agent there works with PowerShell.",
+  "background/03-build-while-working": "The project's build is ./build.sh, which PowerShell can't start."
+ }
+}

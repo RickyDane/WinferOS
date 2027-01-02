@@ -1,0 +1,104 @@
+{
+ "schema": 1,
+ "system": "winferos",
+ "why": "Parallels' network helper had kept a processor core busy during it",
+ "set_aside": "2027-01-01T19:26:37Z",
+ "round": {
+  "started": "2027-01-01T18:44:06Z",
+  "trial": false,
+  "computer": {
+   "cpu": "Apple M1 Pro",
+   "cores": 10,
+   "memory_gb": 32,
+   "os": "macOS 27.2.1"
+  },
+  "before": {
+   "at": "2027-01-01T18:44:07Z",
+   "load": 1.98,
+   "idle_percent": 92.0,
+   "untouched_for_s": 105,
+   "power": "mains",
+   "low_power_mode": false,
+   "cpu_speed_limit": 100
+  },
+  "other_vms": 0,
+  "tests": {
+   "vm_ready": {
+    "idle_before": 92.0,
+    "quiet": true,
+    "waited_s": 1,
+    "at": "2027-01-01T18:44:09Z",
+    "variants": {
+     "limactl": {
+      "command": "install.sh",
+      "samples": [
+       {
+        "s": 160.429,
+        "at": "2027-01-01T18:44:09Z",
+        "load": 2.24,
+        "extra": {
+         "parts": {
+          "installer": 160.35,
+          "check": 0.07
+         },
+         "answers": [
+          "2.1.358 (Claude Code)",
+          "codex-cli 0.180.0",
+          "git version 2.47.3",
+          "v24.24.0",
+          "ripgrep 14.1.1"
+         ]
+        }
+       },
+       {
+        "s": 21.651,
+        "at": "2027-01-01T18:46:49Z",
+        "load": 2.61,
+        "extra": {
+         "parts": {
+          "installer": 21.58,
+          "check": 0.08
+         },
+         "answers": [
+          "2.1.358 (Claude Code)",
+          "codex-cli 0.180.0",
+          "git version 2.47.3",
+          "v24.24.0",
+          "ripgrep 14.1.1"
+         ]
+        }
+       },
+       {
+        "s": 20.106,
+        "at": "2027-01-01T18:47:11Z",
+        "load": 2.63,
+        "extra": {
+         "parts": {
+          "installer": 20.03,
+          "check": 0.08
+         },
+         "answers": [
+          "2.1.358 (Claude Code)",
+          "codex-cli 0.180.0",
+          "git version 2.47.3",
+          "v24.24.0",
+          "ripgrep 14.1.1"
+         ]
+        }
+       }
+      ]
+     }
+    },
+    "in_use": false,
+    "complete": true
+   }
+  },
+  "where": "VM",
+  "vm": {
+   "program": "Lima 2.3.1, Apple's Virtualization framework",
+   "cpus": 4,
+   "memory_gb": 8
+  },
+  "release": "own build, sha256 65d35499db78"
+ }
+}

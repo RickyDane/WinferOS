@@ -1,0 +1,407 @@
+{
+ "trial": false,
+ "claims": [
+  {
+   "id": "worktree_npm",
+   "foe": "macos",
+   "score": 3.0494698427186946,
+   "times": "8.2",
+   "interval": [
+    7.99,
+    8.5
+   ],
+   "en": "A new npm worktree, ready to test, in 0.24 s: WinferOS fills it from your main checkout. npm ci on macOS: 2.01 s.",
+   "de": "Ein neuer npm-Worktree, bereit zum Testen, in 0,24 s: WinferOS füllt ihn aus deinem Haupt-Checkout. npm ci auf macOS: 2,01 s.",
+   "note_en": "Median of 14 and 14 runs (0.21 s–0.36 s against 1.98 s–2.34 s), 2027-01-01. WinferOS 2.3-60a114b in a VM (4 CPUs, 8 GB) against macOS 27.2.1 natively, without a VM, on all 10 cores and with 32 GB, same computer: Apple M1 Pro. axios, 631 packages, 15,000 files. WinferOS copies the installed packages from a sibling checkout, sharing their data on disk; macOS installs them with npm ci from a warm cache.",
+   "note_de": "Median aus 14 bzw. 14 Läufen (0,21 s–0,36 s gegen 1,98 s–2,34 s), 01.01.2027. WinferOS 2.3-60a114b in einer VM (4 CPUs, 8 GB) gegen macOS 27.2.1 nativ, ohne VM, auf allen 10 Kernen und mit 32 GB, gleicher Rechner: Apple M1 Pro. axios, 631 Pakete, 15.000 Dateien. WinferOS kopiert die installierten Pakete aus einem Nachbar-Checkout und teilt dabei die Daten auf der Platte; macOS installiert sie mit npm ci aus warmem Cache.",
+   "ours": "0.24 s",
+   "theirs": "2.01 s",
+   "commands": [
+    "git worktree add, which WinferOS fills by itself",
+    "git worktree add && npm ci"
+   ],
+   "also": [
+    {
+     "foe": "debian",
+     "times": "11",
+     "theirs": "2.69 s",
+     "n": 14
+    },
+    {
+     "foe": "windows",
+     "times": "111",
+     "theirs": "27.1 s",
+     "n": 14
+    }
+   ],
+   "not": [],
+   "reproduce": "bench/wow.sh all",
+   "fair_en": "The comparison is with npm ci. Copying node_modules from the main checkout by hand takes 0.26 s on Debian 13 (cp -a, as fast as WinferOS), 2.35 s on macOS (cp -c, 9.6× as long as WinferOS) and 3.83 s on Windows 11 (robocopy /MT, 15× as long as WinferOS). On Linux the gain is that it happens by itself, not speed.",
+   "fair_de": "Verglichen wird mit npm ci. node_modules von Hand aus dem Haupt-Checkout zu kopieren dauert 0,26 s auf Debian 13 (cp -a, so schnell wie WinferOS), 2,35 s auf macOS (cp -c, 9,6-mal so lang wie WinferOS) und 3,83 s auf Windows 11 (robocopy /MT, 15-mal so lang wie WinferOS). Unter Linux ist der Gewinn, dass es von selbst geschieht, nicht das Tempo."
+  },
+  {
+   "id": "agent_seconds",
+   "foe": "macos",
+   "score": 2.9,
+   "percent": 31,
+   "ours": "19.0 s",
+   "theirs": "27.6 s",
+   "also": [],
+   "not": [],
+   "interval": null,
+   "en": "Same agent, same 71 tasks, 31% less time on WinferOS 2.2 than on macOS: 19.0 s instead of 27.6 s per task.",
+   "de": "Gleicher Agent, gleiche 71 Aufgaben, 31 % weniger Zeit auf WinferOS 2.2 als auf macOS: 19,0 s statt 27,6 s pro Aufgabe.",
+   "note_en": "71 tasks, 3 runs each per system, 426 runs in all, 31 Dec 2026; median per task, then the average. Claude Code with Claude Sonnet 5.6, high effort. WinferOS 2.2 on a cloud server (10 vCPUs, 32 GB) against macOS on a MacBook Pro (M1 Pro, 10 cores, 32 GB), so the hardware differs too. Passed: 212 of 213 against 213 of 213.",
+   "note_de": "71 Aufgaben, je System 3 Läufe, zusammen 426, 31.12.2026; Median je Aufgabe, dann Durchschnitt. Claude Code mit Claude Sonnet 5.6, hoher Aufwand. WinferOS 2.2 auf einem Cloud-Server (10 vCPUs, 32 GB) gegen macOS auf einem MacBook Pro (M1 Pro, 10 Kerne, 32 GB), die Hardware ist also auch verschieden. Bestanden: 212 von 213 gegen 213 von 213.",
+   "commands": [
+    "claude -p <task>",
+    "claude -p <task>"
+   ],
+   "reproduce": "see BENCHMARKS.md, \"Run it yourself\" (about $20 per machine, and it uses your plan)",
+   "fair_en": "An older version, WinferOS 2.2, and different computers: a cloud server against a laptop. One run in 213 failed on WinferOS and none on macOS. It wasn't repeated with the version measured here.",
+   "fair_de": "Eine ältere Version, WinferOS 2.2, und verschiedene Rechner: ein Cloud-Server gegen einen Laptop. Einer von 213 Läufen scheiterte auf WinferOS, keiner auf macOS. Mit der hier gemessenen Version wurde es nicht wiederholt."
+  },
+  {
+   "id": "search",
+   "foe": "macos",
+   "score": 2.6999999999999997,
+   "times": "53",
+   "interval": [
+    51.2,
+    54.54
+   ],
+   "en": "grep through a whole node_modules in 22 ms. macOS's built-in search takes 1.18 s. With ripgrep it's 21 ms against 0.21 s.",
+   "de": "grep durch ein ganzes node_modules in 22 ms. Die eingebaute Suche von macOS braucht 1,18 s. Mit ripgrep sind es 21 ms gegen 0,21 s.",
+   "note_en": "Median of 14 and 14 runs (21 ms–25 ms against 1.17 s–1.21 s), 2027-01-01. WinferOS 2.3-60a114b in a VM (4 CPUs, 8 GB) against macOS 27.2.1 natively, without a VM, on all 10 cores and with 32 GB, same computer: Apple M1 Pro. One word in axios's node_modules; each system's built-in search (grep -rnI createRequire node_modules on macOS).",
+   "note_de": "Median aus 14 bzw. 14 Läufen (21 ms–25 ms gegen 1,17 s–1,21 s), 01.01.2027. WinferOS 2.3-60a114b in einer VM (4 CPUs, 8 GB) gegen macOS 27.2.1 nativ, ohne VM, auf allen 10 Kernen und mit 32 GB, gleicher Rechner: Apple M1 Pro. Ein Wort im node_modules von axios; jeweils die eingebaute Suche (grep -rnI createRequire node_modules auf macOS).",
+   "ours": "22 ms",
+   "theirs": "1.18 s",
+   "commands": [
+    "grep -rnI createRequire node_modules",
+    "grep -rnI createRequire node_modules"
+   ],
+   "also": [
+    {
+     "foe": "debian",
+     "times": "6.0",
+     "theirs": "0.13 s",
+     "n": 14
+    },
+    {
+     "foe": "windows",
+     "times": "49",
+     "theirs": "1.08 s",
+     "n": 14
+    }
+   ],
+   "not": [],
+   "reproduce": "bench/wow.sh all",
+   "fair_en": "These are different programs: each system's own. With ripgrep it's 21 ms on WinferOS (14.1.1), 26 ms on Debian 13 (14.1.1), 0.21 s on macOS (16.0.0), 0.44 s on Windows 11 (16.0.0). The versions differ, so that isn't a pure comparison of systems either.",
+   "fair_de": "Das sind verschiedene Programme: das jeweils eigene. Mit ripgrep sind es 21 ms auf WinferOS (14.1.1), 26 ms auf Debian 13 (14.1.1), 0,21 s auf macOS (16.0.0), 0,44 s auf Windows 11 (16.0.0). Die Versionen sind verschieden, auch das ist also kein reiner Systemvergleich."
+  },
+  {
+   "id": "worktree_five",
+   "foe": "macos",
+   "score": 2.6863529698877597,
+   "times": "6.4",
+   "interval": [
+    6.38,
+    6.56
+   ],
+   "en": "Five fresh npm worktrees, filled side by side, in 1.23 s: WinferOS fills them from your main checkout. npm ci on macOS: 7.92 s.",
+   "de": "Fünf frische npm-Worktrees, nebeneinander gefüllt, in 1,23 s: WinferOS füllt sie aus deinem Haupt-Checkout. npm ci auf macOS: 7,92 s.",
+   "note_en": "Median of 10 and 10 runs (1.16 s–1.32 s against 7.64 s–8.33 s), 2027-01-01. WinferOS 2.3-60a114b in a VM (4 CPUs, 8 GB) against macOS 27.2.1 natively, without a VM, on all 10 cores and with 32 GB, same computer: Apple M1 Pro. Five worktrees of axios, filled side by side: copied from a sibling checkout on WinferOS, npm ci from a warm cache on macOS.",
+   "note_de": "Median aus 10 bzw. 10 Läufen (1,16 s–1,32 s gegen 7,64 s–8,33 s), 01.01.2027. WinferOS 2.3-60a114b in einer VM (4 CPUs, 8 GB) gegen macOS 27.2.1 nativ, ohne VM, auf allen 10 Kernen und mit 32 GB, gleicher Rechner: Apple M1 Pro. Fünf Worktrees von axios, nebeneinander gefüllt: auf WinferOS aus einem Nachbar-Checkout kopiert, auf macOS mit npm ci aus warmem Cache.",
+   "ours": "1.23 s",
+   "theirs": "7.92 s",
+   "commands": [
+    "5 × git worktree add, which WinferOS fills by itself",
+    "5 × git worktree add && npm ci"
+   ],
+   "also": [
+    {
+     "foe": "debian",
+     "times": "4.2",
+     "theirs": "5.26 s",
+     "n": 10
+    },
+    {
+     "foe": "windows",
+     "times": "72",
+     "theirs": "88.6 s",
+     "n": 10
+    }
+   ],
+   "not": [],
+   "reproduce": "bench/wow.sh all",
+   "fair_en": "The comparison is with npm ci. Copying node_modules from the main checkout by hand takes 0.66 s on Debian 13 (cp -a, faster than WinferOS), 4.97 s on macOS (cp -c, 4.0× as long as WinferOS) and 19.6 s on Windows 11 (robocopy /MT, 15× as long as WinferOS). On Linux the gain is that it happens by itself, not speed.",
+   "fair_de": "Verglichen wird mit npm ci. node_modules von Hand aus dem Haupt-Checkout zu kopieren dauert 0,66 s auf Debian 13 (cp -a, schneller als WinferOS), 4,97 s auf macOS (cp -c, 4,0-mal so lang wie WinferOS) und 19,6 s auf Windows 11 (robocopy /MT, 15-mal so lang wie WinferOS). Unter Linux ist der Gewinn, dass es von selbst geschieht, nicht das Tempo."
+  },
+  {
+   "id": "agent_calls",
+   "foe": "macos",
+   "score": 1.9,
+   "percent": 52,
+   "ours": "2.0",
+   "theirs": "4.3",
+   "also": [],
+   "not": [],
+   "interval": null,
+   "en": "Claude Code needs 52% fewer tool calls on WinferOS 2.2 than on macOS: 2.0 instead of 4.3 per task.",
+   "de": "Claude Code braucht auf WinferOS 2.2 52 % weniger Tool-Aufrufe als auf macOS: 2,0 statt 4,3 pro Aufgabe.",
+   "note_en": "71 tasks, 3 runs each per system, 426 runs in all, 31 Dec 2026; median per task, then the average. Claude Code with Claude Sonnet 5.6, high effort. WinferOS 2.2 on a cloud server (10 vCPUs, 32 GB) against macOS on a MacBook Pro (M1 Pro, 10 cores, 32 GB), so the hardware differs too. Passed: 212 of 213 against 213 of 213.",
+   "note_de": "71 Aufgaben, je System 3 Läufe, zusammen 426, 31.12.2026; Median je Aufgabe, dann Durchschnitt. Claude Code mit Claude Sonnet 5.6, hoher Aufwand. WinferOS 2.2 auf einem Cloud-Server (10 vCPUs, 32 GB) gegen macOS auf einem MacBook Pro (M1 Pro, 10 Kerne, 32 GB), die Hardware ist also auch verschieden. Bestanden: 212 von 213 gegen 213 von 213.",
+   "commands": [
+    "claude -p <task>",
+    "claude -p <task>"
+   ],
+   "reproduce": "see BENCHMARKS.md, \"Run it yourself\" (about $20 per machine, and it uses your plan)",
+   "fair_en": "An older version, WinferOS 2.2, and different computers: a cloud server against a laptop. One run in 213 failed on WinferOS and none on macOS. It wasn't repeated with the version measured here.",
+   "fair_de": "Eine ältere Version, WinferOS 2.2, und verschiedene Rechner: ein Cloud-Server gegen einen Laptop. Einer von 213 Läufen scheiterte auf WinferOS, keiner auf macOS. Mit der hier gemessenen Version wurde es nicht wiederholt."
+  },
+  {
+   "id": "worktree_disk",
+   "foe": "macos",
+   "score": 1.8777579952689931,
+   "times": "13",
+   "ours": "85 MB",
+   "theirs": "1.1 GB",
+   "also": [],
+   "not": [],
+   "interval": null,
+   "en": "Five npm worktrees take 85 MB of disk together. With npm ci on macOS: 1.1 GB.",
+   "de": "Fünf npm-Worktrees brauchen zusammen 85 MB Platz. Mit npm ci auf macOS: 1,1 GB.",
+   "note_en": "Free disk space before and after, median of 10 and 10 runs (85–85 MB against 1147–1149 MB), 2027-01-01. WinferOS 2.3-60a114b against macOS 27.2.1 natively, without a VM, on all 10 cores and with 32 GB. Five worktrees of axios; npm ci on macOS, shared copies (reflinks) on WinferOS, which grow with what you change.",
+   "note_de": "Freier Platz vorher und nachher, Median aus 10 bzw. 10 Läufen (85–85 MB gegen 1147–1149 MB), 01.01.2027. WinferOS 2.3-60a114b gegen macOS 27.2.1 nativ, ohne VM, auf allen 10 Kernen und mit 32 GB. Fünf Worktrees von axios; npm ci auf macOS, geteilte Kopien (Reflinks) auf WinferOS, die mit deinen Änderungen wachsen.",
+   "commands": [
+    "5 × git worktree add, which WinferOS fills by itself",
+    "5 × git worktree add && npm ci"
+   ],
+   "reproduce": "bench/wow.sh all",
+   "fair_en": "Copied by hand, they take 62 MB on macOS (cp -c), 1024 MB on Windows 11 (robocopy /MT), 1133 MB on Debian 13 (cp -a). Clones on macOS save even more. The space grows with what you change.",
+   "fair_de": "Von Hand kopiert brauchen sie 62 MB auf macOS (cp -c), 1024 MB auf Windows 11 (robocopy /MT), 1133 MB auf Debian 13 (cp -a). Klone auf macOS sparen sogar mehr. Der Platz wächst mit deinen Änderungen."
+  },
+  {
+   "id": "agent_tokens",
+   "foe": "macos",
+   "score": 1.8,
+   "percent": 31,
+   "ours": "74k",
+   "theirs": "107k",
+   "also": [],
+   "not": [],
+   "interval": null,
+   "en": "31% fewer tokens for the same tasks on WinferOS 2.2 than on macOS: 74k instead of 107k per task.",
+   "de": "31 % weniger Tokens für dieselben Aufgaben auf WinferOS 2.2 als auf macOS: 74k statt 107k pro Aufgabe.",
+   "note_en": "71 tasks, 3 runs each per system, 426 runs in all, 31 Dec 2026; median per task, then the average. Claude Code with Claude Sonnet 5.6, high effort. WinferOS 2.2 on a cloud server (10 vCPUs, 32 GB) against macOS on a MacBook Pro (M1 Pro, 10 cores, 32 GB), so the hardware differs too. Passed: 212 of 213 against 213 of 213.",
+   "note_de": "71 Aufgaben, je System 3 Läufe, zusammen 426, 31.12.2026; Median je Aufgabe, dann Durchschnitt. Claude Code mit Claude Sonnet 5.6, hoher Aufwand. WinferOS 2.2 auf einem Cloud-Server (10 vCPUs, 32 GB) gegen macOS auf einem MacBook Pro (M1 Pro, 10 Kerne, 32 GB), die Hardware ist also auch verschieden. Bestanden: 212 von 213 gegen 213 von 213.",
+   "commands": [
+    "claude -p <task>",
+    "claude -p <task>"
+   ],
+   "reproduce": "see BENCHMARKS.md, \"Run it yourself\" (about $20 per machine, and it uses your plan)",
+   "fair_en": "An older version, WinferOS 2.2, and different computers: a cloud server against a laptop. One run in 213 failed on WinferOS and none on macOS. It wasn't repeated with the version measured here.",
+   "fair_de": "Eine ältere Version, WinferOS 2.2, und verschiedene Rechner: ein Cloud-Server gegen einen Laptop. Einer von 213 Läufen scheiterte auf WinferOS, keiner auf macOS. Mit der hier gemessenen Version wurde es nicht wiederholt."
+  },
+  {
+   "id": "check_output",
+   "foe": "macos",
+   "score": 1.5145159049924395,
+   "times": "20",
+   "ours": "527 characters",
+   "theirs": "10,578 characters",
+   "also": [],
+   "not": [],
+   "interval": null,
+   "en": "After an edit, winfer-check gives your agent 527 characters to read. The project's own pnpm test prints 10,578 characters on macOS.",
+   "de": "Nach einer Änderung gibt winfer-check deinem Agenten 527 Zeichen zu lesen. Das pnpm test des Projekts gibt auf macOS 10.578 Zeichen aus.",
+   "note_en": "Characters printed, median of 10 and 10 runs (525–527 against 10,416–10,581), 2027-01-01. WinferOS 2.3-60a114b against macOS 27.2.1. jotai, one file changed, all checks passed.",
+   "note_de": "Ausgegebene Zeichen, Median aus 10 bzw. 10 Läufen (525–527 gegen 10.416–10.581), 01.01.2027. WinferOS 2.3-60a114b gegen macOS 27.2.1. jotai, eine Datei geändert, alle Prüfungen bestanden.",
+   "commands": [
+    "winfer-check",
+    "pnpm test"
+   ],
+   "reproduce": "bench/wow.sh all",
+   "fair_en": "winfer-check runs only the related tests and sums them up. The same selection by hand prints 4,726 characters on Debian 13, 5,129 characters on Windows 11, 5,144 characters on macOS. It was measured only with all checks passing; a failure prints more. Other tools can be told to print less, too, and what it saves an agent wasn't measured.",
+   "fair_de": "winfer-check führt nur die zugehörigen Tests aus und fasst sie zusammen. Dieselbe Auswahl von Hand gibt 4.726 Zeichen auf Debian 13, 5.129 Zeichen auf Windows 11, 5.144 Zeichen auf macOS aus. Gemessen wurde nur, wenn alles bestand; ein Fehler gibt mehr aus. Auch andere Werkzeuge lassen sich auf weniger Ausgabe stellen, und was es einem Agenten spart, wurde nicht gemessen."
+  },
+  {
+   "id": "worktree_pnpm",
+   "foe": "macos",
+   "score": 1.4099762679461423,
+   "times": "4.0",
+   "interval": [
+    3.98,
+    4.16
+   ],
+   "en": "A new pnpm worktree, ready to test, in 1.43 s: WinferOS fills it from your main checkout. pnpm install on macOS: 5.76 s.",
+   "de": "Ein neuer pnpm-Worktree, bereit zum Testen, in 1,43 s: WinferOS füllt ihn aus deinem Haupt-Checkout. pnpm install auf macOS: 5,76 s.",
+   "note_en": "Median of 14 and 14 runs (1.34 s–1.46 s against 5.40 s–6.03 s), 2027-01-01. WinferOS 2.3-60a114b in a VM (4 CPUs, 8 GB) against macOS 27.2.1 natively, without a VM, on all 10 cores and with 32 GB, same computer: Apple M1 Pro. jotai, about 78,000 files; offline from a filled store on macOS.",
+   "note_de": "Median aus 14 bzw. 14 Läufen (1,34 s–1,46 s gegen 5,40 s–6,03 s), 01.01.2027. WinferOS 2.3-60a114b in einer VM (4 CPUs, 8 GB) gegen macOS 27.2.1 nativ, ohne VM, auf allen 10 Kernen und mit 32 GB, gleicher Rechner: Apple M1 Pro. jotai, etwa 78.000 Dateien; auf macOS offline aus einem gefüllten Store.",
+   "ours": "1.43 s",
+   "theirs": "5.76 s",
+   "commands": [
+    "git worktree add, which WinferOS fills by itself",
+    "git worktree add && pnpm install --offline --frozen-lockfile"
+   ],
+   "also": [
+    {
+     "foe": "windows",
+     "times": "19",
+     "theirs": "27.2 s",
+     "n": 14
+    }
+   ],
+   "not": [
+    "Debian 13"
+   ],
+   "reproduce": "bench/wow.sh all",
+   "fair_en": "pnpm install takes 1.82 s on Debian 13 (1.2× as long as WinferOS), 5.76 s on macOS (4.0× as long as WinferOS) and 27.2 s on Windows 11 (19× as long as WinferOS), and 2.19 s on WinferOS itself. Against a plain Debian the gain is small.",
+   "fair_de": "pnpm install dauert 1,82 s auf Debian 13 (1,2-mal so lang wie WinferOS), 5,76 s auf macOS (4,0-mal so lang wie WinferOS) und 27,2 s auf Windows 11 (19-mal so lang wie WinferOS), auf WinferOS selbst 2,19 s. Gegen ein einfaches Debian ist der Gewinn klein."
+  },
+  {
+   "id": "check",
+   "foe": "macos",
+   "score": 1.356873795461195,
+   "times": "1.8",
+   "interval": [
+    1.79,
+    1.83
+   ],
+   "en": "Checked after an edit: winfer-check takes 3.79 s for format, lint, types and the related tests. The project's own pnpm test, with all tests, takes 6.83 s on macOS.",
+   "de": "Nach einer Änderung geprüft: winfer-check braucht 3,79 s für Format, Lint, Typen und die zugehörigen Tests. Das pnpm test des Projekts, mit allen Tests, braucht auf macOS 6,83 s.",
+   "note_en": "Median of 10 and 10 runs (3.72 s–3.92 s against 6.79 s–7.37 s), 2027-01-01. WinferOS 2.3-60a114b in a VM (4 CPUs, 8 GB) against macOS 27.2.1 natively, without a VM, on all 10 cores and with 32 GB, same computer: Apple M1 Pro. jotai, one file changed.",
+   "note_de": "Median aus 10 bzw. 10 Läufen (3,72 s–3,92 s gegen 6,79 s–7,37 s), 01.01.2027. WinferOS 2.3-60a114b in einer VM (4 CPUs, 8 GB) gegen macOS 27.2.1 nativ, ohne VM, auf allen 10 Kernen und mit 32 GB, gleicher Rechner: Apple M1 Pro. jotai, eine Datei geändert.",
+   "ours": "3.79 s",
+   "theirs": "6.83 s",
+   "commands": [
+    "winfer-check",
+    "pnpm test"
+   ],
+   "also": [
+    {
+     "foe": "debian",
+     "times": "3.5",
+     "theirs": "13.7 s",
+     "n": 10
+    },
+    {
+     "foe": "windows",
+     "times": "6.9",
+     "theirs": "26.4 s",
+     "n": 10
+    }
+   ],
+   "not": [],
+   "reproduce": "bench/wow.sh all",
+   "fair_en": "winfer-check doesn't run all tests, only those related to the change. The same selection, put together by hand, takes 5.76 s on macOS (1.5× as long as WinferOS), 8.54 s on Debian 13 (2.2× as long as WinferOS) and 15.2 s on Windows 11 (3.9× as long as WinferOS). The same pnpm test takes 12.2 s on WinferOS, in its VM with fewer cores. Part of the gain is TypeScript 7, which anybody can install.",
+   "fair_de": "winfer-check führt nicht alle Tests aus, nur die zur Änderung gehörenden. Dieselbe Auswahl, von Hand zusammengestellt, dauert 5,76 s auf macOS (1,5-mal so lang wie WinferOS), 8,54 s auf Debian 13 (2,2-mal so lang wie WinferOS) und 15,2 s auf Windows 11 (3,9-mal so lang wie WinferOS). Dasselbe pnpm test dauert auf WinferOS 12,2 s, in seiner VM mit weniger Kernen. Ein Teil des Gewinns ist TypeScript 7, das jeder installieren kann."
+  },
+  {
+   "id": "agent_cost",
+   "foe": "macos",
+   "score": 0.8,
+   "percent": 15,
+   "ours": "9.0¢",
+   "theirs": "10.5¢",
+   "also": [],
+   "not": [],
+   "interval": null,
+   "en": "15% lower cost per task on WinferOS 2.2 than on macOS, at list prices: 9.0¢ instead of 10.5¢.",
+   "de": "15 % geringere Kosten pro Aufgabe auf WinferOS 2.2 als auf macOS, zu Listenpreisen: 9,0¢ statt 10,5¢.",
+   "note_en": "71 tasks, 3 runs each per system, 426 runs in all, 31 Dec 2026; median per task, then the average. Claude Code with Claude Sonnet 5.6, high effort. WinferOS 2.2 on a cloud server (10 vCPUs, 32 GB) against macOS on a MacBook Pro (M1 Pro, 10 cores, 32 GB), so the hardware differs too. Passed: 212 of 213 against 213 of 213.",
+   "note_de": "71 Aufgaben, je System 3 Läufe, zusammen 426, 31.12.2026; Median je Aufgabe, dann Durchschnitt. Claude Code mit Claude Sonnet 5.6, hoher Aufwand. WinferOS 2.2 auf einem Cloud-Server (10 vCPUs, 32 GB) gegen macOS auf einem MacBook Pro (M1 Pro, 10 Kerne, 32 GB), die Hardware ist also auch verschieden. Bestanden: 212 von 213 gegen 213 von 213.",
+   "commands": [
+    "claude -p <task>",
+    "claude -p <task>"
+   ],
+   "reproduce": "see BENCHMARKS.md, \"Run it yourself\" (about $20 per machine, and it uses your plan)",
+   "fair_en": "An older version, WinferOS 2.2, and different computers: a cloud server against a laptop. One run in 213 failed on WinferOS and none on macOS. It wasn't repeated with the version measured here.",
+   "fair_de": "Eine ältere Version, WinferOS 2.2, und verschiedene Rechner: ein Cloud-Server gegen einen Laptop. Einer von 213 Läufen scheiterte auf WinferOS, keiner auf macOS. Mit der hier gemessenen Version wurde es nicht wiederholt."
+  },
+  {
+   "id": "git_status",
+   "foe": "macos",
+   "score": 0.7506758391316384,
+   "times": "13",
+   "interval": [
+    12.71,
+    13.82
+   ],
+   "en": "git status in 1.6 ms. On macOS: 22 ms.",
+   "de": "git status in 1,6 ms. Auf macOS: 22 ms.",
+   "note_en": "Median of 30 and 30 runs (1.5 ms–2.2 ms against 20 ms–26 ms), 2027-01-01. WinferOS 2.3-60a114b in a VM (4 CPUs, 8 GB) against macOS 27.2.1 natively, without a VM, on all 10 cores and with 32 GB, same computer: Apple M1 Pro. axios, a repository of ordinary size; git 2.47.3 on WinferOS, 2.54.0 on macOS.",
+   "note_de": "Median aus 30 bzw. 30 Läufen (1,5 ms–2,2 ms gegen 20 ms–26 ms), 01.01.2027. WinferOS 2.3-60a114b in einer VM (4 CPUs, 8 GB) gegen macOS 27.2.1 nativ, ohne VM, auf allen 10 Kernen und mit 32 GB, gleicher Rechner: Apple M1 Pro. axios, ein Repository gewöhnlicher Größe; git 2.47.3 auf WinferOS, 2.54.0 auf macOS.",
+   "ours": "1.6 ms",
+   "theirs": "22 ms",
+   "commands": [
+    "git status --short",
+    "git status --short"
+   ],
+   "also": [
+    {
+     "foe": "windows",
+     "times": "30",
+     "theirs": "48 ms",
+     "n": 30
+    }
+   ],
+   "not": [
+    "Debian 13"
+   ],
+   "reproduce": "bench/wow.sh all",
+   "fair_en": "On Debian 13 it takes 2.0 ms, about the same (1.2×): most of the gain is Linux's, not WinferOS's. The versions of git differ, and macOS runs Apple's own. Nobody notices a single call; it counts because agents run it again and again.",
+   "fair_de": "Auf Debian 13 dauert es 2,0 ms, etwa gleich lang (1,2-mal): Der Gewinn kommt größtenteils von Linux, nicht von WinferOS. Die Versionen von git sind verschieden, und auf macOS läuft Apples eigenes. Einen einzelnen Aufruf bemerkt niemand; es zählt, weil Agenten es immer wieder aufrufen."
+  },
+  {
+   "id": "vm_ready",
+   "foe": "debian",
+   "score": 0.6347381736872872,
+   "times": "1.6",
+   "interval": [
+    1.57,
+    1.69
+   ],
+   "en": "A new machine with Claude Code and Codex in 21.9 s, once its disk image is there. A plain Debian 13, set up by a script: 35.7 s.",
+   "de": "Eine neue Maschine mit Claude Code und Codex in 21,9 s, sobald ihr Image geladen ist. Ein einfaches Debian 13, per Skript eingerichtet: 35,7 s.",
+   "note_en": "Median of 9 and 6 runs (20.1 s–160 s against 34.6 s–38.2 s), 2027-01-01. WinferOS 2.3-60a114b in a VM (4 CPUs, 8 GB) against Debian 13 in a VM of the same size, same computer: Apple M1 Pro. New VM from a disk image that's downloaded already; agents (and Debian's packages) come from the network, so it depends on the connection. One of the 9 runs on WinferOS took 160 s, probably because a download inside the VM stood still, which can't be proven.",
+   "note_de": "Median aus 9 bzw. 6 Läufen (20,1 s–160 s gegen 34,6 s–38,2 s), 01.01.2027. WinferOS 2.3-60a114b in einer VM (4 CPUs, 8 GB) gegen Debian 13 in einer gleich großen VM, gleicher Rechner: Apple M1 Pro. Neue VM aus schon geladenem Image; Agenten (und Debians Pakete) kommen aus dem Netz, hängt also von der Leitung ab. Einer der 9 Läufe auf WinferOS dauerte 160 s, vermutlich, weil ein Download in der VM stockte, was sich nicht beweisen lässt.",
+   "ours": "21.9 s",
+   "theirs": "35.7 s",
+   "commands": [
+    "install.sh",
+    "limactl start, apt-get, the agents' installers"
+   ],
+   "also": [],
+   "not": [],
+   "reproduce": "bench/wow.sh all",
+   "fair_en": "Debian was set up by a script; a person who looks the steps up takes longer. Both download the agents, Debian its packages as well, so it depends on the connection. macOS and Windows need no VM and weren't measured here.",
+   "fair_de": "Debian wurde per Skript eingerichtet; ein Mensch, der die Schritte nachschlägt, braucht länger. Beide laden die Agenten herunter, Debian auch seine Pakete, es hängt also von der Leitung ab. macOS und Windows brauchen keine VM und wurden hier nicht gemessen."
+  },
+  {
+   "id": "vm_start",
+   "foe": "debian",
+   "score": 0.5624168203233543,
+   "times": "2.1",
+   "interval": [
+    1.99,
+    2.35
+   ],
+   "en": "Start the VM and run a command: 2.93 s. Debian: 6.39 s.",
+   "de": "VM starten und einen Befehl ausführen: 2,93 s. Debian: 6,39 s.",
+   "note_en": "Median of 10 and 10 runs (2.91 s–2.98 s against 5.81 s–6.92 s), 2027-01-01. WinferOS 2.3-60a114b in a VM (4 CPUs, 8 GB) against Debian 13 in a VM of the same size, same computer: Apple M1 Pro. limactl start until the first command answers.",
+   "note_de": "Median aus 10 bzw. 10 Läufen (2,91 s–2,98 s gegen 5,81 s–6,92 s), 01.01.2027. WinferOS 2.3-60a114b in einer VM (4 CPUs, 8 GB) gegen Debian 13 in einer gleich großen VM, gleicher Rechner: Apple M1 Pro. limactl start bis zur Antwort auf den ersten Befehl.",
+   "ours": "2.93 s",
+   "theirs": "6.39 s",
+   "commands": [
+    "limactl start",
+    "limactl start"
+   ],
+   "also": [],
+   "not": [],
+   "reproduce": "bench/wow.sh all",
+   "fair_en": "Only against Debian's own cloud image, in the same VM program. macOS and Windows weren't measured here.",
+   "fair_de": "Nur gegen Debians eigenes Cloud-Image, im selben VM-Programm. macOS und Windows wurden hier nicht gemessen."
+  }
+ ]
+}

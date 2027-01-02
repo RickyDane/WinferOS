@@ -1,0 +1,16 @@
+{
+ "claude": "2.1.358", "node": "24.24.0", "python": "3.13.5", "go": "1.24.4", "rust": "1.101.0", "pnpm": "12.31.0", "git_windows": "2.54.0", "ripgrep_windows": "16.0.0", "uv": "0.14.0", "pwsh": "7.7.1", "rustup": "1.28.2",
+ "sha256": {
+  "claude-debian": "8e28298e689f84b8fbe66f09ecf9acade601a50383a2bf4631bb33dd1c21c401",
+  "claude-windows": "bc9602da2682680a21fdd6452c4abf99551d1cb2b119401a739c87b6fb370c1e",
+  "node-debian": "1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31",
+  "node-windows": "e182bd1026a6811c5ef22d8380dcc0bbb78006f752ee911f830f9b418e0da22f",
+  "go-windows": "d17da51bc85bd010754a4063215d15d2c033cc289d67ca9201a03c9041b2969d",
+  "rustup-debian": "e3853c5a252fca15252d07cb23a1bdd9377a8c6f3efa01531109281ae47f841c",
+  "rustup-windows": "de9f7d29ccd39efa59a3dda3ec363b396e09b92681229b9b8f6aaa4c84285e9c",
+  "ripgrep-windows": "3302ede09745d33ca2b287bf3c6434c54cb35c3b408a7d3a265939961add5a1a",
+  "uv-windows": "8499027486706f43a068b484e8ff22cc2eafe84d9207da46de848832544ff404",
+  "pwsh-windows": "b0717912547d5ec7c1cf02ab61543fe1034ac6d1e91a4bba96d317cab5b9fe42",
+  "git-windows": "ce10b24c74ac9c724ab81e2ee30d06e7ee693977a552b8da4e434e909a641847"
+ }
+}

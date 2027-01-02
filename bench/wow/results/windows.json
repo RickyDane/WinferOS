@@ -1,0 +1,3588 @@
+{
+ "schema": 1,
+ "system": "windows",
+ "trial": false,
+ "rounds": [
+  {
+   "started": "2027-01-01T20:15:15Z",
+   "trial": false,
+   "hands_not_checked": "the app Caffeine, which was to stay open, fakes input every 120 s",
+   "computer": {
+    "cpu": "Apple M1 Pro",
+    "cores": 10,
+    "memory_gb": 32,
+    "os": "macOS 27.2.1"
+   },
+   "before": {
+    "at": "2027-01-01T20:15:15Z",
+    "load": 1.72,
+    "idle_percent": 96.0,
+    "untouched_for_s": 7,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms": 0,
+   "parallels_service": true,
+   "tests": {
+    "worktree_npm": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T20:17:35Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add; npm ci",
+       "samples": [
+        {
+         "s": 27.01835,
+         "at": "2027-01-01T20:18:15Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 27.36678,
+         "at": "2027-01-01T20:18:53Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 27.27063,
+         "at": "2027-01-01T20:19:32Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 27.04565,
+         "at": "2027-01-01T20:20:10Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 27.18725,
+         "at": "2027-01-01T20:20:48Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 26.77942,
+         "at": "2027-01-01T20:21:26Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 27.19352,
+         "at": "2027-01-01T20:22:04Z",
+         "extra": {
+          "files": 15277
+         }
+        }
+       ]
+      },
+      "copy": {
+       "command": "git worktree add; robocopy /E /MT:16 from the main checkout, by hand",
+       "samples": [
+        {
+         "s": 3.83261,
+         "at": "2027-01-01T20:18:46Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.93813,
+         "at": "2027-01-01T20:19:24Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.82767,
+         "at": "2027-01-01T20:20:02Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.92511,
+         "at": "2027-01-01T20:20:40Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.91022,
+         "at": "2027-01-01T20:21:19Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.89232,
+         "at": "2027-01-01T20:21:56Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.91261,
+         "at": "2027-01-01T20:22:34Z",
+         "extra": {
+          "files": 15277
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_five": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T20:22:56Z",
+     "variants": {
+      "install": {
+       "command": "5 x git worktree add && npm ci",
+       "samples": [
+        {
+         "s": 87.9241,
+         "at": "2027-01-01T20:25:18Z",
+         "extra": {
+          "disk_mb": 739
+         }
+        },
+        {
+         "s": 89.1105,
+         "at": "2027-01-01T20:27:37Z",
+         "extra": {
+          "disk_mb": 1133
+         }
+        },
+        {
+         "s": 88.91916,
+         "at": "2027-01-01T20:29:57Z",
+         "extra": {
+          "disk_mb": 1431
+         }
+        },
+        {
+         "s": 87.72662,
+         "at": "2027-01-01T20:32:16Z",
+         "extra": {
+          "disk_mb": 836
+         }
+        },
+        {
+         "s": 89.7748,
+         "at": "2027-01-01T20:34:34Z",
+         "extra": {
+          "disk_mb": 1014
+         }
+        }
+       ]
+      },
+      "copy": {
+       "command": "5 x git worktree add && robocopy, by hand",
+       "samples": [
+        {
+         "s": 19.84763,
+         "at": "2027-01-01T20:27:00Z",
+         "extra": {
+          "disk_mb": 1019
+         }
+        },
+        {
+         "s": 19.68587,
+         "at": "2027-01-01T20:29:20Z",
+         "extra": {
+          "disk_mb": 1391
+         }
+        },
+        {
+         "s": 19.95146,
+         "at": "2027-01-01T20:31:39Z",
+         "extra": {
+          "disk_mb": 659
+         }
+        },
+        {
+         "s": 19.62328,
+         "at": "2027-01-01T20:33:58Z",
+         "extra": {
+          "disk_mb": 1530
+         }
+        },
+        {
+         "s": 20.34071,
+         "at": "2027-01-01T20:36:18Z",
+         "extra": {
+          "disk_mb": 1275
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "worktree_pnpm": {
+     "idle_before": 88.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T20:37:01Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add; pnpm install --offline --frozen-lockfile",
+       "samples": [
+        {
+         "s": 28.32333,
+         "at": "2027-01-01T20:37:33Z",
+         "extra": {}
+        },
+        {
+         "s": 27.51334,
+         "at": "2027-01-01T20:38:13Z",
+         "extra": {}
+        },
+        {
+         "s": 27.47113,
+         "at": "2027-01-01T20:38:53Z",
+         "extra": {}
+        },
+        {
+         "s": 26.75177,
+         "at": "2027-01-01T20:39:32Z",
+         "extra": {}
+        },
+        {
+         "s": 27.85851,
+         "at": "2027-01-01T20:40:10Z",
+         "extra": {}
+        },
+        {
+         "s": 27.00556,
+         "at": "2027-01-01T20:40:50Z",
+         "extra": {}
+        },
+        {
+         "s": 27.4907,
+         "at": "2027-01-01T20:41:31Z",
+         "extra": {}
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_python": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T20:42:46Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add; uv sync --offline --frozen",
+       "samples": [
+        {
+         "s": 4.13755,
+         "at": "2027-01-01T20:42:52Z",
+         "extra": {}
+        },
+        {
+         "s": 4.02864,
+         "at": "2027-01-01T20:42:58Z",
+         "extra": {}
+        },
+        {
+         "s": 4.02847,
+         "at": "2027-01-01T20:43:03Z",
+         "extra": {}
+        },
+        {
+         "s": 4.16845,
+         "at": "2027-01-01T20:43:09Z",
+         "extra": {}
+        },
+        {
+         "s": 4.00391,
+         "at": "2027-01-01T20:43:15Z",
+         "extra": {}
+        },
+        {
+         "s": 4.20228,
+         "at": "2027-01-01T20:43:21Z",
+         "extra": {}
+        },
+        {
+         "s": 4.02234,
+         "at": "2027-01-01T20:43:26Z",
+         "extra": {}
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "copy": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T20:43:43Z",
+     "variants": {
+      "ps7": {
+       "command": "Copy-Item -Recurse",
+       "samples": [
+        {
+         "s": 13.41049,
+         "at": "2027-01-01T20:44:51Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 13.51058,
+         "at": "2027-01-01T20:45:23Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 13.488,
+         "at": "2027-01-01T20:45:55Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 13.53492,
+         "at": "2027-01-01T20:46:30Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 13.39072,
+         "at": "2027-01-01T20:47:02Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 13.36723,
+         "at": "2027-01-01T20:47:34Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 13.38685,
+         "at": "2027-01-01T20:48:05Z",
+         "extra": {
+          "files": 15277
+         }
+        }
+       ]
+      },
+      "ps51": {
+       "command": "Copy-Item -Recurse",
+       "samples": [
+        {
+         "s": 7.83287,
+         "at": "2027-01-01T20:45:07Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 7.97598,
+         "at": "2027-01-01T20:45:39Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 7.96088,
+         "at": "2027-01-01T20:46:13Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 7.96928,
+         "at": "2027-01-01T20:46:45Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 7.91113,
+         "at": "2027-01-01T20:47:17Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 7.97717,
+         "at": "2027-01-01T20:47:49Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 7.87511,
+         "at": "2027-01-01T20:48:21Z",
+         "extra": {
+          "files": 15277
+         }
+        }
+       ]
+      },
+      "robocopy": {
+       "command": "robocopy /E /MT:16",
+       "samples": [
+        {
+         "s": 3.67137,
+         "at": "2027-01-01T20:45:17Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.62548,
+         "at": "2027-01-01T20:45:49Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.63423,
+         "at": "2027-01-01T20:46:24Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.80964,
+         "at": "2027-01-01T20:46:56Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.65156,
+         "at": "2027-01-01T20:47:28Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.56339,
+         "at": "2027-01-01T20:47:59Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.65235,
+         "at": "2027-01-01T20:48:31Z",
+         "extra": {
+          "files": 15277
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "delete": {
+     "idle_before": 90.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T20:48:42Z",
+     "variants": {
+      "ps7": {
+       "command": "Remove-Item -Recurse -Force",
+       "samples": [
+        {
+         "s": 1.88205,
+         "at": "2027-01-01T20:48:58Z"
+        },
+        {
+         "s": 3.71945,
+         "at": "2027-01-01T20:49:17Z"
+        },
+        {
+         "s": 1.90046,
+         "at": "2027-01-01T20:49:39Z"
+        },
+        {
+         "s": 1.7928,
+         "at": "2027-01-01T20:49:58Z"
+        },
+        {
+         "s": 1.80355,
+         "at": "2027-01-01T20:50:17Z"
+        },
+        {
+         "s": 1.89732,
+         "at": "2027-01-01T20:50:37Z"
+        },
+        {
+         "s": 1.83589,
+         "at": "2027-01-01T20:50:56Z"
+        }
+       ]
+      },
+      "ps51": {
+       "command": "Remove-Item -Recurse -Force",
+       "samples": [
+        {
+         "s": 1.93858,
+         "at": "2027-01-01T20:49:05Z"
+        },
+        {
+         "s": 1.92316,
+         "at": "2027-01-01T20:49:26Z"
+        },
+        {
+         "s": 1.95521,
+         "at": "2027-01-01T20:49:45Z"
+        },
+        {
+         "s": 1.95186,
+         "at": "2027-01-01T20:50:05Z"
+        },
+        {
+         "s": 2.00042,
+         "at": "2027-01-01T20:50:24Z"
+        },
+        {
+         "s": 1.94388,
+         "at": "2027-01-01T20:50:43Z"
+        },
+        {
+         "s": 1.89297,
+         "at": "2027-01-01T20:51:02Z"
+        }
+       ]
+      },
+      "rd": {
+       "command": "cmd /c rd /s /q",
+       "samples": [
+        {
+         "s": 1.84893,
+         "at": "2027-01-01T20:49:11Z"
+        },
+        {
+         "s": 1.79258,
+         "at": "2027-01-01T20:49:33Z"
+        },
+        {
+         "s": 1.78778,
+         "at": "2027-01-01T20:49:52Z"
+        },
+        {
+         "s": 1.79329,
+         "at": "2027-01-01T20:50:11Z"
+        },
+        {
+         "s": 1.77065,
+         "at": "2027-01-01T20:50:30Z"
+        },
+        {
+         "s": 1.78689,
+         "at": "2027-01-01T20:50:49Z"
+        },
+        {
+         "s": 1.84774,
+         "at": "2027-01-01T20:51:08Z"
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T20:51:20Z",
+     "variants": {
+      "ps7": {
+       "command": "Get-ChildItem -Recurse -File | Select-String createRequire",
+       "samples": [
+        {
+         "s": 6.65824,
+         "at": "2027-01-01T20:51:34Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 6.56937,
+         "at": "2027-01-01T20:51:48Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 6.56611,
+         "at": "2027-01-01T20:52:01Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 6.61747,
+         "at": "2027-01-01T20:52:14Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 6.56264,
+         "at": "2027-01-01T20:52:27Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 6.57615,
+         "at": "2027-01-01T20:52:40Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 6.55307,
+         "at": "2027-01-01T20:52:53Z",
+         "extra": {
+          "lines": 132
+         }
+        }
+       ]
+      },
+      "ps51": {
+       "command": "Get-ChildItem -Recurse -File | Select-String createRequire",
+       "samples": [
+        {
+         "s": 4.46263,
+         "at": "2027-01-01T20:51:41Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 4.41549,
+         "at": "2027-01-01T20:51:54Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 4.43977,
+         "at": "2027-01-01T20:52:08Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 4.49223,
+         "at": "2027-01-01T20:52:21Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 4.43405,
+         "at": "2027-01-01T20:52:34Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 4.45474,
+         "at": "2027-01-01T20:52:47Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 4.46558,
+         "at": "2027-01-01T20:53:00Z",
+         "extra": {
+          "lines": 132
+         }
+        }
+       ]
+      },
+      "findstr": {
+       "command": "findstr /s /n /l createRequire node_modules\\*",
+       "samples": [
+        {
+         "s": 1.10214,
+         "at": "2027-01-01T20:51:46Z",
+         "extra": {
+          "lines": 127
+         }
+        },
+        {
+         "s": 1.09405,
+         "at": "2027-01-01T20:51:59Z",
+         "extra": {
+          "lines": 127
+         }
+        },
+        {
+         "s": 1.07897,
+         "at": "2027-01-01T20:52:12Z",
+         "extra": {
+          "lines": 127
+         }
+        },
+        {
+         "s": 1.0904,
+         "at": "2027-01-01T20:52:26Z",
+         "extra": {
+          "lines": 127
+         }
+        },
+        {
+         "s": 1.09113,
+         "at": "2027-01-01T20:52:39Z",
+         "extra": {
+          "lines": 127
+         }
+        },
+        {
+         "s": 1.07539,
+         "at": "2027-01-01T20:52:52Z",
+         "extra": {
+          "lines": 127
+         }
+        },
+        {
+         "s": 1.07896,
+         "at": "2027-01-01T20:53:05Z",
+         "extra": {
+          "lines": 127
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search_rg": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T20:53:12Z",
+     "variants": {
+      "rg": {
+       "command": "rg -uu -n createRequire node_modules",
+       "samples": [
+        {
+         "s": 0.388,
+         "at": "2027-01-01T20:53:14Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.41927,
+         "at": "2027-01-01T20:53:14Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.38714,
+         "at": "2027-01-01T20:53:15Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.44323,
+         "at": "2027-01-01T20:53:16Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.38288,
+         "at": "2027-01-01T20:53:17Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.44535,
+         "at": "2027-01-01T20:53:17Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.37534,
+         "at": "2027-01-01T20:53:18Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.45332,
+         "at": "2027-01-01T20:53:19Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.40528,
+         "at": "2027-01-01T20:53:19Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.41526,
+         "at": "2027-01-01T20:53:20Z",
+         "extra": {
+          "lines": 124
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "find": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T20:53:26Z",
+     "variants": {
+      "ps7": {
+       "command": "Get-ChildItem -Recurse -Filter package.json",
+       "samples": [
+        {
+         "s": 0.34112,
+         "at": "2027-01-01T20:53:29Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.35719,
+         "at": "2027-01-01T20:53:30Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.37722,
+         "at": "2027-01-01T20:53:32Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.36595,
+         "at": "2027-01-01T20:53:34Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.34797,
+         "at": "2027-01-01T20:53:36Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.35526,
+         "at": "2027-01-01T20:53:37Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.38003,
+         "at": "2027-01-01T20:53:39Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.36012,
+         "at": "2027-01-01T20:53:41Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.33938,
+         "at": "2027-01-01T20:53:42Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.3561,
+         "at": "2027-01-01T20:53:44Z",
+         "extra": {
+          "lines": 685
+         }
+        }
+       ]
+      },
+      "ps51": {
+       "command": "Get-ChildItem -Recurse -Filter package.json",
+       "samples": [
+        {
+         "s": 0.30627,
+         "at": "2027-01-01T20:53:29Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.30107,
+         "at": "2027-01-01T20:53:31Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.3145,
+         "at": "2027-01-01T20:53:33Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.29856,
+         "at": "2027-01-01T20:53:35Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.29864,
+         "at": "2027-01-01T20:53:36Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.30612,
+         "at": "2027-01-01T20:53:38Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.30843,
+         "at": "2027-01-01T20:53:40Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.30712,
+         "at": "2027-01-01T20:53:41Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.2943,
+         "at": "2027-01-01T20:53:43Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.32548,
+         "at": "2027-01-01T20:53:45Z",
+         "extra": {
+          "lines": 685
+         }
+        }
+       ]
+      },
+      "dir": {
+       "command": "cmd /c dir /s /b package.json",
+       "samples": [
+        {
+         "s": 0.15196,
+         "at": "2027-01-01T20:53:30Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.15348,
+         "at": "2027-01-01T20:53:32Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.16048,
+         "at": "2027-01-01T20:53:33Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.16759,
+         "at": "2027-01-01T20:53:35Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.16349,
+         "at": "2027-01-01T20:53:37Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.15495,
+         "at": "2027-01-01T20:53:38Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.15044,
+         "at": "2027-01-01T20:53:40Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.15542,
+         "at": "2027-01-01T20:53:42Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.16308,
+         "at": "2027-01-01T20:53:43Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.15766,
+         "at": "2027-01-01T20:53:45Z",
+         "extra": {
+          "lines": 685
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "check": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T20:53:51Z",
+     "variants": {
+      "all": {
+       "command": "pnpm test",
+       "samples": [
+        {
+         "s": 26.17674,
+         "at": "2027-01-01T20:54:51Z",
+         "extra": {
+          "tests_passed": 451,
+          "output_chars": 10577
+         }
+        },
+        {
+         "s": 26.56238,
+         "at": "2027-01-01T20:55:33Z",
+         "extra": {
+          "tests_passed": 451,
+          "output_chars": 10575
+         }
+        },
+        {
+         "s": 26.01147,
+         "at": "2027-01-01T20:56:15Z",
+         "extra": {
+          "tests_passed": 451,
+          "output_chars": 10576
+         }
+        },
+        {
+         "s": 26.27003,
+         "at": "2027-01-01T20:56:57Z",
+         "extra": {
+          "tests_passed": 451,
+          "output_chars": 10579
+         }
+        },
+        {
+         "s": 26.57925,
+         "at": "2027-01-01T20:57:39Z",
+         "extra": {
+          "tests_passed": 451,
+          "output_chars": 10579
+         }
+        }
+       ]
+      },
+      "scoped": {
+       "command": "prettier, eslint, tsc and the related tests, by hand",
+       "samples": [
+        {
+         "s": 15.20919,
+         "at": "2027-01-01T20:55:17Z",
+         "extra": {
+          "tests_passed": 127,
+          "output_chars": 5129
+         }
+        },
+        {
+         "s": 15.29938,
+         "at": "2027-01-01T20:56:00Z",
+         "extra": {
+          "tests_passed": 127,
+          "output_chars": 5129
+         }
+        },
+        {
+         "s": 15.12654,
+         "at": "2027-01-01T20:56:42Z",
+         "extra": {
+          "tests_passed": 127,
+          "output_chars": 5129
+         }
+        },
+        {
+         "s": 15.12289,
+         "at": "2027-01-01T20:57:24Z",
+         "extra": {
+          "tests_passed": 127,
+          "output_chars": 5129
+         }
+        },
+        {
+         "s": 15.11332,
+         "at": "2027-01-01T20:58:06Z",
+         "extra": {
+          "tests_passed": 127,
+          "output_chars": 5130
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "types": {
+     "idle_before": 96.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T20:58:27Z",
+     "variants": {
+      "tsc": {
+       "command": "tsc --noEmit",
+       "samples": [
+        {
+         "s": 3.3532,
+         "at": "2027-01-01T20:58:31Z"
+        },
+        {
+         "s": 3.32583,
+         "at": "2027-01-01T20:58:35Z"
+        },
+        {
+         "s": 3.36929,
+         "at": "2027-01-01T20:58:39Z"
+        },
+        {
+         "s": 3.34587,
+         "at": "2027-01-01T20:58:42Z"
+        },
+        {
+         "s": 3.34472,
+         "at": "2027-01-01T20:58:46Z"
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "unit": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T20:58:55Z",
+     "variants": {
+      "vitest": {
+       "command": "vitest run",
+       "samples": [
+        {
+         "s": 19.15985,
+         "at": "2027-01-01T20:59:15Z",
+         "extra": {
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 19.1717,
+         "at": "2027-01-01T20:59:35Z",
+         "extra": {
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 19.34322,
+         "at": "2027-01-01T20:59:54Z",
+         "extra": {
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 19.13995,
+         "at": "2027-01-01T21:00:14Z",
+         "extra": {
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 19.04529,
+         "at": "2027-01-01T21:00:34Z",
+         "extra": {
+          "tests_passed": 451
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "git_status": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T21:00:58Z",
+     "variants": {
+      "git": {
+       "command": "git status --short",
+       "samples": [
+        {
+         "s": 0.04995,
+         "at": "2027-01-01T21:00:59Z"
+        },
+        {
+         "s": 0.04805,
+         "at": "2027-01-01T21:01:00Z"
+        },
+        {
+         "s": 0.05313,
+         "at": "2027-01-01T21:01:00Z"
+        },
+        {
+         "s": 0.04931,
+         "at": "2027-01-01T21:01:00Z"
+        },
+        {
+         "s": 0.04975,
+         "at": "2027-01-01T21:01:00Z"
+        },
+        {
+         "s": 0.04888,
+         "at": "2027-01-01T21:01:00Z"
+        },
+        {
+         "s": 0.04797,
+         "at": "2027-01-01T21:01:00Z"
+        },
+        {
+         "s": 0.0496,
+         "at": "2027-01-01T21:01:00Z"
+        },
+        {
+         "s": 0.04748,
+         "at": "2027-01-01T21:01:00Z"
+        },
+        {
+         "s": 0.04761,
+         "at": "2027-01-01T21:01:00Z"
+        },
+        {
+         "s": 0.04852,
+         "at": "2027-01-01T21:01:00Z"
+        },
+        {
+         "s": 0.04765,
+         "at": "2027-01-01T21:01:00Z"
+        },
+        {
+         "s": 0.04978,
+         "at": "2027-01-01T21:01:00Z"
+        },
+        {
+         "s": 0.04737,
+         "at": "2027-01-01T21:01:00Z"
+        },
+        {
+         "s": 0.04629,
+         "at": "2027-01-01T21:01:00Z"
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "node_start": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T21:01:06Z",
+     "variants": {
+      "node": {
+       "command": "node -e 0",
+       "samples": [
+        {
+         "s": 0.07031,
+         "at": "2027-01-01T21:01:06Z"
+        },
+        {
+         "s": 0.07204,
+         "at": "2027-01-01T21:01:07Z"
+        },
+        {
+         "s": 0.07125,
+         "at": "2027-01-01T21:01:07Z"
+        },
+        {
+         "s": 0.0686,
+         "at": "2027-01-01T21:01:07Z"
+        },
+        {
+         "s": 0.06825,
+         "at": "2027-01-01T21:01:07Z"
+        },
+        {
+         "s": 0.06783,
+         "at": "2027-01-01T21:01:07Z"
+        },
+        {
+         "s": 0.06899,
+         "at": "2027-01-01T21:01:07Z"
+        },
+        {
+         "s": 0.06891,
+         "at": "2027-01-01T21:01:07Z"
+        },
+        {
+         "s": 0.0681,
+         "at": "2027-01-01T21:01:07Z"
+        },
+        {
+         "s": 0.06983,
+         "at": "2027-01-01T21:01:07Z"
+        },
+        {
+         "s": 0.06737,
+         "at": "2027-01-01T21:01:07Z"
+        },
+        {
+         "s": 0.06772,
+         "at": "2027-01-01T21:01:07Z"
+        },
+        {
+         "s": 0.06938,
+         "at": "2027-01-01T21:01:07Z"
+        },
+        {
+         "s": 0.06936,
+         "at": "2027-01-01T21:01:07Z"
+        },
+        {
+         "s": 0.067,
+         "at": "2027-01-01T21:01:07Z"
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "shell_start": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T21:01:13Z",
+     "variants": {
+      "ps7": {
+       "command": "pwsh -NoProfile -Command exit",
+       "samples": [
+        {
+         "s": 0.21625,
+         "at": "2027-01-01T21:01:14Z"
+        },
+        {
+         "s": 0.2126,
+         "at": "2027-01-01T21:01:15Z"
+        },
+        {
+         "s": 0.21706,
+         "at": "2027-01-01T21:01:15Z"
+        },
+        {
+         "s": 0.21423,
+         "at": "2027-01-01T21:01:15Z"
+        },
+        {
+         "s": 0.21009,
+         "at": "2027-01-01T21:01:16Z"
+        },
+        {
+         "s": 0.21451,
+         "at": "2027-01-01T21:01:16Z"
+        },
+        {
+         "s": 0.20933,
+         "at": "2027-01-01T21:01:17Z"
+        },
+        {
+         "s": 0.20972,
+         "at": "2027-01-01T21:01:17Z"
+        },
+        {
+         "s": 0.21723,
+         "at": "2027-01-01T21:01:17Z"
+        },
+        {
+         "s": 0.21807,
+         "at": "2027-01-01T21:01:18Z"
+        },
+        {
+         "s": 0.20816,
+         "at": "2027-01-01T21:01:18Z"
+        },
+        {
+         "s": 0.22538,
+         "at": "2027-01-01T21:01:19Z"
+        },
+        {
+         "s": 0.22649,
+         "at": "2027-01-01T21:01:19Z"
+        },
+        {
+         "s": 0.21974,
+         "at": "2027-01-01T21:01:19Z"
+        },
+        {
+         "s": 0.22857,
+         "at": "2027-01-01T21:01:20Z"
+        }
+       ]
+      },
+      "ps51": {
+       "command": "powershell -NoProfile -Command exit",
+       "samples": [
+        {
+         "s": 0.1902,
+         "at": "2027-01-01T21:01:14Z"
+        },
+        {
+         "s": 0.18103,
+         "at": "2027-01-01T21:01:15Z"
+        },
+        {
+         "s": 0.18098,
+         "at": "2027-01-01T21:01:15Z"
+        },
+        {
+         "s": 0.18758,
+         "at": "2027-01-01T21:01:16Z"
+        },
+        {
+         "s": 0.18568,
+         "at": "2027-01-01T21:01:16Z"
+        },
+        {
+         "s": 0.19343,
+         "at": "2027-01-01T21:01:16Z"
+        },
+        {
+         "s": 0.18909,
+         "at": "2027-01-01T21:01:17Z"
+        },
+        {
+         "s": 0.18483,
+         "at": "2027-01-01T21:01:17Z"
+        },
+        {
+         "s": 0.18803,
+         "at": "2027-01-01T21:01:18Z"
+        },
+        {
+         "s": 0.18174,
+         "at": "2027-01-01T21:01:18Z"
+        },
+        {
+         "s": 0.18457,
+         "at": "2027-01-01T21:01:18Z"
+        },
+        {
+         "s": 0.19385,
+         "at": "2027-01-01T21:01:19Z"
+        },
+        {
+         "s": 0.18342,
+         "at": "2027-01-01T21:01:19Z"
+        },
+        {
+         "s": 0.19971,
+         "at": "2027-01-01T21:01:20Z"
+        },
+        {
+         "s": 0.19262,
+         "at": "2027-01-01T21:01:20Z"
+        }
+       ]
+      }
+     },
+     "in_use": null
+    }
+   },
+   "where": "VM",
+   "session": {
+    "windows": "restarted",
+    "calm": {
+     "seconds": 20,
+     "busy_percent": 3.5,
+     "calm": true
+    },
+    "closed": [
+     "steam"
+    ],
+    "windows_own": [
+     {
+      "name": "coherence",
+      "processes": 1,
+      "mb": 10
+     },
+     {
+      "name": "copilotapp",
+      "processes": 9,
+      "mb": 679
+     },
+     {
+      "name": "copilotapphost",
+      "processes": 1,
+      "mb": 165
+     },
+     {
+      "name": "CrossDeviceResume",
+      "processes": 1,
+      "mb": 45
+     },
+     {
+      "name": "CrossDeviceService",
+      "processes": 1,
+      "mb": 101
+     },
+     {
+      "name": "csrss",
+      "processes": 1,
+      "mb": 47
+     },
+     {
+      "name": "ctfmon",
+      "processes": 1,
+      "mb": 27
+     },
+     {
+      "name": "DefenderSessionHelper",
+      "processes": 1,
+      "mb": 8
+     },
+     {
+      "name": "dwm",
+      "processes": 1,
+      "mb": 63
+     },
+     {
+      "name": "explorer",
+      "processes": 1,
+      "mb": 244
+     },
+     {
+      "name": "fontdrvhost",
+      "processes": 1,
+      "mb": 6
+     },
+     {
+      "name": "MicrosoftStartFeedProvider",
+      "processes": 1,
+      "mb": 57
+     },
+     {
+      "name": "msedgewebview2",
+      "processes": 6,
+      "mb": 393
+     },
+     {
+      "name": "PhoneExperienceHost",
+      "processes": 1,
+      "mb": 151
+     },
+     {
+      "name": "prl_cc",
+      "processes": 1,
+      "mb": 59
+     },
+     {
+      "name": "prl_tools",
+      "processes": 1,
+      "mb": 15
+     },
+     {
+      "name": "RuntimeBroker",
+      "processes": 2,
+      "mb": 66
+     },
+     {
+      "name": "SearchHost",
+      "processes": 1,
+      "mb": 133
+     },
+     {
+      "name": "SecurityHealthSystray",
+      "processes": 1,
+      "mb": 16
+     },
+     {
+      "name": "ShellHost",
+      "processes": 1,
+      "mb": 51
+     },
+     {
+      "name": "sihost",
+      "processes": 1,
+      "mb": 61
+     },
+     {
+      "name": "smartscreen",
+      "processes": 1,
+      "mb": 16
+     },
+     {
+      "name": "StartMenuExperienceHost",
+      "processes": 1,
+      "mb": 196
+     },
+     {
+      "name": "svchost",
+      "processes": 6,
+      "mb": 133
+     },
+     {
+      "name": "taskhostw",
+      "processes": 2,
+      "mb": 31
+     },
+     {
+      "name": "WidgetBoard",
+      "processes": 1,
+      "mb": 40
+     },
+     {
+      "name": "WidgetService",
+      "processes": 1,
+      "mb": 30
+     },
+     {
+      "name": "winlogon",
+      "processes": 1,
+      "mb": 24
+     }
+    ],
+    "others": [],
+    "others_after": []
+   },
+   "facts": {
+    "memory_gb": 8,
+    "kernel": "Windows NT 10.0.26300.10251",
+    "filesystem": "NTFS",
+    "arch": "ARM64",
+    "os": "Windows 11 26H2 (Professional)",
+    "defender_real_time": true,
+    "cpus": 4,
+    "tools": {
+     "git": {
+      "version": "git version 2.54.0.windows.1",
+      "runs": "native"
+     },
+     "node": {
+      "version": "v24.24.0",
+      "runs": "native"
+     },
+     "uv": {
+      "version": "uv 0.14.0 (5fa93ac02 2026-12-17 aarch64-pc-windows-msvc)",
+      "runs": "native"
+     },
+     "rg": {
+      "version": "ripgrep 16.0.0 (rev 669cb4c755)",
+      "runs": "native"
+     },
+     "npm": {
+      "version": "11.21.3",
+      "runs": "native"
+     },
+     "pnpm": {
+      "version": "11.3.0",
+      "runs": "native"
+     },
+     "tsc (jotai's)": {
+      "version": "Version 6.0.3",
+      "runs": "native"
+     },
+     "shell": {
+      "version": "PowerShell 7.7.1",
+      "runs": "native"
+     },
+     "shell 5.1": {
+      "version": "Windows PowerShell 5.1.26100.10248",
+      "runs": "native"
+     }
+    },
+    "cpu": "Apple Silicon"
+   },
+   "cleaned": true,
+   "vm": {
+    "program": "Parallels Desktop",
+    "cpus": 4,
+    "memory_gb": 8
+   },
+   "after": {
+    "at": "2027-01-01T21:01:52Z",
+    "load": 4.46,
+    "idle_percent": 90.0,
+    "untouched_for_s": 44,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms_after": 0,
+   "round": 1
+  },
+  {
+   "started": "2027-01-01T21:06:18Z",
+   "trial": false,
+   "hands_not_checked": "the app Caffeine, which was to stay open, fakes input every 120 s",
+   "computer": {
+    "cpu": "Apple M1 Pro",
+    "cores": 10,
+    "memory_gb": 32,
+    "os": "macOS 27.2.1"
+   },
+   "before": {
+    "at": "2027-01-01T21:34:05Z",
+    "load": 3.14,
+    "idle_percent": 89.0,
+    "untouched_for_s": 87,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms": 0,
+   "parallels_service": true,
+   "tests": {
+    "worktree_npm": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T21:08:18Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add; npm ci",
+       "samples": [
+        {
+         "s": 27.11307,
+         "at": "2027-01-01T21:08:58Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 26.82424,
+         "at": "2027-01-01T21:09:35Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 26.7408,
+         "at": "2027-01-01T21:10:12Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 27.13814,
+         "at": "2027-01-01T21:10:49Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 26.76111,
+         "at": "2027-01-01T21:11:26Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 27.71818,
+         "at": "2027-01-01T21:12:03Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 26.39894,
+         "at": "2027-01-01T21:12:41Z",
+         "extra": {
+          "files": 15277
+         }
+        }
+       ]
+      },
+      "copy": {
+       "command": "git worktree add; robocopy /E /MT:16 from the main checkout, by hand",
+       "samples": [
+        {
+         "s": 3.76021,
+         "at": "2027-01-01T21:09:28Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.72147,
+         "at": "2027-01-01T21:10:05Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.70398,
+         "at": "2027-01-01T21:10:42Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.67835,
+         "at": "2027-01-01T21:11:19Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.90109,
+         "at": "2027-01-01T21:11:56Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.58465,
+         "at": "2027-01-01T21:12:34Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.60617,
+         "at": "2027-01-01T21:13:11Z",
+         "extra": {
+          "files": 15277
+         }
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_five": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T21:36:06Z",
+     "variants": {
+      "install": {
+       "command": "5 x git worktree add && npm ci",
+       "samples": [
+        {
+         "s": 88.48139,
+         "at": "2027-01-01T21:38:25Z",
+         "extra": {
+          "disk_mb": 548
+         }
+        },
+        {
+         "s": 88.90395,
+         "at": "2027-01-01T21:40:42Z",
+         "extra": {
+          "disk_mb": 696
+         }
+        },
+        {
+         "s": 86.81086,
+         "at": "2027-01-01T21:42:57Z",
+         "extra": {
+          "disk_mb": 743
+         }
+        },
+        {
+         "s": 86.98398,
+         "at": "2027-01-01T21:45:11Z",
+         "extra": {
+          "disk_mb": 952
+         }
+        },
+        {
+         "s": 88.72519,
+         "at": "2027-01-01T21:47:25Z",
+         "extra": {
+          "disk_mb": 821
+         }
+        }
+       ]
+      },
+      "copy": {
+       "command": "5 x git worktree add && robocopy, by hand",
+       "samples": [
+        {
+         "s": 19.66721,
+         "at": "2027-01-01T21:40:06Z",
+         "extra": {
+          "disk_mb": 864
+         }
+        },
+        {
+         "s": 18.74217,
+         "at": "2027-01-01T21:42:23Z",
+         "extra": {
+          "disk_mb": 1149
+         }
+        },
+        {
+         "s": 19.43773,
+         "at": "2027-01-01T21:44:36Z",
+         "extra": {
+          "disk_mb": 876
+         }
+        },
+        {
+         "s": 18.96522,
+         "at": "2027-01-01T21:46:51Z",
+         "extra": {
+          "disk_mb": 847
+         }
+        },
+        {
+         "s": 18.35568,
+         "at": "2027-01-01T21:49:06Z",
+         "extra": {
+          "disk_mb": 1029
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "worktree_pnpm": {
+     "idle_before": 93.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T21:49:44Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add; pnpm install --offline --frozen-lockfile",
+       "samples": [
+        {
+         "s": 26.60104,
+         "at": "2027-01-01T21:50:14Z",
+         "extra": {}
+        },
+        {
+         "s": 26.98724,
+         "at": "2027-01-01T21:50:51Z",
+         "extra": {}
+        },
+        {
+         "s": 27.33028,
+         "at": "2027-01-01T21:51:28Z",
+         "extra": {}
+        },
+        {
+         "s": 27.329,
+         "at": "2027-01-01T21:52:06Z",
+         "extra": {}
+        },
+        {
+         "s": 26.59466,
+         "at": "2027-01-01T21:52:45Z",
+         "extra": {}
+        },
+        {
+         "s": 26.85472,
+         "at": "2027-01-01T21:53:22Z",
+         "extra": {}
+        },
+        {
+         "s": 26.83009,
+         "at": "2027-01-01T21:54:00Z",
+         "extra": {}
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "worktree_python": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T21:55:12Z",
+     "variants": {
+      "install": {
+       "command": "git worktree add; uv sync --offline --frozen",
+       "samples": [
+        {
+         "s": 3.86556,
+         "at": "2027-01-01T21:55:18Z",
+         "extra": {}
+        },
+        {
+         "s": 3.93533,
+         "at": "2027-01-01T21:55:24Z",
+         "extra": {}
+        },
+        {
+         "s": 4.06091,
+         "at": "2027-01-01T21:55:29Z",
+         "extra": {}
+        },
+        {
+         "s": 3.93003,
+         "at": "2027-01-01T21:55:35Z",
+         "extra": {}
+        },
+        {
+         "s": 3.88012,
+         "at": "2027-01-01T21:55:41Z",
+         "extra": {}
+        },
+        {
+         "s": 3.89026,
+         "at": "2027-01-01T21:55:46Z",
+         "extra": {}
+        },
+        {
+         "s": 3.91427,
+         "at": "2027-01-01T21:55:52Z",
+         "extra": {}
+        }
+       ]
+      }
+     },
+     "test_ran": true,
+     "in_use": null
+    },
+    "copy": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T21:56:07Z",
+     "variants": {
+      "ps7": {
+       "command": "Copy-Item -Recurse",
+       "samples": [
+        {
+         "s": 13.13663,
+         "at": "2027-01-01T21:57:20Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 13.36568,
+         "at": "2027-01-01T21:57:50Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 13.15625,
+         "at": "2027-01-01T21:58:21Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 13.2001,
+         "at": "2027-01-01T21:58:53Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 13.13175,
+         "at": "2027-01-01T21:59:24Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 13.29345,
+         "at": "2027-01-01T21:59:54Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 13.75867,
+         "at": "2027-01-01T22:00:27Z",
+         "extra": {
+          "files": 15277
+         }
+        }
+       ]
+      },
+      "ps51": {
+       "command": "Copy-Item -Recurse",
+       "samples": [
+        {
+         "s": 7.62111,
+         "at": "2027-01-01T21:57:35Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 7.60972,
+         "at": "2027-01-01T21:58:06Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 7.67609,
+         "at": "2027-01-01T21:58:36Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 7.52895,
+         "at": "2027-01-01T21:59:08Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 7.55388,
+         "at": "2027-01-01T21:59:39Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 8.45028,
+         "at": "2027-01-01T22:00:09Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 8.05625,
+         "at": "2027-01-01T22:00:43Z",
+         "extra": {
+          "files": 15277
+         }
+        }
+       ]
+      },
+      "robocopy": {
+       "command": "robocopy /E /MT:16",
+       "samples": [
+        {
+         "s": 3.54126,
+         "at": "2027-01-01T21:57:44Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.44981,
+         "at": "2027-01-01T21:58:15Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.54999,
+         "at": "2027-01-01T21:58:46Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.49209,
+         "at": "2027-01-01T21:59:18Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.53231,
+         "at": "2027-01-01T21:59:48Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.49008,
+         "at": "2027-01-01T22:00:20Z",
+         "extra": {
+          "files": 15277
+         }
+        },
+        {
+         "s": 3.65481,
+         "at": "2027-01-01T22:00:53Z",
+         "extra": {
+          "files": 15277
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "delete": {
+     "idle_before": 90.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:01:03Z",
+     "variants": {
+      "ps7": {
+       "command": "Remove-Item -Recurse -Force",
+       "samples": [
+        {
+         "s": 1.74769,
+         "at": "2027-01-01T22:01:19Z"
+        },
+        {
+         "s": 1.81242,
+         "at": "2027-01-01T22:01:39Z"
+        },
+        {
+         "s": 1.7808,
+         "at": "2027-01-01T22:01:58Z"
+        },
+        {
+         "s": 1.74447,
+         "at": "2027-01-01T22:02:17Z"
+        },
+        {
+         "s": 1.93971,
+         "at": "2027-01-01T22:02:35Z"
+        },
+        {
+         "s": 1.78817,
+         "at": "2027-01-01T22:02:56Z"
+        },
+        {
+         "s": 1.80738,
+         "at": "2027-01-01T22:03:15Z"
+        }
+       ]
+      },
+      "ps51": {
+       "command": "Remove-Item -Recurse -Force",
+       "samples": [
+        {
+         "s": 2.96997,
+         "at": "2027-01-01T22:01:25Z"
+        },
+        {
+         "s": 1.94264,
+         "at": "2027-01-01T22:01:45Z"
+        },
+        {
+         "s": 2.08136,
+         "at": "2027-01-01T22:02:04Z"
+        },
+        {
+         "s": 1.86741,
+         "at": "2027-01-01T22:02:23Z"
+        },
+        {
+         "s": 3.03415,
+         "at": "2027-01-01T22:02:42Z"
+        },
+        {
+         "s": 1.89167,
+         "at": "2027-01-01T22:03:02Z"
+        },
+        {
+         "s": 1.857,
+         "at": "2027-01-01T22:03:21Z"
+        }
+       ]
+      },
+      "rd": {
+       "command": "cmd /c rd /s /q",
+       "samples": [
+        {
+         "s": 1.81444,
+         "at": "2027-01-01T22:01:33Z"
+        },
+        {
+         "s": 1.72175,
+         "at": "2027-01-01T22:01:52Z"
+        },
+        {
+         "s": 1.67492,
+         "at": "2027-01-01T22:02:11Z"
+        },
+        {
+         "s": 1.69395,
+         "at": "2027-01-01T22:02:29Z"
+        },
+        {
+         "s": 1.70966,
+         "at": "2027-01-01T22:02:50Z"
+        },
+        {
+         "s": 1.71719,
+         "at": "2027-01-01T22:03:09Z"
+        },
+        {
+         "s": 1.63146,
+         "at": "2027-01-01T22:03:27Z"
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search": {
+     "idle_before": 88.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:03:38Z",
+     "variants": {
+      "ps7": {
+       "command": "Get-ChildItem -Recurse -File | Select-String createRequire",
+       "samples": [
+        {
+         "s": 6.64134,
+         "at": "2027-01-01T22:03:52Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 6.64486,
+         "at": "2027-01-01T22:04:05Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 6.47287,
+         "at": "2027-01-01T22:04:17Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 6.51669,
+         "at": "2027-01-01T22:04:30Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 6.50847,
+         "at": "2027-01-01T22:04:43Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 6.58434,
+         "at": "2027-01-01T22:04:55Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 6.65994,
+         "at": "2027-01-01T22:05:08Z",
+         "extra": {
+          "lines": 132
+         }
+        }
+       ]
+      },
+      "ps51": {
+       "command": "Get-ChildItem -Recurse -File | Select-String createRequire",
+       "samples": [
+        {
+         "s": 3.96191,
+         "at": "2027-01-01T22:03:59Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 3.96682,
+         "at": "2027-01-01T22:04:12Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 4.04136,
+         "at": "2027-01-01T22:04:24Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 3.92859,
+         "at": "2027-01-01T22:04:37Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 3.91855,
+         "at": "2027-01-01T22:04:49Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 3.96894,
+         "at": "2027-01-01T22:05:02Z",
+         "extra": {
+          "lines": 132
+         }
+        },
+        {
+         "s": 3.95837,
+         "at": "2027-01-01T22:05:15Z",
+         "extra": {
+          "lines": 132
+         }
+        }
+       ]
+      },
+      "findstr": {
+       "command": "findstr /s /n /l createRequire node_modules\\*",
+       "samples": [
+        {
+         "s": 1.04947,
+         "at": "2027-01-01T22:04:03Z",
+         "extra": {
+          "lines": 127
+         }
+        },
+        {
+         "s": 1.07576,
+         "at": "2027-01-01T22:04:16Z",
+         "extra": {
+          "lines": 127
+         }
+        },
+        {
+         "s": 1.09036,
+         "at": "2027-01-01T22:04:29Z",
+         "extra": {
+          "lines": 127
+         }
+        },
+        {
+         "s": 1.05642,
+         "at": "2027-01-01T22:04:41Z",
+         "extra": {
+          "lines": 127
+         }
+        },
+        {
+         "s": 1.09129,
+         "at": "2027-01-01T22:04:54Z",
+         "extra": {
+          "lines": 127
+         }
+        },
+        {
+         "s": 1.07121,
+         "at": "2027-01-01T22:05:06Z",
+         "extra": {
+          "lines": 127
+         }
+        },
+        {
+         "s": 1.06,
+         "at": "2027-01-01T22:05:19Z",
+         "extra": {
+          "lines": 127
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "search_rg": {
+     "idle_before": 90.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:05:25Z",
+     "variants": {
+      "rg": {
+       "command": "rg -uu -n createRequire node_modules",
+       "samples": [
+        {
+         "s": 0.48521,
+         "at": "2027-01-01T22:05:27Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.44088,
+         "at": "2027-01-01T22:05:28Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.49499,
+         "at": "2027-01-01T22:05:29Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.42258,
+         "at": "2027-01-01T22:05:30Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.49485,
+         "at": "2027-01-01T22:05:30Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.43701,
+         "at": "2027-01-01T22:05:31Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.43763,
+         "at": "2027-01-01T22:05:32Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.42425,
+         "at": "2027-01-01T22:05:33Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.44277,
+         "at": "2027-01-01T22:05:34Z",
+         "extra": {
+          "lines": 124
+         }
+        },
+        {
+         "s": 0.4882,
+         "at": "2027-01-01T22:05:34Z",
+         "extra": {
+          "lines": 124
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "find": {
+     "idle_before": 89.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:05:40Z",
+     "variants": {
+      "ps7": {
+       "command": "Get-ChildItem -Recurse -Filter package.json",
+       "samples": [
+        {
+         "s": 0.34062,
+         "at": "2027-01-01T22:05:43Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.3363,
+         "at": "2027-01-01T22:05:45Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.33652,
+         "at": "2027-01-01T22:05:47Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.3318,
+         "at": "2027-01-01T22:05:48Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.33749,
+         "at": "2027-01-01T22:05:50Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.34091,
+         "at": "2027-01-01T22:05:52Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.33374,
+         "at": "2027-01-01T22:05:53Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.32163,
+         "at": "2027-01-01T22:05:55Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.33178,
+         "at": "2027-01-01T22:05:57Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.33414,
+         "at": "2027-01-01T22:05:58Z",
+         "extra": {
+          "lines": 685
+         }
+        }
+       ]
+      },
+      "ps51": {
+       "command": "Get-ChildItem -Recurse -Filter package.json",
+       "samples": [
+        {
+         "s": 0.32716,
+         "at": "2027-01-01T22:05:44Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.32363,
+         "at": "2027-01-01T22:05:45Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.32045,
+         "at": "2027-01-01T22:05:47Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.32248,
+         "at": "2027-01-01T22:05:49Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.32416,
+         "at": "2027-01-01T22:05:51Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.32304,
+         "at": "2027-01-01T22:05:52Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.31699,
+         "at": "2027-01-01T22:05:54Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.31715,
+         "at": "2027-01-01T22:05:56Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.32765,
+         "at": "2027-01-01T22:05:57Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.32392,
+         "at": "2027-01-01T22:05:59Z",
+         "extra": {
+          "lines": 685
+         }
+        }
+       ]
+      },
+      "dir": {
+       "command": "cmd /c dir /s /b package.json",
+       "samples": [
+        {
+         "s": 0.17367,
+         "at": "2027-01-01T22:05:44Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.17287,
+         "at": "2027-01-01T22:05:46Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.17301,
+         "at": "2027-01-01T22:05:48Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.17299,
+         "at": "2027-01-01T22:05:49Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.1743,
+         "at": "2027-01-01T22:05:51Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.17447,
+         "at": "2027-01-01T22:05:53Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.16375,
+         "at": "2027-01-01T22:05:55Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.16647,
+         "at": "2027-01-01T22:05:56Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.17237,
+         "at": "2027-01-01T22:05:58Z",
+         "extra": {
+          "lines": 685
+         }
+        },
+        {
+         "s": 0.17228,
+         "at": "2027-01-01T22:06:00Z",
+         "extra": {
+          "lines": 685
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "check": {
+     "idle_before": 88.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:06:05Z",
+     "variants": {
+      "all": {
+       "command": "pnpm test",
+       "samples": [
+        {
+         "s": 27.42328,
+         "at": "2027-01-01T22:07:08Z",
+         "extra": {
+          "tests_passed": 451,
+          "output_chars": 10578
+         }
+        },
+        {
+         "s": 27.06542,
+         "at": "2027-01-01T22:07:51Z",
+         "extra": {
+          "tests_passed": 451,
+          "output_chars": 10578
+         }
+        },
+        {
+         "s": 25.77654,
+         "at": "2027-01-01T22:08:35Z",
+         "extra": {
+          "tests_passed": 451,
+          "output_chars": 10576
+         }
+        },
+        {
+         "s": 26.92882,
+         "at": "2027-01-01T22:09:16Z",
+         "extra": {
+          "tests_passed": 451,
+          "output_chars": 10579
+         }
+        },
+        {
+         "s": 25.74722,
+         "at": "2027-01-01T22:09:59Z",
+         "extra": {
+          "tests_passed": 451,
+          "output_chars": 10575
+         }
+        }
+       ]
+      },
+      "scoped": {
+       "command": "prettier, eslint, tsc and the related tests, by hand",
+       "samples": [
+        {
+         "s": 15.56819,
+         "at": "2027-01-01T22:07:36Z",
+         "extra": {
+          "tests_passed": 127,
+          "output_chars": 5130
+         }
+        },
+        {
+         "s": 15.55518,
+         "at": "2027-01-01T22:08:19Z",
+         "extra": {
+          "tests_passed": 127,
+          "output_chars": 5129
+         }
+        },
+        {
+         "s": 15.0038,
+         "at": "2027-01-01T22:09:01Z",
+         "extra": {
+          "tests_passed": 127,
+          "output_chars": 5129
+         }
+        },
+        {
+         "s": 15.55833,
+         "at": "2027-01-01T22:09:43Z",
+         "extra": {
+          "tests_passed": 127,
+          "output_chars": 5130
+         }
+        },
+        {
+         "s": 14.81559,
+         "at": "2027-01-01T22:10:25Z",
+         "extra": {
+          "tests_passed": 127,
+          "output_chars": 5130
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "types": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:10:45Z",
+     "variants": {
+      "tsc": {
+       "command": "tsc --noEmit",
+       "samples": [
+        {
+         "s": 3.27587,
+         "at": "2027-01-01T22:10:50Z"
+        },
+        {
+         "s": 3.2535,
+         "at": "2027-01-01T22:10:54Z"
+        },
+        {
+         "s": 3.23802,
+         "at": "2027-01-01T22:10:57Z"
+        },
+        {
+         "s": 3.27181,
+         "at": "2027-01-01T22:11:01Z"
+        },
+        {
+         "s": 3.31104,
+         "at": "2027-01-01T22:11:04Z"
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "unit": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:11:13Z",
+     "variants": {
+      "vitest": {
+       "command": "vitest run",
+       "samples": [
+        {
+         "s": 18.90966,
+         "at": "2027-01-01T22:11:33Z",
+         "extra": {
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 19.04459,
+         "at": "2027-01-01T22:11:52Z",
+         "extra": {
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 18.89599,
+         "at": "2027-01-01T22:12:12Z",
+         "extra": {
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 18.927,
+         "at": "2027-01-01T22:12:31Z",
+         "extra": {
+          "tests_passed": 451
+         }
+        },
+        {
+         "s": 18.94877,
+         "at": "2027-01-01T22:12:50Z",
+         "extra": {
+          "tests_passed": 451
+         }
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "git_status": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:13:14Z",
+     "variants": {
+      "git": {
+       "command": "git status --short",
+       "samples": [
+        {
+         "s": 0.04977,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.04692,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.04802,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.04657,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.04568,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.04895,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.04628,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.04928,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.05004,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.05042,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.04799,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.04751,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.04726,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.04853,
+         "at": "2027-01-01T22:13:16Z"
+        },
+        {
+         "s": 0.046,
+         "at": "2027-01-01T22:13:16Z"
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "node_start": {
+     "idle_before": 94.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:13:21Z",
+     "variants": {
+      "node": {
+       "command": "node -e 0",
+       "samples": [
+        {
+         "s": 0.06666,
+         "at": "2027-01-01T22:13:23Z"
+        },
+        {
+         "s": 0.06614,
+         "at": "2027-01-01T22:13:23Z"
+        },
+        {
+         "s": 0.06633,
+         "at": "2027-01-01T22:13:23Z"
+        },
+        {
+         "s": 0.06884,
+         "at": "2027-01-01T22:13:23Z"
+        },
+        {
+         "s": 0.07063,
+         "at": "2027-01-01T22:13:23Z"
+        },
+        {
+         "s": 0.06885,
+         "at": "2027-01-01T22:13:23Z"
+        },
+        {
+         "s": 0.06727,
+         "at": "2027-01-01T22:13:23Z"
+        },
+        {
+         "s": 0.0733,
+         "at": "2027-01-01T22:13:23Z"
+        },
+        {
+         "s": 0.06973,
+         "at": "2027-01-01T22:13:23Z"
+        },
+        {
+         "s": 0.06902,
+         "at": "2027-01-01T22:13:23Z"
+        },
+        {
+         "s": 0.06744,
+         "at": "2027-01-01T22:13:23Z"
+        },
+        {
+         "s": 0.0656,
+         "at": "2027-01-01T22:13:23Z"
+        },
+        {
+         "s": 0.06655,
+         "at": "2027-01-01T22:13:24Z"
+        },
+        {
+         "s": 0.06586,
+         "at": "2027-01-01T22:13:24Z"
+        },
+        {
+         "s": 0.06877,
+         "at": "2027-01-01T22:13:24Z"
+        }
+       ]
+      }
+     },
+     "in_use": null
+    },
+    "shell_start": {
+     "idle_before": 95.0,
+     "quiet": true,
+     "waited_s": 1,
+     "at": "2027-01-01T22:13:28Z",
+     "variants": {
+      "ps7": {
+       "command": "pwsh -NoProfile -Command exit",
+       "samples": [
+        {
+         "s": 0.2087,
+         "at": "2027-01-01T22:13:30Z"
+        },
+        {
+         "s": 0.20257,
+         "at": "2027-01-01T22:13:31Z"
+        },
+        {
+         "s": 0.21423,
+         "at": "2027-01-01T22:13:31Z"
+        },
+        {
+         "s": 0.20314,
+         "at": "2027-01-01T22:13:31Z"
+        },
+        {
+         "s": 0.24801,
+         "at": "2027-01-01T22:13:32Z"
+        },
+        {
+         "s": 0.24728,
+         "at": "2027-01-01T22:13:32Z"
+        },
+        {
+         "s": 0.27686,
+         "at": "2027-01-01T22:13:33Z"
+        },
+        {
+         "s": 0.26629,
+         "at": "2027-01-01T22:13:33Z"
+        },
+        {
+         "s": 0.31127,
+         "at": "2027-01-01T22:13:34Z"
+        },
+        {
+         "s": 0.23129,
+         "at": "2027-01-01T22:13:34Z"
+        },
+        {
+         "s": 0.20592,
+         "at": "2027-01-01T22:13:35Z"
+        },
+        {
+         "s": 0.21545,
+         "at": "2027-01-01T22:13:35Z"
+        },
+        {
+         "s": 0.19974,
+         "at": "2027-01-01T22:13:36Z"
+        },
+        {
+         "s": 0.20502,
+         "at": "2027-01-01T22:13:36Z"
+        },
+        {
+         "s": 0.20627,
+         "at": "2027-01-01T22:13:36Z"
+        }
+       ]
+      },
+      "ps51": {
+       "command": "powershell -NoProfile -Command exit",
+       "samples": [
+        {
+         "s": 0.18102,
+         "at": "2027-01-01T22:13:31Z"
+        },
+        {
+         "s": 0.17809,
+         "at": "2027-01-01T22:13:31Z"
+        },
+        {
+         "s": 0.17792,
+         "at": "2027-01-01T22:13:31Z"
+        },
+        {
+         "s": 0.22813,
+         "at": "2027-01-01T22:13:32Z"
+        },
+        {
+         "s": 0.21301,
+         "at": "2027-01-01T22:13:32Z"
+        },
+        {
+         "s": 0.20499,
+         "at": "2027-01-01T22:13:33Z"
+        },
+        {
+         "s": 0.2206,
+         "at": "2027-01-01T22:13:33Z"
+        },
+        {
+         "s": 0.23191,
+         "at": "2027-01-01T22:13:34Z"
+        },
+        {
+         "s": 0.21682,
+         "at": "2027-01-01T22:13:34Z"
+        },
+        {
+         "s": 0.1825,
+         "at": "2027-01-01T22:13:35Z"
+        },
+        {
+         "s": 0.17805,
+         "at": "2027-01-01T22:13:35Z"
+        },
+        {
+         "s": 0.17896,
+         "at": "2027-01-01T22:13:35Z"
+        },
+        {
+         "s": 0.17284,
+         "at": "2027-01-01T22:13:36Z"
+        },
+        {
+         "s": 0.19033,
+         "at": "2027-01-01T22:13:36Z"
+        },
+        {
+         "s": 0.17978,
+         "at": "2027-01-01T22:13:37Z"
+        }
+       ]
+      }
+     },
+     "in_use": null
+    }
+   },
+   "where": "VM",
+   "facts": {
+    "memory_gb": 8,
+    "kernel": "Windows NT 10.0.26300.10251",
+    "filesystem": "NTFS",
+    "arch": "ARM64",
+    "os": "Windows 11 26H2 (Professional)",
+    "defender_real_time": true,
+    "cpus": 4,
+    "tools": {
+     "git": {
+      "version": "git version 2.54.0.windows.1",
+      "runs": "native"
+     },
+     "node": {
+      "version": "v24.24.0",
+      "runs": "native"
+     },
+     "uv": {
+      "version": "uv 0.14.0 (5fa93ac02 2026-12-17 aarch64-pc-windows-msvc)",
+      "runs": "native"
+     },
+     "rg": {
+      "version": "ripgrep 16.0.0 (rev 669cb4c755)",
+      "runs": "native"
+     },
+     "npm": {
+      "version": "11.21.3",
+      "runs": "native"
+     },
+     "pnpm": {
+      "version": "11.3.0",
+      "runs": "native"
+     },
+     "tsc (jotai's)": {
+      "version": "Version 6.0.3",
+      "runs": "native"
+     },
+     "shell": {
+      "version": "PowerShell 7.7.1",
+      "runs": "native"
+     },
+     "shell 5.1": {
+      "version": "Windows PowerShell 5.1.26100.10248",
+      "runs": "native"
+     }
+    },
+    "cpu": "Apple Silicon"
+   },
+   "resumed": [
+    "2027-01-01T21:34:08Z"
+   ],
+   "session": {
+    "windows": "restarted",
+    "calm": {
+     "seconds": 20,
+     "busy_percent": 4.4,
+     "calm": true
+    },
+    "closed": [
+     "steam"
+    ],
+    "windows_own": [
+     {
+      "name": "coherence",
+      "processes": 1,
+      "mb": 10
+     },
+     {
+      "name": "copilotapp",
+      "processes": 9,
+      "mb": 683
+     },
+     {
+      "name": "copilotapphost",
+      "processes": 1,
+      "mb": 165
+     },
+     {
+      "name": "CrossDeviceResume",
+      "processes": 1,
+      "mb": 46
+     },
+     {
+      "name": "CrossDeviceService",
+      "processes": 1,
+      "mb": 100
+     },
+     {
+      "name": "csrss",
+      "processes": 1,
+      "mb": 47
+     },
+     {
+      "name": "ctfmon",
+      "processes": 1,
+      "mb": 27
+     },
+     {
+      "name": "DefenderSessionHelper",
+      "processes": 1,
+      "mb": 8
+     },
+     {
+      "name": "dwm",
+      "processes": 1,
+      "mb": 63
+     },
+     {
+      "name": "explorer",
+      "processes": 1,
+      "mb": 207
+     },
+     {
+      "name": "fontdrvhost",
+      "processes": 1,
+      "mb": 6
+     },
+     {
+      "name": "MicrosoftStartFeedProvider",
+      "processes": 1,
+      "mb": 46
+     },
+     {
+      "name": "msedgewebview2",
+      "processes": 6,
+      "mb": 396
+     },
+     {
+      "name": "PhoneExperienceHost",
+      "processes": 1,
+      "mb": 150
+     },
+     {
+      "name": "prl_cc",
+      "processes": 1,
+      "mb": 59
+     },
+     {
+      "name": "prl_tools",
+      "processes": 1,
+      "mb": 15
+     },
+     {
+      "name": "RuntimeBroker",
+      "processes": 2,
+      "mb": 66
+     },
+     {
+      "name": "SearchHost",
+      "processes": 1,
+      "mb": 132
+     },
+     {
+      "name": "SecurityHealthSystray",
+      "processes": 1,
+      "mb": 16
+     },
+     {
+      "name": "ShellHost",
+      "processes": 1,
+      "mb": 51
+     },
+     {
+      "name": "sihost",
+      "processes": 1,
+      "mb": 61
+     },
+     {
+      "name": "smartscreen",
+      "processes": 1,
+      "mb": 16
+     },
+     {
+      "name": "StartMenuExperienceHost",
+      "processes": 1,
+      "mb": 196
+     },
+     {
+      "name": "svchost",
+      "processes": 6,
+      "mb": 139
+     },
+     {
+      "name": "taskhostw",
+      "processes": 2,
+      "mb": 30
+     },
+     {
+      "name": "WidgetBoard",
+      "processes": 1,
+      "mb": 40
+     },
+     {
+      "name": "WidgetService",
+      "processes": 1,
+      "mb": 30
+     },
+     {
+      "name": "winlogon",
+      "processes": 1,
+      "mb": 24
+     }
+    ],
+    "others": [],
+    "others_after": []
+   },
+   "cleaned": true,
+   "vm": {
+    "program": "Parallels Desktop",
+    "cpus": 4,
+    "memory_gb": 8
+   },
+   "after": {
+    "at": "2027-01-01T22:14:05Z",
+    "load": 3.45,
+    "idle_percent": 90.0,
+    "untouched_for_s": 87,
+    "power": "mains",
+    "low_power_mode": false,
+    "cpu_speed_limit": 100
+   },
+   "other_vms_after": 0,
+   "round": 2
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "about": "Words for the page and ADVERTISING.md that no program can know. No measurements in here.",
+ "set_aside": {"winferos": "That reason was wrong for the only test the round had finished: the helper began to take a core about a minute after that test had ended, and the checks before and after it found nothing. So its runs are valid and count."},
+ "outlier": {"vm_ready": {"en": "probably because a download inside the VM stood still, which can't be proven", "de": "vermutlich, weil ein Download in der VM stockte, was sich nicht beweisen lässt"}},
+ "apart": {
+  "find/winferos": "The difference is less than a thousandth of a second, at the edge of what this way of timing can tell",
+  "first_go/debian": "Two of the three runs in the second round were slow. Its packages are downloaded each time, and the connection differs from hour to hour"
+ },
+ "run": [
+  "The run stopped three times and was continued each time; no round that was finished was measured again. After the first round of macOS the start check still saw the load of its own tests. Before the first and during the second round of Windows, Visual Studio's download helper was open in Windows; the test it interrupted, five npm worktrees, was measured again from its start.",
+  "A VPN was on during the whole run, for all systems. It may have slowed down what's downloaded: setting up the VMs and the first use of a tool."
+ ]
+}
